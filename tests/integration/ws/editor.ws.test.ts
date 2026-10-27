@@ -18,6 +18,7 @@ import {
 	createLangflowerWsClient,
 	emitEditorAddEdge,
 	emitEditorAddNode,
+	emitEditorArrange,
 	emitEditorPaste,
 	emitEditorRemoveEdge,
 	emitEditorRemoveNode,
@@ -69,6 +70,31 @@ describe('editor bus (WS bridge)', () => {
 		expect(delta[0]?.inputs).toEqual({ value: 'from-editor-bus' });
 		expect(delta[0]?.ui.position).toEqual({ x: 400, y: 120 });
 		await expect(status$).resolves.toEqual({ status: 'dirty' });
+	});
+
+	it('arranges stacked nodes via editor.arrange.requested → updateNodes', async () => {
+		const [first] = await emitEditorAddNode(
+			client,
+			stringNodeAddPayload('arrange-a', { x: 2000, y: 2000 }),
+		);
+		const [second] = await emitEditorAddNode(
+			client,
+			previewNodeAddPayload({ x: 2000, y: 2000 }),
+		);
+		await emitEditorAddEdge(client, {
+			fromNodeId: first!.id,
+			fromPort: ['value', 0],
+			toNodeId: second!.id,
+			toPort: ['input', 0],
+		});
+
+		const moved = await emitEditorArrange(client);
+
+		expect(moved.length).toBeGreaterThan(0);
+		const firstMoved = moved.find((node) => node.id === first!.id);
+		const secondMoved = moved.find((node) => node.id === second!.id);
+		expect(firstMoved ?? secondMoved).toBeDefined();
+		expect(await emitEditorArrange(client)).toEqual([]);
 	});
 
 	it('adds edge via editor.addEdge.requested → delta', async () => {

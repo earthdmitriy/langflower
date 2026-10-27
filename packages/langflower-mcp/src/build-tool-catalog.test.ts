@@ -11,7 +11,7 @@ describe('buildToolCatalog', () => {
 		expect(() => assertToolMetaCoverage()).not.toThrow();
 	});
 
-	it('exposes workflow/runner tools and excludes editor', () => {
+	it('exposes workflow/runner tools and only the allowlisted editor intent', () => {
 		const catalog = buildToolCatalog();
 		const names = catalog.map((tool) => tool.name);
 
@@ -23,12 +23,14 @@ describe('buildToolCatalog', () => {
 			sanitizeToolName('workflowSession.create.requested'),
 		);
 		expect(names).toContain(sanitizeToolName('runner.start.requested'));
-		expect(names.some((name) => name.startsWith('editor_'))).toBe(false);
+		expect(names.filter((name) => name.startsWith('editor_'))).toEqual([
+			sanitizeToolName('editor.arrange.requested'),
+		]);
 
 		const actions = listActionIntents();
-		expect(actions.some((intent) => intent.startsWith('editor.'))).toBe(
-			false,
-		);
+		expect(
+			actions.filter((intent) => intent.startsWith('editor.')),
+		).toEqual(['editor.arrange.requested']);
 		expect(actions).toContain('workflow.load.requested');
 		expect(actions).toContain('runner.permission.reply');
 		expect(actions).toContain('runner.askUser.reply');

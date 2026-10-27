@@ -59,11 +59,12 @@ TBD items here until the horizon shortens.
 
 ## Queued notes
 
-| Note                    | File                                   |
-| ----------------------- | -------------------------------------- |
-| Edge and port highlight | [edge-highlight.md](edge-highlight.md) |
-| Wiring helper           | [wiring-helper.md](wiring-helper.md)   |
-| JSON feed preview       | [json-feed.md](json-feed.md)           |
-| Wait tool               | [wait-tool.md](wait-tool.md)           |
-| Logo prompts            | [TBD/logo.md](TBD/logo.md)             |
-| Rerank                  | [TBD/rerank.md](TBD/rerank.md)         |
+| Note                    | File                                       |
+| ----------------------- | ------------------------------------------ |
+| Edge and port highlight | [edge-highlight.md](edge-highlight.md)     |
+| Wiring helper           | [wiring-helper.md](wiring-helper.md)       |
+| JSON feed preview       | [json-feed.md](json-feed.md)               |
+| Wait tool               | [wait-tool.md](wait-tool.md)               |
+| Logo prompts            | [TBD/logo.md](TBD/logo.md)                 |
+| Rerank                  | [TBD/rerank.md](TBD/rerank.md)             |
+| Auto-arrange canvas     | [TBD/auto-arrange.md](TBD/auto-arrange.md) |

@@ -219,6 +219,15 @@ export const emitEditorAddNode = async (
 	return settled$;
 };
 
+/** Resolves with the next `editor.updateNodes` broadcast (possibly `[]`). */
+export const emitEditorArrange = async (
+	client: LangflowerWsClient,
+): Promise<readonly WorkflowNodePersisted[]> => {
+	const settled$ = firstValueFrom(client['editor.updateNodes'].pipe(take(1)));
+	client['editor.arrange.requested'].next({});
+	return settled$;
+};
+
 export const emitEditorUpdateNode = async (
 	client: LangflowerWsClient,
 	payload: EditorUpdateNodeRequestedPayload,

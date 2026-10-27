@@ -24,6 +24,9 @@ describe('resolveWaitEvent', () => {
 		expect(resolveWaitEvent('runner.start.requested')).toBe(
 			'runner.started',
 		);
+		expect(resolveWaitEvent('editor.arrange.requested')).toBe(
+			'editor.updateNodes',
+		);
 		expect(resolveWaitEvent('runner.permission.reply')).toBeNull();
 		expect(resolveWaitEvent('runner.askUser.reply')).toBeNull();
 	});

@@ -21,7 +21,8 @@ drive a **running** local Langflower instance over the internal WS bus
   `langflower-bus-config.ts`, wait/correlation for broadcast intents
   (`intent-wait-map.ts` + `intent-wait-predicate.ts` field predicates).
 - **Must not:** grow server domain logic; start/stop Langflower by default;
-  expose `editor.*` canvas mutations (policy deny).
+  expose `editor.*` canvas mutations (policy deny) except the single
+  `ACTION_INTENT_ALLOWLIST` entry `editor.arrange.requested`.
 - **Depends on:** `@langflower/shared` (`langflowerWsConfig`, waits, feed /
   runner snapshot payload types), `@langflower/websocket-bridge`
   (`createClient`). No direct `@langflower/runtime` — runner event/status

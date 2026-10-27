@@ -144,6 +144,8 @@ Project product data for Langflower lives under **`.langflower/`**.
   palette. Pack `from './x.ts'` needs `allowImportingTsExtensions` +
   `noEmit` in pack `tsconfig.json` or `tsc --noEmit` fails (hello-embed seed).
   Stop is not required for already-placed custom types.
+- **Langflower Tools** also provides `arrange_canvas` (canvas Arrange button
+  equivalent; positions only, no-op while a run is active).
   An already-wired custom tools pack can be invoked later in the same run
   after compile. Do not auto-place or auto-wire a new type mid-run.
   Tool handlers return short pass/fail text (not raw logs). Exclusive

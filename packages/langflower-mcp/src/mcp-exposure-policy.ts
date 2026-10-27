@@ -1,7 +1,7 @@
 /**
  * Allowlist for which `langflowerWsConfig` keys become MCP tools.
  * Namespace is `workflow.*` / `workflowSession.*` / `runner.*` —
- * `editor.*` never matches. `workflow.*` does not match `workflowSession.*`
+ * `editor.*` never matches (see {@link ACTION_INTENT_ALLOWLIST}). `workflow.*` does not match `workflowSession.*`
  * (`*` still requires the dot after `workflow`).
  */
 
@@ -10,6 +10,13 @@ export const ACTION_NAMESPACE_GLOBS = [
 	'workflowSession.*',
 	'runner.*',
 ] as const;
+
+/**
+ * Individual intents outside the namespaces above that agents may call.
+ * `editor.arrange.requested` is payload-free and only moves nodes (positions),
+ * so it is safe to expose; other `editor.*` intents stay internal.
+ */
+export const ACTION_INTENT_ALLOWLIST = ['editor.arrange.requested'] as const;
 
 /**
  * Server→client events agents may wait on / read via observe tools.

@@ -18,7 +18,16 @@ do not put that peek in the author SDK factory.
 
 This pack may grow more bus-backed tools later (`editor.addNode` /
 `removeNode` / `addEdge` / `removeEdge`). This release ships
-`compile_custom_nodes` only: same intent as Custom → **Update**
+`compile_custom_nodes` and `arrange_canvas`.
+
+`arrange_canvas` (no args) emits `editor.arrange.requested` — same as the
+canvas **Arrange** button. The server lays out every node (no overlaps, loops
+kept together, return nodes in a lane below the main flow, fewer crossings),
+changes positions only, and marks the workflow unsaved. While a run is active
+the graph is locked and nothing moves (`moved: 0`); a chat agent that is itself
+running will usually hit that, so run Arrange from the canvas or between runs.
+
+`compile_custom_nodes`: same intent as Custom → **Update**
 (`customPalette.update.requested` → `customPalette.snapshot`). After writing
 `.ts`, call with no args (fingerprint miss). Pass `{ force: true }` to rebuild
 when hashes match. Failures also write pack `COMPILATION_ERRORS.md`.

@@ -56,6 +56,7 @@ function createRawSubjects() {
 		status$: new Subject(),
 		close: vi.fn(),
 		'editor.addNode.requested': new Subject(),
+		'editor.arrange.requested': new Subject(),
 		'editor.updateNode.requested': new Subject(),
 		'editor.addEdge.requested': new Subject(),
 		'editor.paste.requested': new Subject(),
@@ -689,6 +690,44 @@ describe('FlowCanvasComponent', () => {
 		canvas.hostHandlers.handleFitToNodes();
 
 		expect(zoomToFit).not.toHaveBeenCalled();
+	});
+
+	// --- Arrange ---
+
+	it('asks the server to arrange nodes on click', () => {
+		host.graphInput.set(graphWith([makeNode('n1')]));
+		fixture.detectChanges();
+		modelService.liveNodes = [{ id: 'n1' }];
+		const spy = vi.spyOn(raw['editor.arrange.requested'], 'next');
+
+		fixture.nativeElement
+			.querySelector('button[aria-label="Arrange nodes"]')
+			.click();
+
+		expect(spy).toHaveBeenCalledWith({});
+	});
+
+	it('does not ask to arrange an empty graph', () => {
+		host.graphInput.set(graphWith([makeNode('n1')]));
+		fixture.detectChanges();
+		modelService.liveNodes = [];
+		const spy = vi.spyOn(raw['editor.arrange.requested'], 'next');
+
+		canvas.hostHandlers.handleArrange();
+
+		expect(spy).not.toHaveBeenCalled();
+	});
+
+	it('does not arrange while a run is active', () => {
+		host.graphInput.set(graphWith([makeNode('n1')]));
+		fixture.detectChanges();
+		modelService.liveNodes = [{ id: 'n1' }];
+		vi.spyOn((canvas as any).execution, 'isRunning').mockReturnValue(true);
+		const spy = vi.spyOn(raw['editor.arrange.requested'], 'next');
+
+		canvas.hostHandlers.handleArrange();
+
+		expect(spy).not.toHaveBeenCalled();
 	});
 
 	// --- Palette integration ---

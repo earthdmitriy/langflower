@@ -46,7 +46,9 @@ The editor screen has four areas:
   **Advanced** group
   ([ADR-023](../../adr/023-palette-palettesecondary-collapsed-advanced.md)).
 - **Center canvas** — the interactive graph: place node instances, draw
-  connections between ports, move/delete nodes and edges, pan and zoom, and a bottom-right "Fit to nodes"
+  connections between ports, move/delete nodes and edges, pan and zoom, a bottom-right "Arrange nodes" button (the server lays out every node: no
+  overlaps, loops together with return nodes below the main flow, fewer
+  crossings; disabled while running), and a bottom-right "Fit to nodes"
   button that zooms and pans the viewport to show every node with a small
   margin (synced to other tabs like any viewport change).
 - **Right panel** — either the work log (execution order and outputs) when

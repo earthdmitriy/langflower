@@ -40,6 +40,7 @@ import type {
 } from './types/workflow-session.js';
 import type {
 	EditorAddEdgeRequestedPayload,
+	EditorArrangeRequestedPayload,
 	EditorAddNodeRequestedPayload,
 	EditorPasteRequestedPayload,
 	EditorSelectedNodePayload,
@@ -137,6 +138,22 @@ const editorConfig = {
 		 */
 		'editor.updateNode.requested':
 			message<EditorUpdateNodeRequestedPayload>(),
+
+		/**
+		 * Arrange every node of the active workflow: no overlaps, loops kept
+		 * together, return nodes in a lane below the main flow, fewer wire
+		 * crossings. Payload-free {@link EditorArrangeRequestedPayload}.
+		 *
+		 * Server computes positions from the persisted graph and node
+		 * definitions (sizes and port anchors are modelled, never measured),
+		 * changes only `ui.position.x/y`, and marks the document dirty. Returns
+		 * `[]` while the graph is locked or when every node is already where the
+		 * arrangement would put it (a second click).
+		 * Never resizes nodes.
+		 *
+		 * Emits `editor.updateNodes` with the moved nodes or `[]` (broadcast).
+		 */
+		'editor.arrange.requested': message<EditorArrangeRequestedPayload>(),
 
 		/**
 		 * User connected two ports on the canvas.

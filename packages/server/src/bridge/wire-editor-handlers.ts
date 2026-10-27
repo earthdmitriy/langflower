@@ -5,6 +5,7 @@ import type { DividerPositions } from '@langflower/shared/types/langflower-boots
 import type {
 	EditorAddEdgeRequestedPayload,
 	EditorAddNodeRequestedPayload,
+	EditorArrangeRequestedPayload,
 	EditorPasteRequestedPayload,
 	EditorSelectNodeRequestedPayload,
 	EditorSettingsRequestedPayload,
@@ -19,6 +20,7 @@ import type { LangflowerSession } from '../session/langflower-session.js';
 import {
 	applyEditorAddEdge,
 	applyEditorAddNode,
+	applyEditorArrange,
 	applyEditorPaste,
 	applyEditorRemoveEdge,
 	applyEditorRemoveNode,
@@ -129,6 +131,29 @@ export const wireEditorHandlers = (
 						context.customNodeRegistry,
 					),
 				);
+			}
+		}),
+	);
+
+	subscription.add(
+		bridge['editor.arrange.requested'].subscribe((raw) => {
+			// No client lookup: the Langflower Tools pack injects this intent
+			// in-process (like `customPalette.update.requested`).
+			if (!isInboundEvent<EditorArrangeRequestedPayload>(raw)) {
+				return;
+			}
+
+			const delta = applyEditorArrange(
+				session,
+				context.resolveDefinition,
+			);
+
+			bridgeEmit(bridge, 'editor.updateNodes', delta);
+
+			if (delta.length > 0) {
+				bridgeEmit(bridge, 'workflow.currentStatus.snapshot', {
+					status: session.currentStatus,
+				});
 			}
 		}),
 	);

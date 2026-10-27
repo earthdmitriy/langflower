@@ -356,7 +356,9 @@ These four are **not** the same thing.
 - **Can:** `compile_custom_nodes` exists only when **Langflower Tools**
   (`common-langflower-tools`) is wired into that agent’s `tools` port
   (starter Helper / Writer). Same intent as Custom → **Update**. Recompile
-  is unsafe — not ambient on every agent.
+  is unsafe — not ambient on every agent. The same node also gives
+  **`arrange_canvas`** (no args): lays out every node on the canvas like the
+  Arrange button (positions only; does nothing while a run is active).
 - **Can:** First-run `langflower.jsonc` seeds `permission` allow-all (project
   **floor**). Inspector **Tool permissions** table (`tool` / `deny` / `ask` /
   `allow`) sets per-agent `toolPermissions` (cannot loosen past floor). Presets

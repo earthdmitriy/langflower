@@ -51,6 +51,10 @@ const NAMED_SCHEMAS = {
 		required: ['name'],
 		additionalProperties: false,
 	},
+	EditorArrangeRequestedPayload: {
+		type: 'object',
+		additionalProperties: false,
+	},
 	WorkflowSaveCurrentPayload: {
 		type: 'object',
 		additionalProperties: false,

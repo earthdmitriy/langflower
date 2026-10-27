@@ -16,6 +16,8 @@ import type {
 	WorkflowLoadedPayload,
 	WorkflowNodePersisted,
 } from '@langflower/shared/types/langflower-workflow.js';
+import { arrangeWorkflow } from '@langflower/shared/workflow/arrange/arrange-workflow.js';
+import type { ArrangeCatalog } from '@langflower/shared/workflow/arrange/arrange-types.js';
 import { of } from 'rxjs';
 import type { LangflowerSession } from '../session/langflower-session.js';
 import type { ResolveNodeDefinition } from './workflow-document.js';
@@ -591,6 +593,48 @@ export const applyEditorUpdateNode = (
 	});
 
 	return [updatedNode];
+};
+
+/**
+ * Composer: model geometry from node definitions → arrange → upsert moved
+ * nodes → sync + dirty. Positions only; sizes and topology are untouched.
+ * Locked graph, no active workflow, an invalid graph, or a layout that is
+ * already arranged (nothing moves) → empty result.
+ */
+export const applyEditorArrange = (
+	session: LangflowerSession,
+	resolveDefinition: ResolveNodeDefinition,
+): WorkflowNodePersisted[] => {
+	const active = session.activeWorkflow;
+
+	if (session.isGraphLocked() || active === null) {
+		return [];
+	}
+
+	const catalog: ArrangeCatalog = new Map(
+		active.graph.nodes.flatMap((node) => {
+			const definition = resolveDefinition(node);
+			return definition === undefined
+				? []
+				: ([[node.type, definition]] as const);
+		}),
+	);
+	const result = arrangeWorkflow(active.graph, catalog);
+
+	if (!result.ok) {
+		return [];
+	}
+
+	const moved = new Set(result.report.movedNodeIds);
+	const changed = result.graph.nodes.filter((node) => moved.has(node.id));
+
+	if (changed.length === 0) {
+		return [];
+	}
+
+	syncActiveWorkflowTopologyFromEditor(session, { upsertNodes: changed });
+
+	return [...changed];
 };
 
 /**

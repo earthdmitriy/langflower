@@ -203,7 +203,64 @@ const FIT_TO_NODES_PADDING_PX = 24;
 					<ng-diagram-background type="dots" />
 					<ng-diagram-minimap position="bottom-left" />
 				</ng-diagram>
-				<div class="pointer-events-auto absolute bottom-2 right-2 z-10">
+				<div
+					class="pointer-events-auto absolute bottom-2 right-2 z-10 flex items-center gap-1"
+				>
+					<lf-hover-tip
+						[tip]="
+							isRunning()
+								? 'Arrange nodes (unavailable while running)'
+								: 'Arrange nodes'
+						"
+						side="top"
+						align="center"
+					>
+						<button
+							type="button"
+							class="rounded p-1 text-zinc-500 transition hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:text-zinc-100"
+							#arrangeButton
+							aria-label="Arrange nodes"
+							[disabled]="isRunning()"
+							(click)="
+								hostHandlers.handleArrange();
+								arrangeButton.blur()
+							"
+						>
+							<svg
+								viewBox="0 0 20 20"
+								class="h-4 w-4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<rect
+									x="2.5"
+									y="3"
+									width="5"
+									height="4"
+									rx="1"
+								/>
+								<rect
+									x="12.5"
+									y="3"
+									width="5"
+									height="4"
+									rx="1"
+								/>
+								<rect
+									x="7.5"
+									y="13"
+									width="5"
+									height="4"
+									rx="1"
+								/>
+								<path d="M5 7v2.5h10V7M10 9.5V13" />
+							</svg>
+						</button>
+					</lf-hover-tip>
 					<lf-hover-tip tip="Fit to nodes" side="left" align="center">
 						<button
 							type="button"
@@ -267,6 +324,7 @@ export class FlowCanvasComponent {
 	private readonly injector = inject(Injector);
 	private readonly bridge = inject(LangflowerBridgeService);
 	private readonly execution = inject(WorkflowExecutionService);
+	protected readonly isRunning = this.execution.isRunning;
 	private readonly viewportService = inject(NgDiagramViewportService);
 	private readonly viewport$ = toObservable(this.viewportService.viewport);
 
@@ -500,6 +558,21 @@ export class FlowCanvasComponent {
 	}
 
 	readonly hostHandlers = {
+		/**
+		 * Ask the server to arrange every node. Positions come back through the
+		 * normal `editor.updateNodes` broadcast; nothing is computed here.
+		 */
+		handleArrange: () => {
+			if (
+				this.execution.isRunning() ||
+				this.diagramModel.nodes().length === 0
+			) {
+				return;
+			}
+
+			this.bridge.raw['editor.arrange.requested'].next({});
+		},
+
 		/**
 		 * Fit all nodes in view with a small margin. The resulting viewport
 		 * change is published (and synced to other tabs) by the debounced

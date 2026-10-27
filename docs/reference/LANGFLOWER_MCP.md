@@ -108,7 +108,13 @@ Tools are **generated** from `langflowerWsConfig` for allowlisted intents
 (`workflow.*`, `workflowSession.*`, `runner.*`). Names: dots → underscores
 (`workflow.load.requested` → `workflow_load_requested`).
 
-**Not exposed:** `editor.*` (canvas mutations) — policy deny.
+**Exposed outside those namespaces:** `editor.arrange.requested` only
+(`editor_arrange_requested`, no arguments; waits for `editor.updateNodes`).
+It moves nodes (positions only) like the canvas **Arrange** button and returns
+`[]` while a run is active. It is allowlisted in `ACTION_INTENT_ALLOWLIST`
+(`mcp-exposure-policy.ts`).
+
+**Not exposed:** every other `editor.*` (canvas mutations) — policy deny.
 
 Typical args shape for actions:
 
@@ -213,7 +219,8 @@ prefixes it is searched with.
 
 - Localhost only; same power as any WS client on the machine (no auth).
 - Dev tooling for this monorepo — not a stable public remote API.
-- Do not expand to `editor.*` without an explicit policy/ADR decision.
+- Do not expand `editor.*` beyond `ACTION_INTENT_ALLOWLIST` without an
+  explicit policy/ADR decision.
 
 ---
 

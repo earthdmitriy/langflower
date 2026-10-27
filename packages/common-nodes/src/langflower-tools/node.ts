@@ -46,6 +46,39 @@ const formatPaletteSnapshot = (value: unknown): string => {
 	return lines.join('\n');
 };
 
+/** Format the moved-node list returned by `editor.arrange.requested`. */
+const formatArrangeResult = (value: unknown): string => {
+	if (!Array.isArray(value)) {
+		return '{ ok: false }\nUnexpected arrange result';
+	}
+
+	if (value.length === 0) {
+		return [
+			'moved: 0',
+			'No nodes moved: the graph is locked while a run is active, no workflow is loaded, or the canvas is already arranged.',
+		].join('\n');
+	}
+
+	return [
+		`moved: ${String(value.length)}`,
+		'Arranged the canvas; positions only, sizes and wires are unchanged. The document is marked unsaved.',
+	].join('\n');
+};
+
+const requestBus = async (
+	ctx: unknown,
+	intent: string,
+	payload: unknown,
+): Promise<unknown> => {
+	const request = (ctx as Record<string, unknown>)['requestLangflowerBus'];
+
+	if (typeof request !== 'function') {
+		throw new TypeError('request is not a function');
+	}
+
+	return (request as CapabilityEditorBus)(intent, payload);
+};
+
 const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'compile_custom_nodes',
@@ -86,6 +119,27 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			}
 		}) satisfies ToolHandler,
 	},
+	{
+		toolId: 'arrange_canvas',
+		description:
+			'Arrange every node on the canvas of the open workflow: no overlapping nodes, loops kept together with return nodes below the main flow, fewer crossing wires. Changes positions only (never sizes, wires or params) and marks the workflow unsaved. Does nothing while a run is active. Same as the canvas Arrange button.',
+		inputSchema: {
+			type: 'object',
+			properties: {},
+			additionalProperties: false,
+		},
+		handler: (async (_args, ctx) => {
+			try {
+				return formatArrangeResult(
+					await requestBus(ctx, 'editor.arrange.requested', {}),
+				);
+			} catch (error: unknown) {
+				const message =
+					error instanceof Error ? error.message : String(error);
+				return `{ ok: false }\n${message}`;
+			}
+		}) satisfies ToolHandler,
+	},
 ];
 
 /**
@@ -97,7 +151,7 @@ export const langflowerToolsNode = defineReactiveNode({
 	displayName: 'Langflower Tools',
 	category: 'Tools',
 	description: `
-Wire this into an agent so it can recompile custom nodes from chat — same intent as Custom → **Update**.
+Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**) and arrange the canvas (same as the canvas Arrange button).
 
 On starter, Helper and Writer already have this wired.
 `.trim(),

@@ -21,6 +21,7 @@ import { LangflowerSession } from '../session/langflower-session.js';
 import {
 	applyEditorAddEdge,
 	applyEditorAddNode,
+	applyEditorArrange,
 	applyEditorPaste,
 	applyEditorRemoveEdge,
 	applyEditorRemoveNode,
@@ -114,6 +115,76 @@ const expectEditorSessionTopologyMatch = (session: LangflowerSession): void => {
 	].sort();
 	expect(sessionEdgeIds).toEqual(editorEdgeIds);
 };
+
+describe('applyEditorArrange', () => {
+	const chain = (): WorkflowNodePersisted[] => [
+		{ ...stringNode('a'), ui: { position: { x: 0, y: 0 } } },
+		{ ...previewNode('b'), ui: { position: { x: 0, y: 0 } } },
+		{ ...delayNode('c'), ui: { position: { x: 0, y: 0 } } },
+	];
+	const chainEdges = (): RuntimeEdge[] => [
+		{
+			edgeId: 'e1' as EdgeId,
+			fromNodeId: 'a' as NodeId,
+			fromPort: ['value', 0],
+			toNodeId: 'b' as NodeId,
+			toPort: ['input', 0],
+		},
+	];
+
+	it('moves stacked nodes apart, marks dirty and keeps topology', () => {
+		const session = new LangflowerSession();
+		seedActiveWorkflow(session, chain(), chainEdges());
+
+		const moved = applyEditorArrange(session, resolveDefinition);
+
+		expect(moved.length).toBeGreaterThan(0);
+		const positions = new Set(
+			session.activeWorkflow?.graph.nodes.map(
+				(node) => `${node.ui.position.x},${node.ui.position.y}`,
+			),
+		);
+		expect(positions.size).toBe(3);
+		expectEditorSessionTopologyMatch(session);
+		expect(session.activeWorkflow?.graph.edges).toHaveLength(1);
+		const a = session.activeWorkflow?.graph.nodes.find(
+			(node) => node.id === 'a',
+		);
+		const b = session.activeWorkflow?.graph.nodes.find(
+			(node) => node.id === 'b',
+		);
+		expect(a!.ui.position.x).toBeLessThan(b!.ui.position.x);
+	});
+
+	it('returns an empty array when nothing would improve', () => {
+		const session = new LangflowerSession();
+		seedActiveWorkflow(session, chain(), chainEdges());
+
+		expect(
+			applyEditorArrange(session, resolveDefinition).length,
+		).toBeGreaterThan(0);
+		expect(applyEditorArrange(session, resolveDefinition)).toEqual([]);
+	});
+
+	it('returns an empty array when graph is locked', () => {
+		const session = new LangflowerSession();
+		seedActiveWorkflow(session, chain(), chainEdges());
+		session.runnerStatus = 'running';
+
+		expect(applyEditorArrange(session, resolveDefinition)).toEqual([]);
+		expect(
+			session.activeWorkflow?.graph.nodes.every(
+				(node) => node.ui.position.x === 0 && node.ui.position.y === 0,
+			),
+		).toBe(true);
+	});
+
+	it('returns an empty array without an active workflow', () => {
+		expect(
+			applyEditorArrange(new LangflowerSession(), resolveDefinition),
+		).toEqual([]);
+	});
+});
 
 describe('applyEditorAddNode', () => {
 	it('returns added node on success', () => {

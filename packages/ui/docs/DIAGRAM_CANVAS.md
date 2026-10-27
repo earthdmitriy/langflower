@@ -248,6 +248,14 @@ new `graph` object (Save) still binds `[graphInput]`. `modelAdapter` returns
 the first `initializeModel` result so live auto-routing stays. Viewport
 hydrate uses the first seed graph only.
 
+**Arrange.** The bottom-right button left of Fit emits
+`editor.arrange.requested` (no payload) and is disabled while a run is active
+(`WorkflowExecutionService.isRunning`). The UI computes nothing: the server
+arranges from persisted data and broadcasts `editor.updateNodes`, which the
+canvas applies like any node move. The viewport is not changed; use Fit
+afterwards if nodes moved off-screen. Algorithm and limits:
+[auto-arrange](../../../docs/_work/TODO/TBD/auto-arrange.md).
+
 **Fit to nodes.** The bottom-right button in `FlowCanvasComponent` calls
 `viewportService.zoomToFit({ padding: 24, edgeIds: [] })` (no-op on an empty
 graph). It does not publish anything itself: the viewport change goes through

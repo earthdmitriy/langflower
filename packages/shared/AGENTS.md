@@ -124,10 +124,36 @@ src/
 │   ├── langflower-workflow.ts
 │   └── workflow-session.ts           # session file, points, bus payloads
 ├── workflow/
+│   ├── arrange/                      # arrange-workflow.ts: pure canvas auto-layout
 │   └── is-same-workflow-document.ts  # equality ignoring graph.viewport
 ├── langflower-bus-config.ts          # typed internal WS registry
 ├── langflower-ws-waits.ts            # pure request/wait helpers (tests + MCP)
 ```
+
+## Workflow arrange
+
+[`workflow/arrange/arrange-workflow.ts`](src/workflow/arrange/arrange-workflow.ts)
+is a self-contained pure module: persisted workflow graph (+ node definitions
+for port metadata) in, the same graph with new `ui.position.x/y` out. It
+imports only types; nothing else in the package depends on it.
+
+- Sizes and port anchors are **modelled** from persisted size, the definition's
+  port configs and a row-height model (`node-geometry.ts` owns every constant);
+  nothing is measured. Wires are modelled as rectilinear polylines
+  (`layout-metrics.ts`) and used only to count crossings.
+- Pipeline: weakly connected components → strongly connected components
+  (loops, nested recursively, `block-layout.ts`) → layered layout of the
+  condensed DAG (`layered-layout.ts`). A loop's return nodes go to a lane below
+  its main row. Two lane placements and each plausible loop entry are tried;
+  the fewest overlaps, then crossings, wins.
+- Deterministic (ids break every tie, input order is irrelevant), idempotent,
+  never resizes nodes, and keeps the input's top-left corner. It always
+  arranges (no quality gate): a button that silently does nothing reads as
+  broken, so `report.before` / `report.after` only inform.
+- A loop is entered through the member whose returning wires land on
+  multi-input ports (feedback), not on a single data port.
+- Corpus test over the shipped workflows with real definitions:
+  `packages/server/src/workflow/arrange-corpus.test.ts`.
 
 ## Package boundary
 

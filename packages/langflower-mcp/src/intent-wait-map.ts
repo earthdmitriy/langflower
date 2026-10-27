@@ -30,6 +30,7 @@ const INTENT_WAIT_OVERRIDES: Readonly<Record<string, string | null>> = {
 	'runner.askUser.reply': null,
 	'runner.executionFeed.clear.requested': 'executionFeed.snapshot',
 	'runner.resume.requested': 'runner.resume.started',
+	'editor.arrange.requested': 'editor.updateNodes',
 };
 
 export const resolveWaitEvent = (intent: string): string | null => {

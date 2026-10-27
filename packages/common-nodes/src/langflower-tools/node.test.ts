@@ -156,4 +156,82 @@ describe('common-langflower-tools', () => {
 
 		expect(getRunHostServices(toolCtx)).toBeUndefined();
 	});
+
+	describe('arrange_canvas', () => {
+		const invokeArrange = async (
+			requestLangflowerBus: (
+				intent: string,
+				payload: unknown,
+			) => Promise<unknown>,
+		): Promise<string> => {
+			const instance = langflowerToolsNode.getInstance();
+			seedNodeCtx(
+				instance,
+				attachRunHostServices(
+					{
+						projectDir: '/tmp/p',
+						runId: 'run-1',
+						requestLangflowerBus,
+					},
+					{ requestLangflowerBus },
+				),
+			);
+			const tools = (await firstValueFrom(
+				instance.outputs.tools.value$,
+			)) as readonly ToolHandle[];
+			const handle = tools.find(
+				(tool) => tool.toolId === 'arrange_canvas',
+			);
+
+			expect(handle).toBeDefined();
+			return handle!.invoke(
+				{},
+				{ projectDir: '/tmp/agent', runId: 'agent-run' },
+			);
+		};
+
+		it('is registered with an empty input schema', async () => {
+			const instance = langflowerToolsNode.getInstance();
+			const tools = (await firstValueFrom(
+				instance.outputs.tools.value$,
+			)) as readonly ToolHandle[];
+
+			expect(tools.map((tool) => tool.toolId)).toEqual([
+				'compile_custom_nodes',
+				'arrange_canvas',
+			]);
+			expect(
+				tools.find((tool) => tool.toolId === 'arrange_canvas')
+					?.inputSchema,
+			).toMatchObject({ additionalProperties: false });
+		});
+
+		it('requests editor.arrange.requested and reports moved nodes', async () => {
+			const request = vi.fn(async () => [{ id: 'a' }, { id: 'b' }]);
+
+			const text = await invokeArrange(request);
+
+			expect(request).toHaveBeenCalledWith(
+				'editor.arrange.requested',
+				{},
+			);
+			expect(text).toContain('moved: 2');
+		});
+
+		it('explains an empty result', async () => {
+			const text = await invokeArrange(async () => []);
+
+			expect(text).toContain('moved: 0');
+			expect(text).toContain('locked while a run is active');
+		});
+
+		it('returns { ok: false } text when the bus fails', async () => {
+			const text = await invokeArrange(async () => {
+				throw new Error('boom');
+			});
+
+			expect(text).toContain('{ ok: false }');
+			expect(text).toContain('boom');
+		});
+	});
 });

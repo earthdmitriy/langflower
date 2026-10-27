@@ -92,6 +92,13 @@ src/
 
 Call stack / intent map: [`src/bridge/BRIDGE.md`](src/bridge/BRIDGE.md).
 
+**Arrange.** `editor.arrange.requested` is handled by `applyEditorArrange`
+(`workflow/apply-editor-mutation.ts`). The server only composes: it resolves
+node definitions, calls the pure `arrangeWorkflow` from `@langflower/shared`,
+upserts moved node positions, and broadcasts `editor.updateNodes`. The layout
+algorithm does not live here. The Langflower Tools RPC
+(`bridge/langflower-tools-rpc.ts`) injects the same intent in-process.
+
 Handler and service code: follow [PRINCIPLES.md](../../docs/architecture/PRINCIPLES.md)
 (helpers must shrink call sites — inline trivial one-liners;
 [§ Composer entry points](../../docs/architecture/PRINCIPLES.md#composer-entry-points);

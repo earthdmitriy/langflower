@@ -114,4 +114,34 @@ describe('createLangflowerToolsRpc', () => {
 		);
 		expect(emitted).toBe(false);
 	});
+
+	it('injects editor.arrange.requested and resolves with the next updateNodes', async () => {
+		const requested: unknown[] = [];
+		const updates = new Subject<readonly unknown[]>();
+		const bridge = {
+			injectInbound: (
+				type: string,
+				payload: unknown,
+				clientId?: string,
+			) => {
+				requested.push({ type, payload, clientId });
+				updates.next([{ id: 'a' }, { id: 'b' }]);
+			},
+			'editor.updateNodes': updates,
+		} as unknown as LangflowerBridge;
+
+		const result = await createLangflowerToolsRpc(bridge)(
+			'editor.arrange.requested',
+			{},
+		);
+
+		expect(requested).toEqual([
+			{
+				type: 'editor.arrange.requested',
+				payload: {},
+				clientId: 'langflower-tools',
+			},
+		]);
+		expect(result).toEqual([{ id: 'a' }, { id: 'b' }]);
+	});
 });

@@ -17,6 +17,12 @@ export type EditorAddNodeRequestedPayload = {
 	readonly label?: string;
 };
 
+/**
+ * Arrange every node of the active workflow — no fields. The server computes
+ * positions (`@langflower/shared/workflow/arrange/arrange-workflow`).
+ */
+export type EditorArrangeRequestedPayload = Record<string, never>;
+
 /** Serializable connect intent — server assigns `edgeId`. */
 export type EditorAddEdgeRequestedPayload = {
 	readonly fromNodeId: NodeId;
