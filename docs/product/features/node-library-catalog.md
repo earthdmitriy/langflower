@@ -12,19 +12,20 @@ Statuses below match [STATUS.md](../STATUS.md) / `catalog.ts` (2026-07-19).
 
 ### 7.1 Logic
 
-| Node       | Type                | P   | Status   | Description                                                                          |
-| ---------- | ------------------- | --- | -------- | ------------------------------------------------------------------------------------ |
-| Router     | `common-router`     | —   | **done** | Reactive channel routing                                                             |
-| Merge      | `common-merge`      | P1  | **done** | Fan-in / combine                                                                     |
-| Delay      | `common-delay`      | —   | **done** | Canvas pacing delay (not the agent `sleep` builtin)                                  |
-| Checkpoint | `common-checkpoint` | —   | **done** | Explicit durable resume boundary                                                     |
-| Repeat     | `common-repeat`     | —   | **done** | Emit `value` N times (first ASAP, then on `trigger`), `index` (0-based), then `done` |
-| IF         | `common-if`         | P0  | **done** | Boolean condition → `true` / `false` outputs                                         |
-| Switch     | `common-switch`     | P0  | **done** | Value + rules → `pass` / `fail` / `default`                                          |
-| Compare    | `common-compare`    | P0  | **done** | `a`, `b`, `op` → `result: boolean`                                                   |
-| Assert     | `common-assert`     | P0  | **done** | **Hard harness:** fail run branch if condition false                                 |
-| Gate       | `common-gate`       | P0  | **done** | Forward `value` when `pass` true                                                     |
-| Loop       | `common-loop`       | P2  | **done** | Map-collect `items[]` → body → `results`; `rerunItems` replaces matching slots       |
+| Node        | Type                 | P   | Status   | Description                                                                                                            |
+| ----------- | -------------------- | --- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Router      | `common-router`      | —   | **done** | Reactive channel routing                                                                                               |
+| Merge       | `common-merge`       | P1  | **done** | Fan-in / combine                                                                                                       |
+| Delay       | `common-delay`       | —   | **done** | Canvas pacing delay (not the agent `sleep` builtin)                                                                    |
+| Checkpoint  | `common-checkpoint`  | —   | **done** | Explicit durable resume boundary                                                                                       |
+| Repeat      | `common-repeat`      | —   | **done** | Emit `value` N times (first ASAP, then on `trigger`), `index` (0-based), then `done`                                   |
+| IF          | `common-if`          | P0  | **done** | Boolean condition → `true` / `false` outputs                                                                           |
+| Switch      | `common-switch`      | P0  | **done** | Value + rules → `pass` / `fail` / `default`                                                                            |
+| Compare     | `common-compare`     | P0  | **done** | `a`, `b`, `op` → `result: boolean`                                                                                     |
+| Assert      | `common-assert`      | P0  | **done** | **Hard harness:** fail run branch if condition false                                                                   |
+| Gate        | `common-gate`        | P0  | **done** | Forward `value` when `pass` true                                                                                       |
+| Loop handle | `common-loop-handle` | P2  | **done** | Call/return boundary: parent agent calls `tool`; `task` runs a drawn chain; first `taskResult` value returns (epic 52) |
+| Loop        | `common-loop`        | P2  | **done** | Map-collect `items[]` → body → `results`; `rerunItems` replaces matching slots                                         |
 
 ### 7.2 Text
 

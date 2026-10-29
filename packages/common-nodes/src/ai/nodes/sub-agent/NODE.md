@@ -71,5 +71,12 @@ The first feed frame from this node closes the caller visit.
 `invoke({ task, skillId? })` → non-empty string (success or
 `Error: …`).
 
+## Control
+
+The Sub-Agent has its own `steerControl` input and its own composer tab. The
+user can pause or steer it independently of the parent, and pausing the parent
+does not pause the Sub-Agent. Only Stop is run-wide. See
+[LLM_NODES § Control scope](../../../../../../docs/reference/LLM_NODES.md#control-scope-stop-pause-steer-asks).
+
 Layers (swarm serial default, nested recursive `tools`, Loop Monte Carlo):
 [ADR-022](../../../../../../docs/adr/022-sub-agent-layers-swarm-nested-monte-carlo.md).

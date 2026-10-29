@@ -239,6 +239,26 @@ budget is **per feedback turn**. Pair with HITL / `common-review` accept or
 **Stop** for interactive loops (ADR-015). Critique stays on `feedback` edges —
 not per-call tool ports. See [adversarial-red-team](../product/use-cases/adversarial-red-team.md).
 
+## Control scope: Stop, Pause, Steer, asks
+
+Run control has two scopes, and there is **no cascade between LLM nodes**.
+
+| Control                                 | Scope                                                                                                                                                                             |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stop (hard cancel)                      | Whole run. Tears down every node, including Sub-Agents and any chain they call.                                                                                                   |
+| Pause / Steer / Resume (`steerControl`) | **One LLM node.** Every `defineLlmNode` has its own hidden `steerControl` input and its own composer tab ([ADR-032](../adr/032-soft-pause-via-hidden-steercontrol-hitl-port.md)). |
+| `ask_user`, permission asks, HITL gates | One node. Each opens its own composer tab.                                                                                                                                        |
+
+Consequences for graph design:
+
+- A Sub-Agent, or any LLM node reached through a Sub-Agent or a loop-handle
+  chain, is controlled on its own. The user can steer or pause it at any time.
+- Pausing or steering a parent does **not** pause its Sub-Agents or chain
+  nodes. The reverse is also true. Do not design a cancel or pause that
+  propagates parent → child; only Stop is run-wide.
+- Do not fan out Pause to all working agents
+  ([run-interruption](../product/use-cases/run-interruption.md)).
+
 ## Context compaction
 
 OpenAI-compatible chat nodes (`common-openai-llm`, `common-critique`,

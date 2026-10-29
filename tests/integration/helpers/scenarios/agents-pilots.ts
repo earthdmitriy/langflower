@@ -5,6 +5,7 @@ import {
 	fakeLlmNode,
 	finishNode,
 	hitlReviewGateNode,
+	loopHandleNode,
 	loopNode,
 	mergeNode,
 	previewNode,
@@ -830,6 +831,92 @@ export const agentSwarmWorkflow = (): WorkflowSavePayload => {
 				'tools',
 			),
 			edge('e-out', 'main', 'response', 'out', 'input'),
+		],
+	);
+};
+
+/**
+ * Epic 52 — loop handle: Main calls the `Planner` tool; the handle emits the
+ * task into a two-agent chain (Worker → Polish) drawn on the canvas, and the
+ * chain result returns to Main as the tool result.
+ * @see execute-loop-handle.ws.test.ts
+ */
+export const loopHandleWorkflow = (): WorkflowSavePayload => {
+	return savePayload(
+		'loop-handle',
+		scenarioMetadata(
+			'Loop handle',
+			'Main calls a pipeline tool; a two-agent chain answers',
+		),
+		[
+			stringNode(
+				'brief',
+				'Plan the release notes.',
+				{ x: 40, y: 200 },
+				'Brief',
+			),
+			fakeLlmNode(
+				'main',
+				{ x: 280, y: 180 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 4,
+					scriptedToolTurns: [
+						{
+							toolCalls: [
+								{
+									name: 'Planner',
+									arguments: {
+										task: 'Draft the release notes.',
+									},
+								},
+							],
+						},
+						{ text: 'Pipeline done.' },
+					],
+				},
+				'Main',
+			),
+			loopHandleNode('handle', { x: 280, y: 20 }, 'Planner pipeline', {
+				name: 'Planner',
+				description: 'Drafts and polishes text for a task.',
+			}),
+			fakeLlmNode(
+				'worker',
+				{ x: 560, y: 20 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 2,
+					scriptedToolTurns: [
+						{ text: 'Worker draft: three bullets.' },
+					],
+				},
+				'Worker',
+			),
+			fakeLlmNode(
+				'polish',
+				{ x: 840, y: 20 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 2,
+					scriptedToolTurns: [{ text: 'Polished: three bullets.' }],
+				},
+				'Polish',
+			),
+			previewNode('out', { x: 560, y: 320 }, 'Main response'),
+			previewNode('toolOut', { x: 560, y: 440 }, 'Main tool log'),
+		],
+		[
+			edge('e-brief', 'brief', 'value', 'main', 'userPrompt'),
+			edge('e-tools', 'handle', 'tool', 'main', 'tools'),
+			edge('e-task', 'handle', 'task', 'worker', 'userPrompt'),
+			edge('e-draft', 'worker', 'response', 'polish', 'userPrompt'),
+			edge('e-result', 'polish', 'response', 'handle', 'taskResult'),
+			edge('e-out', 'main', 'response', 'out', 'input'),
+			edge('e-tool-log', 'main', 'toolLog', 'toolOut', 'input'),
 		],
 	);
 };

@@ -43,7 +43,7 @@ export const parseToolArgs = (
 	}
 };
 
-const findToolHandle = (
+export const findToolHandle = (
 	tools: readonly ToolHandle[],
 	toolId: string,
 ): ToolHandle | undefined =>

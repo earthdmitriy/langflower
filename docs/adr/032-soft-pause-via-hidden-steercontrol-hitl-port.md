@@ -92,6 +92,11 @@ shape (textarea + Send; tabs when 2+).
   `steerControl` through the same reactive loop. Pause aborts/unsubscribes the
   active provider attempt; Steer appends one user message to the last committed
   round checkpoint; Resume retries that checkpoint unchanged.
+- Scope is **one node**. A Sub-Agent, or an LLM node inside any chain a parent
+  calls, has its own `steerControl` and composer tab. Pause and Steer do not
+  propagate from a parent to nested or chained LLM nodes, and nothing should
+  add such a cascade; Stop is the only run-wide control. See
+  [LLM_NODES § Control scope](../reference/LLM_NODES.md#control-scope-stop-pause-steer-asks).
 - Recoverable provider failure suspension reuses the same node-local await.
   Generic runtime/bus reload of an already failed StatefulObservable remains
   [TBD-008](../_work/TBD.md#tbd-008--node-local-reactive-recovery).

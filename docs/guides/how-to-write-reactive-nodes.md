@@ -305,6 +305,21 @@ Canvas Sub-Agent handle names are `{displayName}(subagent)` (e.g.
 `Writer(subagent)`). The first frame from that `common-sub-agent` node
 closes the caller feed visit.
 
+A handle whose call runs other agents or a drawn chain sets
+`longRunning: true`. The calling agent's `toolTimeoutMs` watchdog then does not
+apply to it (Sub-Agent and `common-loop-handle` set it; the old `_subagent`
+name-suffix match is gone). Two tools with one `toolId` on the same `tools`
+wire both stay callable: the later ones get an index suffix (`name_2`).
+
+A node that must be _called_ from the outside (a tool) and then _answer_ from a
+chain the author drew is a call/return boundary: see `common-loop-handle`
+([NODE.md](../../packages/common-nodes/src/flow/loop-handle/NODE.md),
+[ADR-045](../adr/045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)).
+Two rules it depends on: the answering input is a **turn** input
+(`multi: 'merge'`, with a default), never an init input, or start deadlocks; and
+an input nothing downstream reads is never pulled, so expose a hidden
+passthrough output to keep it demanded.
+
 **Do not** invent peer contracts on `wireType: 'json'`. Reserve `json` for
 opaque blobs with no typed peer (e.g. crawl page / link dumps). Named wire
 example: `tool-handle` (`TOOL_HANDLE_WIRE_TYPE`). Optional hub

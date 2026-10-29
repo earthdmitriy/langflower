@@ -185,7 +185,8 @@ do not say coding pipelines “don’t exist” or are unavailable.
   `hello-embed` + instructions.
 - **Can:** Skeleton inventory includes `node-writer`, `agents-dialog`,
   `simple-coder`, `advanced-coder`, `kb-create`, `kb-navigate`,
-  `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag` (and other
+  `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag`,
+  `pattern-loop-handle` (and other
   samples under `packages/server/skeleton/` / demo-project).
 - **Cannot:** Claim a Sample workflows **catalog UI** (browse / help /
   one-click copy) is shipped.
@@ -252,6 +253,21 @@ do not say coding pipelines “don’t exist” or are unavailable.
   in the composer. Work log **clears** on
   successful
   workflow load / create / copy (not rename).
+- **Can:** Pause or steer any single LLM node, including a Sub-Agent. Each has
+  its own composer tab.
+- **Cannot:** Pause or steer a whole sub-tree with one click. Pause and Steer
+  do not cascade from a parent agent to its Sub-Agents or chained nodes; only
+  **Stop** is run-wide.
+- **Can:** Draw a call/return pipeline with `common-loop-handle`: its `tool`
+  into a parent agent's `tools`, its `task` into any chain of agents, review
+  gates or branches, and the chain's end into `taskResult`. The first value on
+  `taskResult` is the tool result. One call runs at a time; parallel tool calls
+  queue. The caller can also be **Tool invoke** (`tools` ← handle `tool`, args
+  `{"task": "…"}`): a pipeline without an agent.
+- **Cannot:** Expect a per-call timeout or cancel (Stop ends it), concurrent
+  calls, typed arguments beyond `task`, or agents created at run time. Join
+  parallel branches before `taskResult` with a zip node (`common-concat`);
+  `common-merge` returns the fastest branch.
 - **Cannot:** Switch, rename, delete, copy, or create a workflow while a run
   is active — Stop first. Same lock: inspector / canvas inline / palette
   drag (`cursor-not-allowed`).
@@ -297,20 +313,21 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
 
 ### 6. Coding workflows
 
-| Name               | Fact                                                                                                                                                                                                                                                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `starter`          | Onboarding chat + this skill + Writer Sub-Agent (`langflower-workflow-writer` + `langflower-node-writer`) — default open after seed                                                                                                                                                                                                |
-| Skeleton stubs     | `simple-coder`, `advanced-coder`, `kb-create`, `kb-navigate`, `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag`, … seeded on first-run; with provider → Start                                                                                                                                                                   |
-| `simple-coder`     | Plan (`spec-architect`) ⇄ HITL → Coder ⇄ HITL → Finish smoke spine + `common-memory-tools` on Plan/Coder/Researcher/Worker; Researcher Sub-Agent under Plan, Worker under Coder — **not** full multi-loop `coding-agent`                                                                                                           |
-| `kb-create`        | Memory / project wiki create: Orchestrator **indexes** the repo with `glob`/`read`, persists `history/work-queue.md`, then **serially** calls Explorer → Composer **one unit at a time**; `common-memory-tools` writes `core/*` + `modules/*`; Review rejects non-empty Pending or thin overviews                                  |
-| `kb-navigate`      | Memory navigate: Navigator + Searcher + memory tree/grep/section tools; HITL Review Gate for follow-ups                                                                                                                                                                                                                            |
-| `kb-ingest`        | Sample **hello-embed** ingest (Settings embedding model; pack compiles on `langflower start`)                                                                                                                                                                                                                                      |
-| `kb-manual-search` | Sample hello-embed query → Preview / Finish                                                                                                                                                                                                                                                                                        |
-| `kb-tool`          | Sample hello-embed `project_search` ToolHandle → agent                                                                                                                                                                                                                                                                             |
-| `kb-rag`           | Simplified RAG: hybrid retrieve packs Question + full chunks into the LLM; `project_search` + grep/read; Review feedback / Approve → Finish                                                                                                                                                                                        |
-| `basic-coder`      | Basic coding harness (Plan⇄HITL→Coder⇄HITL→Finish) — not a toy, **not** full multi-loop `coding-agent`                                                                                                                                                                                                                             |
-| `coding-agent`     | Clarify HITL → red team → plan gate → coder → QA → `common-review` → result HITL; **graph** orders stages                                                                                                                                                                                                                          |
-| Status             | **coding-agent** and MCP nodes are **Available**. Run interruption, the seed, close-tab, and session Continue are **Ready**. The eval pack runner and skill-pack scoring are **Available**. The sample graph and agent instructions are the user's configuration, not a universal result. Not every use case is Available or Ready |
+| Name                  | Fact                                                                                                                                                                                                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `starter`             | Onboarding chat + this skill + Writer Sub-Agent (`langflower-workflow-writer` + `langflower-node-writer`) — default open after seed                                                                                                                                                                                                |
+| Skeleton stubs        | `simple-coder`, `advanced-coder`, `kb-create`, `kb-navigate`, `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag`, … seeded on first-run; with provider → Start                                                                                                                                                                   |
+| `simple-coder`        | Plan (`spec-architect`) ⇄ HITL → Coder ⇄ HITL → Finish smoke spine + `common-memory-tools` on Plan/Coder/Researcher/Worker; Researcher Sub-Agent under Plan, Worker under Coder — **not** full multi-loop `coding-agent`                                                                                                           |
+| `kb-create`           | Memory / project wiki create: Orchestrator **indexes** the repo with `glob`/`read`, persists `history/work-queue.md`, then **serially** calls Explorer → Composer **one unit at a time**; `common-memory-tools` writes `core/*` + `modules/*`; Review rejects non-empty Pending or thin overviews                                  |
+| `kb-navigate`         | Memory navigate: Navigator + Searcher + memory tree/grep/section tools; HITL Review Gate for follow-ups                                                                                                                                                                                                                            |
+| `kb-ingest`           | Sample **hello-embed** ingest (Settings embedding model; pack compiles on `langflower start`)                                                                                                                                                                                                                                      |
+| `kb-manual-search`    | Sample hello-embed query → Preview / Finish                                                                                                                                                                                                                                                                                        |
+| `kb-tool`             | Sample hello-embed `project_search` ToolHandle → agent                                                                                                                                                                                                                                                                             |
+| `kb-rag`              | Simplified RAG: hybrid retrieve packs Question + full chunks into the LLM; `project_search` + grep/read; Review feedback / Approve → Finish                                                                                                                                                                                        |
+| `pattern-loop-handle` | Pattern - Loop handle (a manual in the graph): Lead calls a Research pipeline tool; `common-loop-handle` emits the call into a Researcher → Editor chain and the first value on `taskResult` returns as the tool result. One call at a time; extend the chain with any other pattern                                               |
+| `basic-coder`         | Basic coding harness (Plan⇄HITL→Coder⇄HITL→Finish) — not a toy, **not** full multi-loop `coding-agent`                                                                                                                                                                                                                             |
+| `coding-agent`        | Clarify HITL → red team → plan gate → coder → QA → `common-review` → result HITL; **graph** orders stages                                                                                                                                                                                                                          |
+| Status                | **coding-agent** and MCP nodes are **Available**. Run interruption, the seed, close-tab, and session Continue are **Ready**. The eval pack runner and skill-pack scoring are **Available**. The sample graph and agent instructions are the user's configuration, not a universal result. Not every use case is Available or Ready |
 
 ### 7. Run lifecycle
 

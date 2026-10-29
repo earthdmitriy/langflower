@@ -9,11 +9,17 @@ status: current
 
 **Active** under [`docs/_work/TODO/`](../README.md). Epics **00–51** are
 archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md).
-The numbered queue is empty. A file in this folder with no `NN-` prefix
+The numbered queue holds epic 52
+([Loop handle](52-loop-handle.md)). A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
 Unscheduled: [External harness CLI](external-harness-cli.md),
-[Eval kit](eval-kit.md). Epic 51 (multimodal) landed — see
+[Eval kit](eval-kit.md),
+[Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
+[Decision router](decision-router.md),
+[Dynamic handover](dynamic-handover.md),
+[Dynamic agent swarm](dynamic-agent-swarm.md),
+[Dynamic pipelines](dynamic-pipelines.md). Epic 51 (multimodal) landed — see
 [DONE](../../../_archive/DONE/EPICS/51-multimodal.md).
 A file belongs here only when it meets
 [Epic or task](../README.md#epic-or-task): a new mechanism, package
@@ -49,6 +55,7 @@ Do **not** re-open epic 15.
 | Feed frame authority        | **47 landed** — self-describing frames (`docs/_archive/DONE/EPICS/47-self-describing-feed-frames.md`)            |
 | Node capabilities           | **48 landed** — `docs/_archive/DONE/EPICS/48-declared-node-capabilities.md`                                      |
 | Workflow sessions           | **49 landed** — sessions (`docs/_archive/DONE/EPICS/49-sessions.md`) (tabs, node state hook, points, folded log) |
+| Call/return boundary        | **52 in progress** — [loop handle](52-loop-handle.md) (node landed; manual canvas check open)                    |
 
 ## Order
 
@@ -63,8 +70,9 @@ Do **not** re-open epic 15.
 | 47  | 47-self-describing-feed-frames.md (`docs/_archive/DONE/EPICS/47-self-describing-feed-frames.md`)  | **Landed** — frames carry feed meta; fold drops catalog + rebuild state    |
 | 48  | 48-declared-node-capabilities.md (`docs/_archive/DONE/EPICS/48-declared-node-capabilities.md`)    | **Landed** — `requires` on definitions; ctx built per declaration          |
 | 50  | [50-knowledge-base-restructure.md](../../../_archive/DONE/EPICS/50-knowledge-base-restructure.md) | **Landed** — docs taxonomy, split ADR/bugs, archive, docs-boundaries tests |
+| 52  | [52-loop-handle.md](52-loop-handle.md)                                                            | **In progress** — P0–P2 landed; manual canvas check open                   |
 
-Active queue: empty. Small tails live in
+Active queue: epic 52. Small tails live in
 [TASKS](../TASKS/README.md), not here. Pack-visible host `chat` / `embed` stays
 [TBD-012](../../TBD.md#tbd-012--pack-visible-host-chat--embed). Next:
 code-regression Critical findings and remaining use-case Missing parts.
@@ -75,7 +83,8 @@ catalog UI (S3–S4).
 
 ## Out of this queue
 
-- Sub-Agent L1+ / nested swarm — later epic when a UC Missing part demands it.
+- Sub-Agent L1+ / nested swarm — later epic when a UC Missing part demands it;
+  dynamic patterns are scoped in [multiagent-patterns](multiagent-patterns.md).
 - Persona identity — **removed** (DONE/15).
 - Real-LLM Available / Ready bars — per-use-case Missing parts
   ([TESTING.md live gap](../../../guides/TESTING.md#live-openai-compatible--mcp-tool-calling)).

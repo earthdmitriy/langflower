@@ -72,5 +72,8 @@ split without claiming soft Pause / Steer as shipped.
   [workflow-execution](../product/features/workflow-execution.md),
   [run-interruption](../product/use-cases/run-interruption.md), [STATUS](../product/STATUS.md).
 - Epics 34/36 implement against ADR-031 (chrome) + ADR-032 (mechanism).
+- Scope: Stop is run-wide; Pause and Steer are per LLM node with no cascade to
+  Sub-Agents or chained nodes
+  ([LLM_NODES § Control scope](../reference/LLM_NODES.md#control-scope-stop-pause-steer-asks)).
 
 ---

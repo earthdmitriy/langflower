@@ -201,10 +201,10 @@ const createAgentGetTools = (
 	toolList: unknown,
 ): (() => readonly ToolHandle[]) => {
 	return () => {
-		const live = ec.getLiveWiredTools(ec.nodeId);
 		return collectAgentToolHandles({
 			toolHandles: ec.toolHandles,
-			toolsPort: [...asPortList(toolList), ...live],
+			toolsPort: asPortList(toolList),
+			liveTools: ec.getLiveWiredTools(ec.nodeId),
 		});
 	};
 };

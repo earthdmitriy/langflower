@@ -145,6 +145,16 @@ Fan-out and fan-in on nodes that are already on the canvas are Available
 Alternatives). A specialist set that appears during the run is not a
 current promise.
 
+A specialist can also be a drawn chain instead of one node: the Loop handle
+([ADR-045](../../adr/045-loop-handle-is-a-call-return-boundary-on-the-canvas.md),
+seeded as `pattern-loop-handle`) is a call/return boundary the Main agent calls
+as a tool. Calls run one at a time, and the shape is still drawn before Start.
+
+Control: each Sub-Agent has its own composer tab. The user can pause or steer
+it independently, and pausing the Main agent does not pause its Sub-Agents.
+Only Stop is run-wide
+([LLM_NODES § Control scope](../../reference/LLM_NODES.md#control-scope-stop-pause-steer-asks)).
+
 ## Status
 
 **Available.** Handover, fan-out, and fan-in run on nodes drawn before

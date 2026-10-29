@@ -368,6 +368,11 @@ metadata; `getInstance()` calls `bind` again to build each live graph. Keep
   `define-reactive-node/test/samples/`, and
   `packages/common-nodes/src/**/node.ts`.
 - **SDK rules** — [packages/node-sdk/AGENTS.md](../../packages/node-sdk/AGENTS.md).
+- **Call/return boundary** — a node that is called as a tool and answers from a
+  drawn chain: [Loop handle](../../packages/common-nodes/src/flow/loop-handle/NODE.md)
+  ([ADR-045](../adr/045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)).
+  Copy its two rules: the answering input is a turn input, and a hidden
+  passthrough output keeps it pulled.
 
 Reactive composition rules (`StatefulObservable`, demand, pure folds, and
 subscription boundaries) live in [architecture/REACTIVITY.md](../architecture/REACTIVITY.md); do not

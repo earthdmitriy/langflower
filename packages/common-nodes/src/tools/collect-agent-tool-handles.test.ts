@@ -30,6 +30,56 @@ describe('collectAgentToolHandles', () => {
 		]);
 	});
 
+	it('indexes repeated toolIds on the wired port instead of last-wins', () => {
+		const merged = collectAgentToolHandles({
+			toolHandles: undefined,
+			toolsPort: [
+				handle('dup', 'first'),
+				handle('keep'),
+				handle('dup', 'second'),
+				handle('dup', 'third'),
+			],
+		});
+
+		expect(merged.map((tool) => `${tool.toolId}:${tool.name}`)).toEqual([
+			'dup:first',
+			'keep:keep',
+			'dup_2:second 2',
+			'dup_3:third 3',
+		]);
+	});
+
+	it('lets a live handle replace its stale port snapshot, per index', () => {
+		const merged = collectAgentToolHandles({
+			toolHandles: undefined,
+			toolsPort: [
+				handle('dup', 'stale first'),
+				handle('dup', 'stale second'),
+				handle('keep'),
+			],
+			liveTools: [
+				handle('dup', 'live first'),
+				handle('dup', 'live second'),
+			],
+		});
+
+		expect(merged.map((tool) => `${tool.toolId}:${tool.name}`)).toEqual([
+			'dup:live first',
+			'dup_2:live second 2',
+			'keep:keep',
+		]);
+	});
+
+	it('treats one handle wired twice as one tool', () => {
+		const same = handle('same');
+		const merged = collectAgentToolHandles({
+			toolHandles: undefined,
+			toolsPort: [same, [same]],
+		});
+
+		expect(merged.map((tool) => tool.toolId)).toEqual(['same']);
+	});
+
 	it('flattens nested arrays from multi combine', () => {
 		const merged = collectAgentToolHandles({
 			toolHandles: undefined,

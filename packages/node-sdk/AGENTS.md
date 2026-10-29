@@ -46,16 +46,16 @@ the public `@langflower/node-sdk` import path.
 
 ## Scope (current slice)
 
-| Symbol                                        | Role                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------ |
-| `defineNode`                                  | Simple sync/Promise `execute` — default custom-node path (no RxJS)       |
-| `defineReactiveNode`                          | Author factory — probe `bind` for metas + `getInstance()` per live graph |
-| `defineToolRegistrations`                     | Purpose utility — emit `ToolHandle` packs for LLM `tools` ports          |
-| `makeInput`, `configureOutput`, `withLoading` | Exported pure IO helpers (`io-helpers.ts`)                               |
-| `ExecutionContext<UI, Caps>`                  | Identity + panel + `resolveSecret('lf_secret:ID' \| 'env:ID')`           |
-| `ToolHandle`                                  | Wire payload for agent tools                                             |
-| `EmbedHandle`                                 | Canvas wire payload for batch embeddings (not agent inventory)           |
-| `ToolHandlerContext`                          | Identity only (`projectDir` / `runId`) — see boundary below              |
+| Symbol                                        | Role                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `defineNode`                                  | Simple sync/Promise `execute` — default custom-node path (no RxJS)                    |
+| `defineReactiveNode`                          | Author factory — probe `bind` for metas + `getInstance()` per live graph              |
+| `defineToolRegistrations`                     | Purpose utility — emit `ToolHandle` packs for LLM `tools` ports                       |
+| `makeInput`, `configureOutput`, `withLoading` | Exported pure IO helpers (`io-helpers.ts`)                                            |
+| `ExecutionContext<UI, Caps>`                  | Identity + panel + `resolveSecret('lf_secret:ID' \| 'env:ID')`                        |
+| `ToolHandle`                                  | Wire payload for agent tools (`longRunning: true` skips the caller's `toolTimeoutMs`) |
+| `EmbedHandle`                                 | Canvas wire payload for batch embeddings (not agent inventory)                        |
+| `ToolHandlerContext`                          | Identity only (`projectDir` / `runId`) — see boundary below                           |
 
 | Subpath    | Symbols                                                                   |
 | ---------- | ------------------------------------------------------------------------- |

@@ -35,6 +35,7 @@ import { insertReasoningEffortAfterModel } from '../../features/ui-schema/llm-re
 import { llmCompactionUiSchema } from '../../features/ui-schema/llm-compaction-ui-schema.js';
 import { llmRecoveryUiSchema } from '../../features/ui-schema/llm-recovery-ui-schema.js';
 import { toolLogPortValue } from '../../features/llm-loop/run-llm-loop.js';
+import { slugToolId } from '../../../tools/slug-tool-id.js';
 import {
 	assembleLlmAgentInventoryContext,
 	appendToolInventory,
@@ -86,22 +87,6 @@ const normalizeSkillIds = (raw: unknown): readonly string[] => {
 
 const formatSpecialistHandleName = (displayName: string): string =>
 	`${displayName}(subagent)`;
-
-const slugToolId = (name: string, nodeId: string): string => {
-	const slug = (raw: string): string =>
-		raw
-			.replace(/[^a-zA-Z0-9_-]+/g, '_')
-			.replace(/^_+|_+$/g, '')
-			.slice(0, 64);
-
-	const fromName = slug(name.trim());
-	if (fromName.length > 0) {
-		return fromName;
-	}
-
-	const fromNode = slug(nodeId);
-	return fromNode.length > 0 ? fromNode : 'subagent';
-};
 
 const formatSpawnUserContent = (task: string, skillId: string): string => {
 	if (skillId.length === 0) {
@@ -608,7 +593,11 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 				);
 				return [
 					{
-						toolId: slugToolId(handleName, context.nodeId),
+						toolId: slugToolId(
+							handleName,
+							context.nodeId,
+							'subagent',
+						),
 						name: handleName,
 						description: buildSpecialistDescription(
 							handleName,
@@ -618,6 +607,7 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 						inputSchema: buildSpecialistInputSchema(
 							context.skillIds,
 						),
+						longRunning: true,
 						invoke: (args, toolCtx) =>
 							enqueueInvoke(context, args, toolCtx),
 					},

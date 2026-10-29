@@ -48,3 +48,4 @@
 | [ADR-042](042-runtime-editor-runner.md)                                    | ADR: Runtime editor/runner split                                           | current    | runtime |            |
 | [ADR-043](043-union-wire-types-connect-on-a-shared-member.md)              | ADR: Union wire types connect on a shared member                           | current    | runtime |            |
 | [ADR-044](044-a-reply-to-a-parked-gate-recovers-the-run.md)                | ADR: A reply to a parked gate recovers the run                             | current    | docs    |            |
+| [ADR-045](045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)      | ADR: Loop handle is a call/return boundary on the canvas                   | current    | docs    |            |

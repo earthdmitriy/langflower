@@ -44,6 +44,7 @@ import type {
 	CreateChatCompletionStream,
 } from '../chat-completion-stream.js';
 import {
+	findToolHandle,
 	invokePreparedInventoryTool,
 	prepareInventoryTool,
 	toChatToolDefinitions,
@@ -1018,17 +1019,17 @@ const prepareAndStream = <Chunk>(
 	});
 };
 
-/** Parent `toolTimeoutMs` does not bound canvas specialists (`Writer_subagent`). */
-const isSubAgentToolCall = (name: string): boolean =>
-	name.endsWith('_subagent') || name.endsWith('(subagent)');
-
 /**
  * Hung-watchdog: `toolTimeoutMs` applies only to bash and non-harness
  * inventory (MCP / crawl / custom). Never to permission.ask, ask_user,
- * sleep, FS builtins, or Sub-Agent tools.
+ * sleep, FS builtins, or handles marked `longRunning` (Sub-Agent, Loop
+ * handle).
  */
-const appliesToolTimeout = (name: string): boolean => {
-	if (isSubAgentToolCall(name)) {
+const appliesToolTimeout = (
+	name: string,
+	handle: ToolHandle | undefined,
+): boolean => {
+	if (handle?.longRunning === true) {
 		return false;
 	}
 
@@ -1082,7 +1083,10 @@ const invokeTool = <Chunk>(
 	};
 
 	const tools = resolveInventoryTools(options);
-	const toolTimeoutMs = appliesToolTimeout(call.name)
+	const toolTimeoutMs = appliesToolTimeout(
+		call.name,
+		findToolHandle(tools, call.name),
+	)
 		? options.recovery.toolTimeoutMs
 		: 0;
 

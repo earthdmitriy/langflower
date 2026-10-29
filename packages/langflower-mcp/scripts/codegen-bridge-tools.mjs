@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import prettier from 'prettier';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
@@ -245,8 +246,17 @@ export const BRIDGE_TOOL_META = ${serialized} as const satisfies Readonly<
 >;
 `;
 
+// Match the repo's prettier style so a rebuild leaves no formatting diff.
+const prettierConfig = await prettier.resolveConfig(OUT_FILE, {
+	editorconfig: true,
+});
+const formatted = await prettier.format(out, {
+	...prettierConfig,
+	filepath: OUT_FILE,
+});
+
 fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
-fs.writeFileSync(OUT_FILE, out, 'utf8');
+fs.writeFileSync(OUT_FILE, formatted, 'utf8');
 console.log(
 	`codegen-bridge-tools: wrote ${Object.keys(meta).length} intents → ${path.relative(REPO_ROOT, OUT_FILE)}`,
 );

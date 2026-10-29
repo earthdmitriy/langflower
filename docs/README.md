@@ -128,6 +128,7 @@ Starter; docs-gen replaces this block later.
 | `packages/common-nodes/src/embeddings/embed-text/NODE.md`       | Embed text                                               |
 | `packages/common-nodes/src/flow/checkpoint/NODE.md`             | Checkpoint                                               |
 | `packages/common-nodes/src/flow/delay/NODE.md`                  | Delay                                                    |
+| `packages/common-nodes/src/flow/loop-handle/NODE.md`            | Loop handle                                              |
 | `packages/common-nodes/src/flow/loop/NODE.md`                   | Loop                                                     |
 | `packages/common-nodes/src/flow/merge/NODE.md`                  | Merge                                                    |
 | `packages/common-nodes/src/flow/repeat/NODE.md`                 | Repeat                                                   |

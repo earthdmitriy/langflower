@@ -14,6 +14,7 @@ import {
 	Observable,
 } from 'rxjs';
 import { statefulObservable } from '@rx-evo/stateful-observable';
+import { skipSyncReplay } from './skip-sync-replay.js';
 
 const stringifyLoopValue = (value: unknown): string => {
 	if (typeof value === 'string') {
@@ -97,34 +98,6 @@ const matchRerunIndexes = (
 
 	return indexes;
 };
-
-/**
- * `value$` replays the last body result on every subscribe. That value
- * belongs to the previous walk. Drop emissions that happen inside
- * `subscribe` and keep later ones.
- */
-const skipSyncReplay = <T>(source: Observable<T>): Observable<T> =>
-	new Observable((subscriber) => {
-		let open = false;
-		const subscription = source.subscribe({
-			next: (value) => {
-				if (open) {
-					subscriber.next(value);
-				}
-			},
-			error: (error: unknown) => {
-				subscriber.error(error);
-			},
-			complete: () => {
-				subscriber.complete();
-			},
-		});
-		open = true;
-
-		return () => {
-			subscription.unsubscribe();
-		};
-	});
 
 const paceItems = (
 	bodyResult: StatefulConnection<unknown, unknown, PortMeta>,

@@ -176,6 +176,10 @@ Visual normalize target (not a feature file): [`docs/assets/palette.html`](../..
 | Feed draft → tool → new draft                 | density / epic 34                                                                                                                               | **Shipped** (unit)                                                                                                                                        | Live work log shows reasoning, drafts, and tool calls ([grok-feed](grok-feed.md))                                        |
 | Provider idle/5xx → retry or Steer await      | [S6](#s6--recoverable-provider-failure-does-not-kill-steer)                                                                                     | **Shipped** — idle/dead-loop **autokick**; 5xx recovery confirmed 2026-10-17; Steer when the autokick budget is exhausted. 5xx does not always open Steer | TBD-008 (recover one node without restarting the graph) stays long-horizon, not this bar                                 |
 
+Scope: Stop is run-wide. Pause and Steer act on one LLM node and do not
+cascade to Sub-Agents or to nodes a parent calls
+([LLM_NODES § Control scope](../../reference/LLM_NODES.md#control-scope-stop-pause-steer-asks)).
+
 ## Status
 
 **Ready** (2026-10-17). Pause → Steer → continue, idle and dead-loop

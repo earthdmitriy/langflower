@@ -1322,7 +1322,7 @@ describe('runAgentLoop recovery', () => {
 		expect(callLog).not.toHaveProperty('streaming');
 	});
 
-	it('does not apply toolTimeoutMs to Sub-Agent tools', async () => {
+	it('does not apply toolTimeoutMs to longRunning tools', async () => {
 		let round = 0;
 		const chunks = await firstValueFrom(
 			runAgentLoop({
@@ -1358,6 +1358,7 @@ describe('runAgentLoop recovery', () => {
 					{
 						toolId: 'Writer_subagent',
 						name: 'Writer(subagent)',
+						longRunning: true,
 						description: 'writer',
 						inputSchema: { type: 'object', properties: {} },
 						invoke: async () => {

@@ -17,6 +17,7 @@ const SKELETON_WORKFLOW_FILES = [
 	'kb-rag.json',
 	'kb-tool.json',
 	'node-writer.json',
+	'pattern-loop-handle.json',
 	'simple-coder.json',
 	'starter.json',
 ] as const;

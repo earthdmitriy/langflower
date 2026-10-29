@@ -83,5 +83,9 @@ path.
 - [PRODUCT.md](../product/PRODUCT.md) summarizes layers + bake-off.
 - Revisit ensemble **reduce/score** UX when a concrete use case needs automatic
   cross-model merge (topology stays N Sub-Agents).
+- L2 call/return through topology is available with the Loop handle
+  ([ADR-045](./045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)): a
+  chain agent may hold another handle's `tool`. The depth cap stays TBD; a
+  handle reachable from its own chain waits on its own queue.
 
 ---

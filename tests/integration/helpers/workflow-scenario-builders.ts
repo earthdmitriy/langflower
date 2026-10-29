@@ -268,6 +268,29 @@ export const subAgentNode = (
 	};
 };
 
+export const loopHandleNode = (
+	id: string,
+	position: { readonly x: number; readonly y: number },
+	label = 'Loop handle',
+	inputs: {
+		readonly name?: string;
+		readonly description?: string;
+	} = {},
+): WorkflowNodePersisted => {
+	return {
+		id,
+		type: 'common-loop-handle',
+		params: {},
+		inputs: {
+			...(inputs.name !== undefined ? { name: inputs.name } : {}),
+			...(inputs.description !== undefined
+				? { description: inputs.description }
+				: {}),
+		},
+		ui: ui(position.x, position.y, label),
+	};
+};
+
 export const concatNode = (
 	id: string,
 	separator: string,

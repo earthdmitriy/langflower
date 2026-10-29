@@ -24,6 +24,11 @@ export type ToolHandle = {
 	readonly description: string;
 	readonly inputSchema: object;
 	readonly invoke: ToolHandler;
+	/**
+	 * The call runs other agents or a drawn chain and can take as long as that
+	 * work takes. The calling agent's `toolTimeoutMs` watchdog does not apply.
+	 */
+	readonly longRunning?: true;
 };
 
 export const TOOL_HANDLE_WIRE_TYPE = 'tool-handle';
