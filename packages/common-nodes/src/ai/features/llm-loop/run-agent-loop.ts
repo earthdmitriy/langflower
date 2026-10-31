@@ -7,6 +7,7 @@ import type {
 	ChatCompletionMessage,
 	CreateChatCompletionStream,
 } from '../chat-completion-stream.js';
+import type { LlmHandoverConfig } from './handover.js';
 import { toChatToolDefinitions } from './inventory-tool-round.js';
 import type { LlmCompactionConfig } from '../openai/normalize-compaction-params.js';
 import { DISABLED_COMPACTION_CONFIG } from '../openai/normalize-compaction-params.js';
@@ -62,6 +63,7 @@ export const runAgentLoop = (args: {
 		request: PermissionAskRequest,
 	) => Promise<'allow' | 'deny'>;
 	readonly steerControl$?: Observable<SteerControlPayload>;
+	readonly handover?: LlmHandoverConfig;
 }): Observable<ToolLoopChunk> =>
 	runLlmLoop<ToolLoopChunk>({
 		factory: args.factory,
@@ -85,4 +87,5 @@ export const runAgentLoop = (args: {
 		...(args.steerControl$ !== undefined
 			? { steerControl$: args.steerControl$ }
 			: {}),
+		...(args.handover !== undefined ? { handover: args.handover } : {}),
 	}) as Observable<ToolLoopChunk>;

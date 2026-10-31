@@ -294,6 +294,19 @@ const nodeToolHandles = (
 	return built;
 };
 
+const readSkillById = async (
+	run: RunScope,
+	skillId: string,
+): Promise<string> => {
+	const cached = run.memo.skillMarkdown.get(skillId);
+	if (cached !== undefined) {
+		return cached;
+	}
+	const text = await readSkillMarkdown(run.projectDir, skillId);
+	run.memo.skillMarkdown.set(skillId, text);
+	return text;
+};
+
 const loadSkillMarkdown = async (
 	run: RunScope,
 	node: Pick<WorkflowNodePersisted, 'params'>,
@@ -303,13 +316,7 @@ const loadSkillMarkdown = async (
 	if (skillId === '') {
 		return '';
 	}
-	const cached = run.memo.skillMarkdown.get(skillId);
-	if (cached !== undefined) {
-		return cached;
-	}
-	const text = await readSkillMarkdown(run.projectDir, skillId);
-	run.memo.skillMarkdown.set(skillId, text);
-	return text;
+	return readSkillById(run, skillId);
 };
 
 const loadAgentsMarkdown = async (
@@ -431,6 +438,7 @@ const CAPABILITY_PROVIDERS: {
 				skillMarkdown,
 				agentsMarkdown,
 				sessionContext,
+				readSkill: (skillId: string) => readSkillById(run, skillId),
 				...(defaultChat !== null ? { defaultChat } : {}),
 			},
 		};

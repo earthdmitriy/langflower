@@ -11,6 +11,7 @@ import type {
 import {
 	clampToolPermissionForUi,
 	isHarnessToolAlwaysDenied,
+	LLM_CONTROL_TOOL_IDS,
 	toolFloorDecisionForUi,
 	validNodePermissionOptionsForUi,
 	type ProjectPermissionConfig,
@@ -60,7 +61,12 @@ export const buildToolPermissionTableRows = (
 			continue;
 		}
 
-		const raw = toolPermissions[toolId] ?? 'allow';
+		// Control tools (handover, skill) are off unless set; the rest default on.
+		const raw =
+			toolPermissions[toolId] ??
+			((LLM_CONTROL_TOOL_IDS as readonly string[]).includes(toolId)
+				? 'deny'
+				: 'allow');
 		const decision = clampToolPermissionForUi(floor, raw);
 
 		rows.push({

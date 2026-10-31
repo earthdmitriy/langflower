@@ -43,6 +43,11 @@ own `providerId` / `model` / `contextSize` — no separate body LLM.
 CI Fake path may set param `scriptedToolTurns` (not Inspector) — same scripted
 factory as Fake LLM.
 
+`handover` and `skill` (off by default) work here too. The transcript is shared
+by all invokes, so a handover keeps the first user message of that transcript
+(the first task the parent sent) and the brief. See
+[LLM_NODES § Control tools](../../../../../../docs/reference/LLM_NODES.md#control-tools-handover-and-skill).
+
 ## Ports
 
 | Port                                       | Dir       | Type                                    | Notes                                                        |

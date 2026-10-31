@@ -70,6 +70,9 @@ const runOpenAiTurn = (
 		...(context.steerControl$ !== undefined
 			? { steerControl$: context.steerControl$ }
 			: {}),
+		...(context.handover !== undefined
+			? { handover: context.handover }
+			: {}),
 	});
 };
 

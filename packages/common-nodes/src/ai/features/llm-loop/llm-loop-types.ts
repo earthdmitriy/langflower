@@ -63,6 +63,8 @@ export type LlmLoopState = {
 	 * following user message when the round's tool results are all in.
 	 */
 	readonly stagedToolFiles: readonly HitlUploadedFile[];
+	/** Handovers applied in this turn (the loop runs once per turn). */
+	readonly handovers: number;
 	readonly autokickAttempts: number;
 	/** Kick-mode autokicks only; HTTP join does not bump penalties. */
 	readonly autokickKickAttempts: number;
@@ -97,6 +99,11 @@ export type LlmLoopAction =
 			readonly result: string;
 			/** Staged by this call. Omitted when the tool returned text only. */
 			readonly files?: readonly HitlUploadedFile[];
+	  }
+	| {
+			readonly type: 'handover.applied';
+			/** The whole new history: system prompt, original task, brief. */
+			readonly messages: readonly ChatCompletionMessage[];
 	  }
 	| { readonly type: 'retry.scheduled' }
 	| {
@@ -193,6 +200,7 @@ export const initialLlmLoopState = (
 	},
 	pendingToolCalls: [],
 	stagedToolFiles: [],
+	handovers: 0,
 	autokickAttempts: 0,
 	autokickKickAttempts: 0,
 });

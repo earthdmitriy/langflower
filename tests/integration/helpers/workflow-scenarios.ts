@@ -5,6 +5,8 @@ import {
 	basicCoderWorkflow,
 	chatInputMultiTurnWorkflow,
 	codingAgentWorkflow,
+	contextHandoverWorkflow,
+	loopHandleTransferWorkflow,
 	loopHandleWorkflow,
 	permissionEscalationOpsWorkflow,
 	promptRefiningWorkflow,
@@ -98,6 +100,8 @@ export const WORKFLOW_SCENARIO_COMPOSER: readonly WorkflowScenarioComposerEntry[
 		{ id: 'research-fanout', factory: researchFanoutWorkflow },
 		{ id: 'agent-swarm', factory: agentSwarmWorkflow },
 		{ id: 'loop-handle', factory: loopHandleWorkflow },
+		{ id: 'loop-handle-transfer', factory: loopHandleTransferWorkflow },
+		{ id: 'context-handover', factory: contextHandoverWorkflow },
 	];
 
 const scenarioFactoryById = new Map(

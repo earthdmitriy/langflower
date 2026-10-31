@@ -45,8 +45,15 @@ import { collectAgentToolHandles } from '../../../tools/collect-agent-tool-handl
 import {
 	parseLlmRolePreset,
 	resolveEffectiveSkillId,
+	resolveEffectiveToolPermissions,
 	type LlmRolePreset,
 } from '../llm-role-preset.js';
+import {
+	createControlToolHandles,
+	DEFAULT_MAX_HANDOVERS,
+	HANDOVER_TOOL_ID,
+	type LlmHandoverConfig,
+} from '../llm-loop/handover.js';
 import type { LlmCompactionConfig } from '../openai/normalize-compaction-params.js';
 import { normalizeCompactionConfig } from '../openai/normalize-compaction-params.js';
 import { resolveChatProviderModel } from '../prompt/resolve-chat-provider-model.js';
@@ -120,6 +127,8 @@ export type LlmAgentInventoryContext = {
 	readonly reasoningEffort?: ReasoningEffortValue;
 	/** ADR-032 soft Pause / Steer — set in {@link bindLlmAgentSession}. */
 	readonly steerControl$?: Observable<SteerControlPayload>;
+	/** Context handover (epic 53); absent for nodes that cannot apply it. */
+	readonly handover?: LlmHandoverConfig;
 };
 
 /**
@@ -171,6 +180,8 @@ export type LlmAgentEcSlice = {
 	readonly skillMarkdown: string;
 	readonly agentsMarkdown: string;
 	readonly sessionContext?: PromptSessionContext;
+	/** Reads any skill by id; absent when the host cannot. */
+	readonly readSkill?: (skillId: string) => Promise<string>;
 	readonly defaultChat?: {
 		readonly providerId: string;
 		readonly model: string;
@@ -199,14 +210,16 @@ const asPortList = (value: unknown): readonly unknown[] => {
 const createAgentGetTools = (
 	ec: LlmAgentEcSlice,
 	toolList: unknown,
+	controlTools: readonly ToolHandle[],
 ): (() => readonly ToolHandle[]) => {
-	return () => {
-		return collectAgentToolHandles({
+	return () => [
+		...collectAgentToolHandles({
 			toolHandles: ec.toolHandles,
 			toolsPort: asPortList(toolList),
 			liveTools: ec.getLiveWiredTools(ec.nodeId),
-		});
-	};
+		}),
+		...controlTools,
+	];
 };
 
 type ReactiveBindHelpers = {
@@ -260,15 +273,73 @@ export const assembleLlmAgentInventoryContext = (
 	toolList: unknown,
 	systemPromptValue: unknown,
 	ec: LlmAgentEcSlice,
+	options?: {
+		/**
+		 * Add `handover` / `skill` (epic 53) when the node permission allows
+		 * them. Only nodes whose loop can apply a handover pass `true`.
+		 */
+		readonly controlTools?: boolean;
+	},
 ): LlmAgentInventoryContext => {
 	const rolePreset = parseLlmRolePreset(ec.params.rolePreset);
 	const reasoningEffort = normalizeReasoningEffort(ec.params.reasoningEffort);
 	const skillId = resolveEffectiveSkillId(rolePreset, ec.params.skillId);
 	const skillMarkdown = ec.skillMarkdown;
 	const agentsMarkdown = ec.agentsMarkdown;
-	const getTools = createAgentGetTools(ec, toolList);
+	const permissions = resolveEffectiveToolPermissions(
+		rolePreset,
+		ec.params.toolPermissions,
+	);
+	const confirm = async (toolId: string, detail: string): Promise<boolean> =>
+		(await ec.requestPermission({
+			toolId,
+			detail,
+			summary: `Allow ${toolId}: ${detail}?`,
+		})) === 'allow';
+	const withControlTools = options?.controlTools === true;
+	const getTools = createAgentGetTools(
+		ec,
+		toolList,
+		withControlTools
+			? createControlToolHandles({
+					permissions,
+					confirm,
+					...(ec.readSkill !== undefined
+						? { readSkill: ec.readSkill }
+						: {}),
+				})
+			: [],
+	);
+	const handover: LlmHandoverConfig | undefined = withControlTools
+		? {
+				maxHandovers: DEFAULT_MAX_HANDOVERS,
+				...(ec.readSkill !== undefined
+					? { readSkill: ec.readSkill }
+					: {}),
+				...(permissions[HANDOVER_TOOL_ID] === 'ask'
+					? {
+							confirm: (task: string) =>
+								confirm(HANDOVER_TOOL_ID, task),
+						}
+					: {}),
+				buildSystemPrompt: (handoverSkillMarkdown) =>
+					appendToolInventory(
+						buildEffectiveSystemPrompt({
+							rolePreset,
+							systemPromptInput: String(systemPromptValue ?? ''),
+							agentsMarkdown,
+							skillMarkdown: handoverSkillMarkdown,
+							...(ec.sessionContext !== undefined
+								? { sessionContext: ec.sessionContext }
+								: {}),
+						}),
+						getTools(),
+					),
+			}
+		: undefined;
 
 	return {
+		...(handover !== undefined ? { handover } : {}),
 		prompt: String(prompt ?? ''),
 		tools: getTools(),
 		getTools,
@@ -966,6 +1037,7 @@ export const bindLlmAgentSession = <
 				toolList,
 				systemPromptValue,
 				ec,
+				{ controlTools: true },
 			);
 			return {
 				...options.extendContext(base, ec),

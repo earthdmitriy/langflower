@@ -424,6 +424,41 @@ Patterns optional              Coarse `*` per tool
 Defaults: first-run seeds all builtins **allow**. On `ask`, the server emits
 `runner.permission.ask`; the composer answers Allow/Deny.
 
+### Control tools: `handover` and `skill`
+
+Two tools are run by the LLM loop itself, not by the harness
+([ADR-046](../adr/046-context-handover-is-a-loop-level-control-tool.md), epic 53).
+They are in the same Inspector table, but **off by default**: a node offers one
+to the model only when its `toolPermissions` entry is `allow` or `ask`. A
+missing entry means off, so older saved nodes stay unchanged. The project
+floor does not apply (they touch no files). Review, Critique and path-choice
+nodes do not offer them; OpenAI LLM, Fake LLM and Sub-Agent do.
+
+- **`handover({ task, skill? })`** starts a fresh context for the same node. The
+  history becomes: the system prompt (rebuilt with the passed skill, or with no
+  selected skill), the **first user message of the run**, and the brief in
+  `task`. Everything else is forgotten, including later `feedback` turns. The
+  call is terminal: other calls in the same message are dropped, not run. A
+  failure (empty task, unknown skill, over the limit, denied ask) is an
+  ordinary error tool result and the history stays.
+- **`skill({ id })`** returns a skill's text as the tool result and keeps the
+  history. It shares the skill reader with `handover`.
+
+Rules:
+
+| Rule          | Behaviour                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| Limit         | 3 handovers per turn. The iteration counter is not reset, so `maxIterations` still bounds a turn.          |
+| Skill         | A passed skill **replaces** the selected one; omitted means none. The skill list block stays.              |
+| Feed          | A `toolLog` line shows the call with its brief, then `Context handed over`. Old messages stay in the UI.   |
+| State         | The loop emits `historySync`, so the saved `{ history, runId }` holds the new history.                     |
+| Pause / Steer | While paused or steered the node does nothing. A handover that finishes streaming after Pause never lands. |
+| `ask`         | Asks the operator (`runner.permission.ask`) before the history is replaced or the skill is read.           |
+
+The tool descriptions carry the teaching: when to hand over, when not to, what
+a brief must hold, and a good and a bad example.
+Pattern: `Pattern - Context handover` (skeleton).
+
 ### MCP (optional)
 
 Agent nodes receive **ready** `ToolHandle[]` values only. They never unwrap

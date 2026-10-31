@@ -2,6 +2,7 @@ import type { EdgeId, NodeId } from '@langflower/runtime';
 import { describe, expect, it } from 'vitest';
 import {
 	HARNESS_BUILTIN_TOOL_OPTIONS,
+	LLM_CONTROL_TOOL_OPTIONS,
 	resolveEnabledToolOptions,
 	resolveMcpServerOptions,
 	resolveWiredToolOptions,
@@ -227,7 +228,34 @@ describe('resolveEnabledToolOptions', () => {
 			'llm-1',
 		);
 
-		expect(options).toEqual([...HARNESS_BUILTIN_TOOL_OPTIONS]);
+		expect(options).toEqual([
+			...HARNESS_BUILTIN_TOOL_OPTIONS,
+			...LLM_CONTROL_TOOL_OPTIONS,
+		]);
+	});
+
+	it('offers handover and skill only on nodes whose loop applies them', () => {
+		const optionsFor = (type: string) =>
+			resolveEnabledToolOptions(
+				{
+					nodes: [
+						{
+							id: 'n',
+							type,
+							params: {},
+							inputs: {},
+							ui: { position: { x: 0, y: 0 } },
+						},
+					],
+					edges: [],
+				},
+				'n',
+			).map((option) => String(option.value));
+
+		expect(optionsFor('common-openai-llm')).toContain('handover');
+		expect(optionsFor('common-sub-agent')).toContain('skill');
+		expect(optionsFor('common-review')).not.toContain('handover');
+		expect(optionsFor('common-critique')).not.toContain('skill');
 	});
 
 	it('prefers wired metadata when a builtin id is also wired', () => {

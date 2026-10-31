@@ -72,8 +72,19 @@ reaches `taskResult` is the tool result.
   swarm messaging and concurrent calls are not part of this decision.
 - Checkpoint resume is refused for a graph that emitted a `tool` value, as for
   Sub-Agent: a `ToolHandle` carries functions and is not JSON.
+- **Decision router.** Several handles wired into one agent's `tools` are a
+  router: each handle is a pre-defined path, and the agent's tool call is the
+  routing decision. No router node or structured-output switch is needed. A
+  path whose chain ends in `taskResult` returns its result to the agent.
+  Why not configurable output ports on the agent node:
+  [ADR-047](./047-routes-and-transfers-are-loop-handles-not-configurable-agent-outputs.md).
+- **One-shot transfer of control.** A chain left without a `taskResult` wire
+  never returns. The caller stays blocked on that tool call, the chain owns the
+  rest of the run, and a `common-finish` (or Stop) ends it. This needs no extra
+  mechanism and is covered by a WS scenario. The handle is a one-time exit:
+  later calls queue behind the pending one.
 - Every LLM node in a chain has its own composer tab; Pause and Steer do not
   cascade ([LLM_NODES § Control scope](../reference/LLM_NODES.md#control-scope-stop-pause-steer-asks)).
 - Source of the node contract:
   [NODE.md](../../packages/common-nodes/src/flow/loop-handle/NODE.md). Plan and
-  acceptance: [epic 52](../_work/TODO/EPICS/52-loop-handle.md).
+  acceptance: epic 52 (`docs/_archive/DONE/EPICS/52-loop-handle.md`).

@@ -158,6 +158,19 @@ export const reduceLlmLoop = (
 				stagedToolFiles: roundDone ? [] : staged,
 			};
 		}
+		case 'handover.applied':
+			return {
+				...state,
+				phase: 'prepare',
+				committedMessages: [...action.messages],
+				roundCheckpoint: [...action.messages],
+				iteration: state.iteration + 1,
+				handovers: state.handovers + 1,
+				transientAttempts: 0,
+				partial: { reasoning: '', draft: '' },
+				pendingToolCalls: [],
+				stagedToolFiles: [],
+			};
 		case 'retry.scheduled':
 			return {
 				...state,

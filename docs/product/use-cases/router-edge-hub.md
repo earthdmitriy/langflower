@@ -109,6 +109,10 @@ partial start on that sink).
 
 ### S5 — Keep decision nodes out of the hub job
 
+> To let an **agent** pick a route, do not use the hub or a switch: wire several
+> [Loop handles](../../../packages/common-nodes/src/flow/loop-handle/NODE.md#decision-router-several-handles-on-one-agent)
+> into the agent's `tools`, one per path.
+
 **Who:** Author tempted to use Switch/IF to “route” wires for layout only.
 
 **Want:** Clear product rule: layout hub ≠ harness decision.

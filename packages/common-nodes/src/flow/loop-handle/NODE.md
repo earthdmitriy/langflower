@@ -93,8 +93,61 @@ answer comes out of `Tool invoke.result`. That is a loop without an agent
 (covered by a unit test). Any node that can hold a `tool` is a possible caller,
 so a cycle check keyed on agents alone would miss this case.
 
+## Decision router: several handles on one agent
+
+To let an agent **choose among pre-defined paths**, wire several loop handles
+into the same agent's `tools`. Each handle is one path (its own drawn chain);
+`name` and `description` tell the agent when to pick it; the agent's tool call
+is the routing decision. There is no router node, and agents do not get
+configurable output ports ([ADR-047](../../../../../docs/adr/047-routes-and-transfers-are-loop-handles-not-configurable-agent-outputs.md)).
+
+```text
+                 ┌─tools◄── [Handle: Billing]   ──task──► billing chain ──► taskResult
+Triage agent ────┼─tools◄── [Handle: Technical] ──task──► tech chain    ──► taskResult
+                 └─tools◄── [Handle: Sales]     ──task──► sales chain   ──► taskResult
+```
+
+- One chain per handle. A node shared by two chains would feed both
+  `taskResult` inputs.
+- Give each handle a distinct `name`; equal names get an index suffix the model
+  cannot tell apart.
+- When the chain ends in `taskResult`, the chosen path's result returns to the
+  agent as the tool result, so it can answer, call another path, or answer
+  without calling any. A path may also **not** return; see the next section.
+- `common-switch` routes on a value you compute; handles route on the agent's
+  judgement. A unit test covers two handles with their own chains.
+
+## One-shot transfer of control (no return)
+
+Nothing forces a chain back into `taskResult`. Leave it unwired and the call
+becomes a **one-shot transfer**: the handle emits `task`, the chain runs, and
+the calling agent never gets a result.
+
+```text
+Main agent ─tools◄── [Handle: Escalate] ──task──► specialist ──► Finish
+                          (taskResult not wired)
+```
+
+What happens (covered by `tests/integration/ws/execute-loop-handle-transfer.ws.test.ts`):
+
+- The specialist answers and owns the rest of the run. Its first frame closes
+  the caller's work-log card.
+- The calling agent stays blocked on that one tool call. It never resumes, so it
+  never answers again, and a later message sent to it would queue behind the
+  pending call.
+- The run ends only when something ends it: a **Finish** node on the chain, or
+  Stop. Then the pending call settles with the `stopped` error text. Without a
+  Finish (or a node that owns the conversation, such as a chat loop), the run
+  hangs.
+- No timeout applies (`longRunning`). Further calls to the same handle queue
+  behind the pending one, so a transfer handle is a one-time exit.
+- Use a handle that returns when the agent should continue afterwards; use a
+  transfer when the specialist should finish the job. Mixing is fine: one
+  agent can hold both kinds, as long as each handle is one or the other.
+
 ## Not supported
 
-Handover, swarm messaging, concurrent calls, a per-call timeout, typed
+Swarm messaging, a transfer that leaves the calling agent free to continue,
+concurrent calls, a per-call timeout, typed
 arguments beyond `task`, and runtime-created agents. See
-[epic 52](../../../../../docs/_work/TODO/EPICS/52-loop-handle.md).
+epic 52 (`docs/_archive/DONE/EPICS/52-loop-handle.md`).

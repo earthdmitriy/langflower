@@ -426,6 +426,90 @@ describe('common-loop-handle', () => {
 		await expect(result).resolves.toBe('hi!');
 	});
 
+	it('routes by tool choice: two handles, two chains, own result each', async () => {
+		const runtime = new RuntimeFacade({ log: false });
+		openRigs.push(runtime);
+		const billing = loopHandleNode.getInstance();
+		const technical = loopHandleNode.getInstance();
+		billing.inputs.name.connect(of('Billing'));
+		technical.inputs.name.connect(of('Technical'));
+		const billingChain = defineChain('test-route-a', (v) => `billing:${v}`);
+		const technicalChain = defineChain('test-route-b', (v) => `tech:${v}`);
+		const nodes = [
+			['hb', billing],
+			['ht', technical],
+			['cb', billingChain.getInstance()],
+			['ct', technicalChain.getInstance()],
+		] as const;
+
+		for (const [nodeId, instance] of nodes) {
+			runtime.editor.addNode({
+				nodeId,
+				inputs: instance.inputs,
+				outputs: instance.outputs,
+				bypassPorts: instance.bypassPorts,
+			});
+		}
+
+		for (const [edgeId, from, fromPort, to, toPort] of [
+			['e1', 'hb', 'task', 'cb', 'input'],
+			['e2', 'cb', 'output', 'hb', 'taskResult'],
+			['e3', 'ht', 'task', 'ct', 'input'],
+			['e4', 'ct', 'output', 'ht', 'taskResult'],
+		] as const) {
+			runtime.editor.addEdge({
+				edgeId,
+				fromNodeId: from,
+				fromPort: [fromPort, 0],
+				toNodeId: to,
+				toPort: [toPort, 0],
+			});
+		}
+
+		const toolOf = (nodeId: string) =>
+			firstValueFrom(
+				runtime.runner.events$.pipe(
+					filter(
+						(event) =>
+							event[0] === 'out' &&
+							'value' in event[3] &&
+							event[1] === nodeId &&
+							event[2] === 'tool',
+					),
+					map((event) =>
+						'value' in event[3]
+							? ((event[3].value as readonly ToolHandle[])[0] ??
+								undefined)
+							: undefined,
+					),
+				),
+			);
+		const billingTool = toolOf('hb');
+		const technicalTool = toolOf('ht');
+
+		runtime.runner.start({
+			hb: nodeContext('hb', loopHandleNode.uiSchema),
+			ht: nodeContext('ht', loopHandleNode.uiSchema),
+			cb: nodeContext('cb', []),
+			ct: nodeContext('ct', []),
+		});
+
+		const [billingHandle, technicalHandle] = await Promise.all([
+			billingTool,
+			technicalTool,
+		]);
+
+		expect(billingHandle?.name).toBe('Billing');
+		expect(technicalHandle?.name).toBe('Technical');
+		expect(billingHandle?.toolId).not.toBe(technicalHandle?.toolId);
+		await expect(
+			technicalHandle?.invoke({ task: 'vpn down' }, toolCtx),
+		).resolves.toBe('tech:vpn down');
+		await expect(
+			billingHandle?.invoke({ task: 'refund' }, toolCtx),
+		).resolves.toBe('billing:refund');
+	});
+
 	it('describes the wires, not example jobs', () => {
 		expect(loopHandleNode.description).toContain('**tool**');
 		expect(loopHandleNode.description).toContain('**task**');

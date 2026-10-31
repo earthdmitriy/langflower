@@ -57,6 +57,12 @@ import {
 	estimateRequestTokens,
 	resolveForceTargetTokens,
 } from '../openai/llm-context-compaction.js';
+import {
+	applyHandover,
+	HANDOVER_TOOL_ID,
+	narrowToHandover,
+	type LlmHandoverConfig,
+} from './handover.js';
 import { classifyLlmFailure } from './classify-llm-failure.js';
 import { autokickBackoffMs, autokickPenalties } from './autokick-recovery.js';
 import { reduceLlmLoop } from './llm-loop-reducer.js';
@@ -143,6 +149,11 @@ export type RunLlmLoopOptions<Chunk> = {
 		request: PermissionAskRequest,
 	) => Promise<'allow' | 'deny'>;
 	readonly steerControl$?: Observable<SteerControlPayload>;
+	/**
+	 * Context handover (epic 53). The loop applies a `handover` call itself,
+	 * and only while the tool is in the live inventory.
+	 */
+	readonly handover?: LlmHandoverConfig;
 };
 
 const inventoryChatName = (handle: ToolHandle): string =>
@@ -729,7 +740,10 @@ const providerFactPackets = <Chunk>(
 				return truncationRecoveryPackets(frame.state, options, detail);
 			}
 
-			const calls = fact.toolCalls ?? [];
+			const calls = narrowToHandover(
+				fact.toolCalls ?? [],
+				handoverAvailable(options),
+			);
 			const decision = options.policy.decideCompletion({
 				state: frame.state,
 				text:
@@ -1195,6 +1209,68 @@ const toolResultPackets = <Chunk>(
 	]);
 };
 
+/** The node supports handover and the tool is in the live inventory. */
+const handoverAvailable = <Chunk>(options: RunLlmLoopOptions<Chunk>): boolean =>
+	options.handover !== undefined &&
+	findToolHandle(resolveInventoryTools(options), HANDOVER_TOOL_ID) !==
+		undefined;
+
+/**
+ * Apply a `handover` call: replace the history with system prompt, the first
+ * user message and the brief. A failure is an ordinary error tool result and
+ * the history stays.
+ */
+const handoverPackets = <Chunk>(
+	state: LlmLoopState,
+	call: ChatCompletionToolCall,
+	config: LlmHandoverConfig,
+	options: RunLlmLoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> =>
+	concat(
+		of(
+			emit<Chunk>({
+				kind: 'toolLog',
+				text: `→ ${call.name}(${call.arguments})`,
+			}),
+		),
+		defer(() =>
+			from(
+				applyHandover(config, {
+					call,
+					handovers: state.handovers,
+					runMessages: options.messages,
+				}),
+			),
+		).pipe(
+			mergeMap((result) =>
+				result.ok
+					? from([
+							emit<Chunk>({
+								kind: 'toolLog',
+								text: 'Context handed over. The previous context is forgotten; the original request and the brief remain.',
+							}),
+							emit<Chunk>({
+								kind: 'historySync',
+								messages: [...result.messages],
+							}),
+							transition<Chunk>(
+								reduceLlmLoop(state, {
+									type: 'handover.applied',
+									messages: result.messages,
+								}),
+							),
+						])
+					: toolResultPackets(
+							state,
+							call,
+							`Error: ${result.text}`,
+							options,
+							[],
+						),
+			),
+		),
+	);
+
 const awaitSteer = <Chunk>(
 	state: LlmLoopState,
 	options: RunLlmLoopOptions<Chunk>,
@@ -1250,15 +1326,21 @@ const executePhase = <Chunk>(
 			return prepareAndStream(state, options, cancel$, cancelSignal);
 		case 'tools': {
 			const call = state.pendingToolCalls[0];
-			return call === undefined
-				? of(
-						transition<Chunk>({
-							...state,
-							phase: 'prepare',
-							committedMessages: [...state.roundCheckpoint],
-							pendingToolCalls: [],
-						}),
-					)
+			if (call === undefined) {
+				return of(
+					transition<Chunk>({
+						...state,
+						phase: 'prepare',
+						committedMessages: [...state.roundCheckpoint],
+						pendingToolCalls: [],
+					}),
+				);
+			}
+
+			return call.name === HANDOVER_TOOL_ID &&
+				options.handover !== undefined &&
+				handoverAvailable(options)
+				? handoverPackets(state, call, options.handover, options)
 				: invokeTool(state, call, options, cancelSignal);
 		}
 		case 'suspended':

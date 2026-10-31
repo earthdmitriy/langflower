@@ -300,6 +300,9 @@ const runSubAgentTurn = (
 			...(context.steerControl$ !== undefined
 				? { steerControl$: context.steerControl$ }
 				: {}),
+			...(context.handover !== undefined
+				? { handover: context.handover }
+				: {}),
 		}).pipe(
 			mergeMap((chunk): Observable<SubAgentChunk> => {
 				if (chunk.kind === 'reasoning' && chunk.text.length > 0) {
@@ -473,6 +476,7 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 					toolList,
 					systemPromptValue,
 					ec,
+					{ controlTools: true },
 				);
 				const name = String(ec.params.name ?? 'Sub-Agent').trim();
 				const inspectorDescription = String(

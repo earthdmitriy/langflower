@@ -149,6 +149,11 @@ A specialist can also be a drawn chain instead of one node: the Loop handle
 ([ADR-045](../../adr/045-loop-handle-is-a-call-return-boundary-on-the-canvas.md),
 seeded as `pattern-loop-handle`) is a call/return boundary the Main agent calls
 as a tool. Calls run one at a time, and the shape is still drawn before Start.
+Several handles wired into one agent are a **decision router**: each handle is a
+pre-defined path, and the agent's choice of tool is the route. A handle whose
+chain is not wired back to `taskResult` is a **one-shot transfer of control**:
+the chain owns the rest of the run, the caller never resumes, and a Finish node
+(or Stop) ends the run.
 
 Control: each Sub-Agent has its own composer tab. The user can pause or steer
 it independently, and pausing the Main agent does not pause its Sub-Agents.

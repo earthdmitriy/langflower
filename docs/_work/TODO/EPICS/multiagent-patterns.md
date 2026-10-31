@@ -73,21 +73,21 @@ trimmed.
 These need a new mechanism. They must not be faked with a workflow that
 pretends to do it.
 
-| Pattern                             | Why blocked                                                                                                                                                                         | Smallest unblocking mechanism (to spike)                                         |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Agent swarm                         | Topology is fixed before Start. No runtime agent registry. Nested swarm / Sub-Agent L1+ is deferred.                                                                                | Runtime agent registry plus an intent to register / retire an agent instance     |
-| Dynamic handover                    | Sub-Agent is a tool call that returns to the caller. A target must already be a node. No "transfer control" semantics.                                                              | Handover tool that moves the conversation to another agent and does not return   |
-| Dynamic loops / pipelines           | An agent cannot spawn an agent pipe or wire an edge. `common-loop` has one fixed body and a given list. The graph is locked during a run (TBD-011, node → editor reentrancy spike). | Agent-callable spawn of a runtime-only pipeline instance, not an editor mutation |
-| Decision router (LLM picks a route) | `common-router` is passthrough only. Routing is a `common-switch` on a value.                                                                                                       | Switch whose key comes from a structured LLM decision; maybe already composable  |
+| Pattern                             | Why blocked                                                                                                                                                                                                                                                      | Smallest unblocking mechanism (to spike)                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Agent swarm                         | Topology is fixed before Start. No runtime agent registry. Nested swarm / Sub-Agent L1+ is deferred.                                                                                                                                                             | Runtime agent registry plus an intent to register / retire an agent instance     |
+| Dynamic handover                    | **Covered.** An agent starting a fresh context for itself is epic 53 (`handover` tool). Transfer of control to a pre-drawn agent is also covered by 52: a loop handle whose chain is not wired back to `taskResult` is a one-shot transfer (end it with Finish). | None                                                                             |
+| Dynamic loops / pipelines           | An agent cannot spawn an agent pipe or wire an edge. `common-loop` has one fixed body and a given list. The graph is locked during a run (TBD-011, node → editor reentrancy spike).                                                                              | Agent-callable spawn of a runtime-only pipeline instance, not an editor mutation |
+| Decision router (LLM picks a route) | **Covered.** Several loop handles (52) wired into one agent's `tools`: each handle is one pre-drawn path, and the agent's tool call is the routing decision. `common-router` stays a passthrough hub.                                                            | None                                                                             |
 
-Each row has its own epic with mechanics and options:
-[Dynamic agent swarm](dynamic-agent-swarm.md) (foundation),
-[Dynamic handover](dynamic-handover.md),
-[Dynamic pipelines](dynamic-pipelines.md),
-[Decision router](decision-router.md). Dynamic loops and pipelines are
-partly unblocked by the queued [Loop handle](52-loop-handle.md) epic (serial
-call/return boundary; the agent chooses when and how often to call a drawn
-chain). Suggested order: 52, router, handover (option A), swarm (mailbox),
+The decision router and handover rows are covered by
+the loop handle (epic 52, landed: call/return boundary; the agent chooses when,
+how often and which drawn chain to call) and context handover (epic 53, landed).
+Both are archived under `docs/_archive/DONE/EPICS/`. The remaining rows have their own
+epics with mechanics and options:
+[Dynamic agent swarm](dynamic-agent-swarm.md) (foundation) and
+[Dynamic pipelines](dynamic-pipelines.md). Dynamic loops and pipelines are
+partly unblocked by the loop handle. Suggested order: swarm (mailbox),
 pipelines (option A, now optional), then runtime-only spawn.
 
 A static approximation of a Tier B pattern may ship in Tier A only when its

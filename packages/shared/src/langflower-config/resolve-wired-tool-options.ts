@@ -83,6 +83,32 @@ export const HARNESS_BUILTIN_TOOL_OPTIONS: readonly InlineSelectOption[] = [
 ];
 
 /**
+ * Tools the LLM loop runs itself (epic 53). Off until the node says allow or
+ * ask. Only these node types apply them: Review, Critique and path-choice
+ * nodes have a fixed completion contract.
+ */
+export const LLM_CONTROL_TOOL_OPTIONS: readonly InlineSelectOption[] = [
+	{
+		value: 'handover',
+		title: 'handover',
+		description:
+			'Start a fresh context for the agent: it drops its history and continues from a brief it writes, plus the original request and an optional skill. Off by default. Use it when the context is noisy or the kind of work changes.',
+	},
+	{
+		value: 'skill',
+		title: 'skill',
+		description:
+			'Load a skill into the current context on demand by id. Off by default.',
+	},
+];
+
+const LLM_CONTROL_TOOL_NODE_TYPES: ReadonlySet<string> = new Set([
+	'common-openai-llm',
+	'common-fake-llm',
+	'common-sub-agent',
+]);
+
+/**
  * Domain pack nodes → tool ids (authoring inspector). Twin of
  * `*_TOOL_CONFIGS` toolId lists in `@langflower/tools/domain-tool-configs`
  * (parity test above).
@@ -290,5 +316,13 @@ export const resolveEnabledToolOptions = (
 		(option) => !claimed.has(String(option.value)),
 	);
 
-	return [...builtins, ...wired];
+	const target = graph.nodes.find((node) => node.id === targetNodeId);
+	const control =
+		target !== undefined && LLM_CONTROL_TOOL_NODE_TYPES.has(target.type)
+			? LLM_CONTROL_TOOL_OPTIONS.filter(
+					(option) => !claimed.has(String(option.value)),
+				)
+			: [];
+
+	return [...builtins, ...control, ...wired];
 };

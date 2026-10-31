@@ -21,6 +21,7 @@ const SKELETON_WORKFLOW_IDS = [
 	'kb-rag',
 	'kb-tool',
 	'node-writer',
+	'pattern-context-handover',
 	'pattern-loop-handle',
 	'simple-coder',
 	'starter',

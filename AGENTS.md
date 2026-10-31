@@ -29,6 +29,32 @@ opening doc files** whenever you are looking for a decision, a contract, how
 something behaves, or where a concept is specified — especially when you do not
 know the doc's exact wording (for example "detach" vs "checkpoint" vs "pause").
 
+**Load the tools first.** In Claude Code `kb_search` and `kb_ingest` are
+usually deferred tools with no schema until loaded. Call `ToolSearch` with
+`select:mcp__langflower-kb__kb_search,mcp__langflower-kb__kb_ingest` before the
+first doc lookup.
+
+**Triggers.** Call `kb_search` before any of these, not after:
+
+- spawning an Explore, Plan or general-purpose agent for repo or docs research;
+- running Grep or Glob over `docs/`;
+- opening more than one doc to find where something is specified;
+- planning a feature or an epic.
+
+**Delegating research.** Subagents do not inherit this file, so a subagent
+only knows about the KB if its prompt says so. When a subagent will look up
+decisions, contracts or behaviour, either use the project agent
+[`kb-researcher`](.claude/agents/kb-researcher.md), or paste this into its
+prompt:
+
+> Use the `langflower-kb` MCP first. Load it with `ToolSearch`
+> (`select:mcp__langflower-kb__kb_search`), then call `kb_search` with
+> natural-language queries before any Grep or Read on `docs/`. Prefer hits
+> outside `docs/_archive/` and `docs/_work/`. Report the `path — heading` of
+> each hit you rely on.
+
+Example query: "what happens to a Sub-Agent when its parent agent is paused".
+
 - Use natural-language queries; hits return `path — heading` plus the full
   section. Open the canonical doc before acting on a hit, and prefer it over
   anything under `docs/_archive/` or `docs/_work/`.

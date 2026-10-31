@@ -836,6 +836,135 @@ export const agentSwarmWorkflow = (): WorkflowSavePayload => {
 };
 
 /**
+ * Epic 52 — one-shot transfer of control: the handle's chain is not wired back
+ * to `taskResult`, so the call never returns. Main stays blocked on the tool
+ * call, the specialist answers, and Finish ends the run.
+ * @see execute-loop-handle-transfer.ws.test.ts
+ */
+export const loopHandleTransferWorkflow = (): WorkflowSavePayload => {
+	return savePayload(
+		'loop-handle-transfer',
+		scenarioMetadata(
+			'Loop handle transfer',
+			'Main calls a handle whose chain never returns; the chain owns the rest of the run',
+		),
+		[
+			stringNode(
+				'brief',
+				'My invoice is wrong.',
+				{ x: 40, y: 200 },
+				'Brief',
+			),
+			fakeLlmNode(
+				'main',
+				{ x: 280, y: 180 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 4,
+					scriptedToolTurns: [
+						{
+							toolCalls: [
+								{
+									name: 'Escalate',
+									arguments: {
+										task: 'Customer reports a wrong invoice.',
+									},
+								},
+							],
+						},
+						{ text: 'Main resumed (must not happen).' },
+					],
+				},
+				'Main',
+			),
+			loopHandleNode('handle', { x: 280, y: 20 }, 'Escalate', {
+				name: 'Escalate',
+				description:
+					'Hands the conversation to the billing specialist. It does not return.',
+			}),
+			fakeLlmNode(
+				'specialist',
+				{ x: 560, y: 20 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 2,
+					scriptedToolTurns: [{ text: 'Specialist took over.' }],
+				},
+				'Specialist',
+			),
+			previewNode('out', { x: 560, y: 200 }, 'Specialist response'),
+			previewNode('mainOut', { x: 560, y: 320 }, 'Main response'),
+			finishNode('done', { x: 840, y: 20 }, 'Done'),
+		],
+		[
+			edge('e-brief', 'brief', 'value', 'main', 'userPrompt'),
+			edge('e-tools', 'handle', 'tool', 'main', 'tools'),
+			edge('e-task', 'handle', 'task', 'specialist', 'userPrompt'),
+			edge('e-out', 'specialist', 'response', 'out', 'input'),
+			edge('e-done', 'specialist', 'response', 'done', 'value'),
+			edge('e-main', 'main', 'response', 'mainOut', 'input'),
+		],
+	);
+};
+
+/**
+ * Epic 53 — context handover: a scripted agent calls `handover` in phase 1,
+ * continues in a fresh context, and answers. The tool is allowed per node
+ * (it is off by default).
+ * @see execute-context-handover.ws.test.ts
+ */
+export const contextHandoverWorkflow = (): WorkflowSavePayload => {
+	return savePayload(
+		'context-handover',
+		scenarioMetadata(
+			'Context handover',
+			'Agent hands over to a fresh context, then answers',
+		),
+		[
+			stringNode(
+				'brief',
+				'Investigate, then change.',
+				{ x: 40, y: 200 },
+				'Brief',
+			),
+			fakeLlmNode(
+				'agent',
+				{ x: 280, y: 180 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 6,
+					toolPermissions: { handover: 'allow' },
+					scriptedToolTurns: [
+						{
+							toolCalls: [
+								{
+									name: 'handover',
+									arguments: {
+										task: 'Phase 1 found src/retry.ts. Next: add the note.',
+									},
+								},
+							],
+						},
+						{ text: 'Phase 2 done after handover.' },
+					],
+				},
+				'Agent',
+			),
+			previewNode('out', { x: 560, y: 160 }, 'Agent response'),
+			previewNode('log', { x: 560, y: 300 }, 'Agent tool log'),
+		],
+		[
+			edge('e-brief', 'brief', 'value', 'agent', 'userPrompt'),
+			edge('e-out', 'agent', 'response', 'out', 'input'),
+			edge('e-log', 'agent', 'toolLog', 'log', 'input'),
+		],
+	);
+};
+
+/**
  * Epic 52 — loop handle: Main calls the `Planner` tool; the handle emits the
  * task into a two-agent chain (Worker → Polish) drawn on the canvas, and the
  * chain result returns to Main as the tool result.

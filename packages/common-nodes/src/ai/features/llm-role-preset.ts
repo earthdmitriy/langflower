@@ -85,10 +85,20 @@ const EXPLORER_AGENT_SYSTEM_PROMPT = [
 	'To wait without bash, call sleep with seconds from 1 to 300. Do not busy-loop. Stop aborts the wait.',
 ].join('\n');
 
-const allAllow = (): ToolPermissionsMap =>
-	Object.fromEntries(
+/**
+ * Control tools run by the LLM loop itself (epic 53). Off by default: a node
+ * without an `allow` or `ask` entry does not offer them to the model.
+ */
+export const LLM_CONTROL_TOOL_IDS = ['handover', 'skill'] as const;
+
+const allAllow = (): ToolPermissionsMap => ({
+	...Object.fromEntries(
 		HARNESS_BUILTIN_TOOL_IDS.map((id) => [id, 'allow' as const]),
-	);
+	),
+	...Object.fromEntries(
+		LLM_CONTROL_TOOL_IDS.map((id) => [id, 'deny' as const]),
+	),
+});
 
 const CUSTOM_TOOL_PERMISSIONS = allAllow();
 

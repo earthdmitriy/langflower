@@ -93,6 +93,11 @@ export type CapabilityFields = {
 		readonly agentsMarkdown: string;
 		/** Optional session-start context blocks; absent = none requested. */
 		readonly sessionContext?: PromptSessionContext;
+		/**
+		 * Full `SKILL.md` text for any skill id, `''` when missing. Lets an
+		 * agent load a skill at run time (handover, `skill` tool).
+		 */
+		readonly readSkill?: (skillId: string) => Promise<string>;
 		readonly defaultChat?: {
 			readonly providerId: string;
 			readonly model: string;

@@ -7,12 +7,17 @@ status: current
 
 # 52 — Loop handle
 
-**Status:** in progress (epic 52). Depends on: none. Part of the
-[Multi-agent patterns](multiagent-patterns.md) feature; it is the one Tier B
+**Status:** landed (epic 52). Archived at the maintainer's request; the by-hand
+canvas check (acceptance) was not run and stays as the manual regression script.
+Depends on: none. Part of the
+[Multi-agent patterns](../../../_work/TODO/EPICS/multiagent-patterns.md) feature; it is the one Tier B
 mechanism taken into the queue. P0 (spike) and P1 (node, `longRunning`,
 duplicate-name index) have landed, and so has P2 (skeleton workflow, docs).
-The static cycle check is dropped for v1 (see [P0 results](#p0-results)). Open:
-the manual canvas check.
+The static cycle check is dropped for v1 (see [P0 results](#p0-results)). Also
+covers the decision router and one-shot transfer of control (several handles on
+one agent; a chain left unwired), see
+[ADR-045](../../../adr/045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)
+and [ADR-047](../../../adr/047-routes-and-transfers-are-loop-handles-not-configurable-agent-outputs.md).
 
 ## Problem statement
 
@@ -128,8 +133,7 @@ and no extra named arguments. Reasons:
   parent what to put there.
 
 Typed arguments can come later with structured output
-([Decision router](decision-router.md) option B and
-[Dynamic pipelines](dynamic-pipelines.md) option E need the same piece), as a
+([Dynamic pipelines](../../../_work/TODO/EPICS/dynamic-pipelines.md) option E needs the same piece), as a
 separate epic.
 
 ### Parallel calls look like parallel tool calling
@@ -226,6 +230,9 @@ replaced code).
 
 ### Cycle guard (static)
 
+> **Dropped for v1** (see [P0 results](#p0-results)). The text below is the
+> original design and is kept for a later epic.
+
 A chain worker does not know about the outer call: it receives `task` and
 produces a result. So there is no runtime depth counter. Nesting without a
 cycle is bounded by the number of handles on the canvas. The only runaway is a
@@ -293,6 +300,54 @@ pending call. The handle emits `task` only for a call that is waiting on its
 queue, and never replays an old `task` to a new subscriber. The spike proves
 this.
 
+### Decision router: several handles on one agent
+
+A decision router needs no node of its own. Wire **several loop handles into
+one agent's `tools`**. Each handle is one pre-defined path (a drawn chain); its
+`name` and `description` tell the agent when to choose it; the agent's tool call
+**is** the routing decision. This replaces the old decision-router and
+dynamic-handover drafts for a fixed set of targets.
+
+```text
+                 ┌─tools◄── [Handle: Billing]   ──task──► billing chain ──► taskResult
+Triage agent ────┼─tools◄── [Handle: Technical] ──task──► tech chain    ──► taskResult
+                 └─tools◄── [Handle: Sales]     ──task──► sales chain   ──► taskResult
+```
+
+Rules:
+
+- **One chain per handle.** Do not share a node between two chains: its output
+  would reach both `taskResult` inputs.
+- **Distinct names.** Equal names get an index suffix (`name_2`), which the model
+  cannot tell apart. Name each path for what it does.
+- **Return or transfer, per handle.** Wire the chain's end to `taskResult` and
+  the path's output is the tool result: the agent then answers, calls another
+  path, or calls none. Leave `taskResult` unwired and the call is a **one-shot
+  transfer of control** (next section).
+- **Not a switch.** `common-switch` routes on a value you compute; this routes on
+  the agent's judgement. Use a switch when a rule decides, handles when the
+  agent should.
+
+Covered by a unit test (two handles, two chains, each call gets its own chain's
+result) and by the `Pattern - Loop handle` manual.
+
+### One-shot transfer of control (no return)
+
+The graph does not force a chain back into `taskResult`. With it unwired, a
+call is a one-shot transfer: the chain runs and owns the rest of the run, and
+the calling agent stays blocked on that tool call until the run ends. Verified
+end to end in `tests/integration/ws/execute-loop-handle-transfer.ws.test.ts`
+(Main calls `Escalate`; specialist answers; Finish ends the run; Main never
+resumes).
+
+- Something must end the run: a `common-finish` on the chain, or Stop, or a node
+  that owns the conversation (a chat loop). Without one the run hangs.
+- On run end the pending call settles with the `stopped` error text.
+- No timeout (`longRunning`), and later calls to the same handle queue behind
+  the pending one. A transfer handle is a one-time exit.
+- Not covered: a transfer that leaves the calling agent free to continue (that
+  is just a handle that returns), and transfer to a runtime-created agent.
+
 ### Relationship to other nodes
 
 - `common-sub-agent` stays. The skeleton can show it as the simplest
@@ -310,15 +365,15 @@ this.
 
 ## Considered, out of scope
 
-| Option                                 | Dynamic part                  | Why not here                                                                          |
-| -------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------- |
-| A. Loop handle, serial (**this epic**) | when / how often / which task | Low cost: one node, no editor or UI change                                            |
-| B. Concurrent calls via a call id      | parallel calls                | Needs a correlation value carried through arbitrary chain nodes                       |
-| C. Runtime spawn of agent instances    | the shape too                 | Second run scope, ghost nodes, permission clamp (see [swarm](dynamic-agent-swarm.md)) |
-| D. Pipeline-as-data (`run_pipeline`)   | stage list per call           | Fixed vocabulary, LLM stages only (see [pipelines](dynamic-pipelines.md))             |
+| Option                                 | Dynamic part                  | Why not here                                                                                                    |
+| -------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| A. Loop handle, serial (**this epic**) | when / how often / which task | Low cost: one node, no editor or UI change                                                                      |
+| B. Concurrent calls via a call id      | parallel calls                | Needs a correlation value carried through arbitrary chain nodes                                                 |
+| C. Runtime spawn of agent instances    | the shape too                 | Second run scope, ghost nodes, permission clamp (see [swarm](../../../_work/TODO/EPICS/dynamic-agent-swarm.md)) |
+| D. Pipeline-as-data (`run_pipeline`)   | stage list per call           | Fixed vocabulary, LLM stages only (see [pipelines](../../../_work/TODO/EPICS/dynamic-pipelines.md))             |
 
-Handover (transfer of control) and swarm / peer messaging are also out of this
-epic. The handle is call/return only.
+Swarm / peer messaging is also out of this epic. The handle is call/return,
+and a chain left without a `taskResult` wire is a one-shot transfer of control.
 
 ## Phases
 
@@ -413,7 +468,8 @@ live list separately, then lets the live list replace the snapshot by `toolId`.
 
 ## Out of scope
 
-- Handover or any transfer of control.
+- A transfer that frees the calling agent to continue, and handover to a
+  runtime-created agent.
 - Swarm, peer messaging, mailbox, member capability.
 - Runtime spawn, ghost nodes, second run scope, editor mutation (TBD-011).
 - Concurrent calls and call ids.

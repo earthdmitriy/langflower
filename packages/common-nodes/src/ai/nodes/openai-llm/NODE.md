@@ -101,6 +101,12 @@ Selecting a role preset materializes `toolPermissions` (Inspector). Runtime
 permission posture overlays project `permission` per role. Merge rules:
 [docs/reference/LLM_NODES.md](../../../../../../docs/reference/LLM_NODES.md).
 
+The table also lists `handover` and `skill`, **off by default** (a missing
+entry is off). `handover` drops the history and continues from the system
+prompt, the first user message and a brief the agent writes; `skill` loads a
+skill on demand. See
+[LLM_NODES § Control tools](../../../../../../docs/reference/LLM_NODES.md#control-tools-handover-and-skill).
+
 **Context compaction:** when the request estimate exceeds ~80% of `contextSize`,
 the node summarizes contiguous unprotected history via a no-tools completion,
 emits `historySync`, then continues. `compactOnError` covers servers whose
