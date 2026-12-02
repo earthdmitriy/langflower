@@ -17,7 +17,9 @@ Unscheduled: [External harness CLI](external-harness-cli.md),
 [LLM usage port](llm-usage-port.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
 [Dynamic agent swarm](dynamic-agent-swarm.md),
-[Dynamic pipelines](dynamic-pipelines.md). Epics 51 (multimodal), 52 (loop
+[Dynamic pipelines](dynamic-pipelines.md),
+[Foreman](foreman.md) (an agent that oversees and steers other agents; plan in
+[foreman-plan](foreman-plan.md)). Epics 51 (multimodal), 52 (loop
 handle) and 53 (context handover) landed — see
 [51](../../../_archive/DONE/EPICS/51-multimodal.md),
 [52](../../../_archive/DONE/EPICS/52-loop-handle.md) and
