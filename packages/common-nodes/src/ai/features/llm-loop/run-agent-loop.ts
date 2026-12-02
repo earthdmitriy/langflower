@@ -1,5 +1,5 @@
 import type { ToolHandle } from '@langflower/node-sdk';
-import type { SteerControlPayload } from '@langflower/node-sdk/llm';
+import type { AgentControlPayload } from '@langflower/node-sdk/llm';
 import type { ToolHandlerContext } from '@langflower/tools/domain-tool-configs';
 import type { PermissionAskRequest } from '@langflower/tools/permission';
 import type { Observable } from 'rxjs';
@@ -18,6 +18,7 @@ import {
 import type { ReasoningEffortValue } from '../openai/normalize-reasoning-effort.js';
 import {
 	runLlmLoop,
+	type ForemanIdentity,
 	type LlmLoopPolicy,
 	type SharedLlmLoopChunk,
 } from './run-llm-loop.js';
@@ -32,6 +33,7 @@ const AGENT_LOOP_POLICY: LlmLoopPolicy<ToolLoopChunk> = {
 			: {
 					kind: 'complete',
 					chunks: [{ kind: 'response', text }],
+					answer: text,
 				},
 	maxIterationsFailure: (maxIterations) => {
 		const text =
@@ -62,7 +64,9 @@ export const runAgentLoop = (args: {
 	readonly requestPermission?: (
 		request: PermissionAskRequest,
 	) => Promise<'allow' | 'deny'>;
-	readonly steerControl$?: Observable<SteerControlPayload>;
+	readonly steerControl$?: Observable<AgentControlPayload>;
+	/** Foreman wired to this agent: final answers wait for its verdict. */
+	readonly foreman?: ForemanIdentity;
 	readonly handover?: LlmHandoverConfig;
 }): Observable<ToolLoopChunk> =>
 	runLlmLoop<ToolLoopChunk>({
@@ -87,5 +91,6 @@ export const runAgentLoop = (args: {
 		...(args.steerControl$ !== undefined
 			? { steerControl$: args.steerControl$ }
 			: {}),
+		...(args.foreman !== undefined ? { foreman: args.foreman } : {}),
 		...(args.handover !== undefined ? { handover: args.handover } : {}),
 	}) as Observable<ToolLoopChunk>;

@@ -8,6 +8,7 @@ import { chatLoopNode } from './hitl/chat-loop/node.js';
 import { reviewNode } from './ai/nodes/review/node.js';
 import { critiqueNode } from './ai/nodes/critique/node.js';
 import { subAgentNode } from './ai/nodes/sub-agent/node.js';
+import { foremanNode } from './ai/nodes/foreman/node.js';
 import { checkpointNode } from './flow/checkpoint/node.js';
 import { delayNode } from './flow/delay/node.js';
 import { loopHandleNode } from './flow/loop-handle/node.js';
@@ -78,6 +79,7 @@ const COMMON_REACTIVE_NODES = [
 	reviewNode,
 	critiqueNode,
 	subAgentNode,
+	foremanNode,
 	assertNode,
 	ifNode,
 	gateNode,

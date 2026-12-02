@@ -143,6 +143,22 @@ export {
 } from './default-llm-ports.js';
 
 export {
+	FOREMAN_HANDLE_WIRE_TYPE,
+	FOREMAN_PORT_ID,
+	controlIssuer,
+	isForemanControl,
+	isForemanHandle,
+	type AgentActivity,
+	type AgentActivityEvent,
+	type AgentControlPayload,
+	type ForemanAccept,
+	type ForemanControl,
+	type ForemanHandle,
+	type ForemanPortValue,
+	type ForemanTarget,
+} from './foreman.js';
+
+export {
 	STEER_CONTROL_PORT_ID,
 	isSteerControlContinue,
 	isSteerControlPause,

@@ -236,3 +236,102 @@ describe('createHitlTriggeredNodes$ closeOnOutput', () => {
 		running.subscription.unsubscribe();
 	});
 });
+
+describe('createHitlTriggeredNodes$ Foreman-opened Steer', () => {
+	const out = (portId: string, value: unknown): PortTelemetry => [
+		'out',
+		nodeId,
+		portId,
+		{ value },
+		0,
+		[],
+		null,
+	];
+	const steerIn = (value: unknown): PortTelemetry => [
+		'in',
+		nodeId,
+		'steerControl',
+		{ value },
+		0,
+		[],
+		null,
+	];
+	const foremanNotice = out('recovery', {
+		code: 'suspended',
+		text: 'Waiting for Boss to accept the answer.',
+		pausedBy: { nodeId: 'boss', title: 'Boss' },
+	});
+	const operatorNotice = out('recovery', {
+		code: 'suspended',
+		text: 'Retry budget exhausted; paused for Steer or Resume.',
+	});
+
+	it('closes when the agent works again or delivers its answer', () => {
+		const fold = watchFold(agentDef);
+		fold.executionFeedSnapshot$.next(null);
+
+		fold.outputEmitted$.next(foremanNotice as OutputPortTelemetry);
+		expect(fold.latest()).toEqual([nodeId]);
+
+		fold.outputEmitted$.next(
+			out('response', 'accepted answer') as OutputPortTelemetry,
+		);
+		expect(fold.latest()).toEqual([]);
+
+		fold.outputEmitted$.next(foremanNotice as OutputPortTelemetry);
+		fold.outputEmitted$.next(
+			out('draftResponse', 'working on it') as OutputPortTelemetry,
+		);
+		expect(fold.latest()).toEqual([]);
+
+		fold.subscription.unsubscribe();
+	});
+
+	it('keeps a non-Foreman Steer open on output', () => {
+		const fold = watchFold(agentDef);
+		fold.executionFeedSnapshot$.next(null);
+
+		fold.outputEmitted$.next(operatorNotice as OutputPortTelemetry);
+		fold.outputEmitted$.next(out('toolLog', 'line') as OutputPortTelemetry);
+		expect(fold.latest()).toEqual([nodeId]);
+
+		fold.subscription.unsubscribe();
+	});
+
+	it('hands the tab to the operator once they pause the same agent', () => {
+		const fold = watchFold(agentDef);
+		fold.executionFeedSnapshot$.next(null);
+
+		fold.outputEmitted$.next(foremanNotice as OutputPortTelemetry);
+		fold.inputReceived$.next(
+			steerIn({ kind: 'steer', text: 'mine' }) as InputPortTelemetry,
+		);
+		expect(fold.latest()).toEqual([]);
+
+		fold.inputReceived$.next(
+			steerIn({ kind: 'pause' }) as InputPortTelemetry,
+		);
+		fold.outputEmitted$.next(out('toolLog', 'line') as OutputPortTelemetry);
+		expect(fold.latest()).toEqual([nodeId]);
+
+		fold.subscription.unsubscribe();
+	});
+
+	it('hydrates the same way from a snapshot', () => {
+		const settled = watchFold(agentDef);
+		settled.executionFeedSnapshot$.next({
+			...hitlFeedSnapshot(),
+			events: [foremanNotice, out('response', 'done')],
+		});
+		expect(settled.latest()).toEqual([]);
+		settled.subscription.unsubscribe();
+
+		const waiting = watchFold(agentDef);
+		waiting.executionFeedSnapshot$.next({
+			...hitlFeedSnapshot(),
+			events: [foremanNotice],
+		});
+		expect(waiting.latest()).toEqual([nodeId]);
+		waiting.subscription.unsubscribe();
+	});
+});

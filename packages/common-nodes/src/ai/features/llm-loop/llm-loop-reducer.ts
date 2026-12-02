@@ -82,7 +82,11 @@ export const reduceLlmLoop = (
 				...state,
 				phase: 'suspended',
 				committedMessages: [...state.roundCheckpoint],
-				suspendedBy: { kind: 'user-pause' },
+				suspendedBy:
+					action.by === undefined
+						? { kind: 'user-pause' }
+						: { kind: 'foreman-pause', foremanNodeId: action.by },
+				controlSeq: Math.max(state.controlSeq, action.seq ?? 0),
 			};
 		case 'stream.idle':
 			return {
@@ -230,6 +234,31 @@ export const reduceLlmLoop = (
 				pendingToolCalls: [],
 				suspendedBy: undefined,
 				failure: undefined,
+				controlSeq: Math.max(state.controlSeq, action.seq ?? 0),
+			};
+		}
+		case 'answer.rejected': {
+			const files = action.files ?? [];
+			const content =
+				files.length === 0 ? action.text : { text: action.text, files };
+			const messages = [
+				...state.roundCheckpoint,
+				{ role: 'assistant' as const, content: action.answer },
+				{ role: 'user' as const, content },
+			];
+
+			return {
+				...state,
+				phase: 'prepare',
+				committedMessages: messages,
+				roundCheckpoint: messages,
+				iteration: state.iteration + 1,
+				transientAttempts: 0,
+				partial: { reasoning: '', draft: '' },
+				pendingToolCalls: [],
+				suspendedBy: undefined,
+				failure: undefined,
+				controlSeq: Math.max(state.controlSeq, action.seq),
 			};
 		}
 		case 'round.completed':

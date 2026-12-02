@@ -1,5 +1,5 @@
 import type { ToolHandle } from '@langflower/node-sdk';
-import type { SteerControlPayload } from '@langflower/node-sdk/llm';
+import type { AgentControlPayload } from '@langflower/node-sdk/llm';
 import type { ToolHandlerContext } from '@langflower/tools/domain-tool-configs';
 import type { Observable } from 'rxjs';
 import type {
@@ -19,6 +19,7 @@ import {
 } from '../llm-loop/llm-loop-types.js';
 import {
 	runLlmLoop,
+	type ForemanIdentity,
 	type LlmLoopPolicy,
 	type SharedLlmLoopChunk,
 } from '../llm-loop/run-llm-loop.js';
@@ -134,7 +135,9 @@ export const runPathChoiceToolLoop = (args: {
 	readonly compaction?: LlmCompactionConfig;
 	readonly recovery?: LlmRecoveryPolicy;
 	readonly reasoningEffort?: ReasoningEffortValue;
-	readonly steerControl$?: Observable<SteerControlPayload>;
+	readonly steerControl$?: Observable<AgentControlPayload>;
+	/** Foreman wired to this node: pauses are attributed; verdicts are not held. */
+	readonly foreman?: ForemanIdentity;
 }): Observable<ReviewLoopChunk> => {
 	const inventory = args.tools ?? [];
 
@@ -157,5 +160,6 @@ export const runPathChoiceToolLoop = (args: {
 		...(args.steerControl$ !== undefined
 			? { steerControl$: args.steerControl$ }
 			: {}),
+		...(args.foreman !== undefined ? { foreman: args.foreman } : {}),
 	}) as Observable<ReviewLoopChunk>;
 };

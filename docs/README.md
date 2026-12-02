@@ -116,6 +116,7 @@ Starter; docs-gen replaces this block later.
 | `packages/common-nodes/src/ai/NODE.md`                          | AI category                                              |
 | `packages/common-nodes/src/ai/nodes/critique/NODE.md`           | Critique                                                 |
 | `packages/common-nodes/src/ai/nodes/fake-llm/NODE.md`           | Fake LLM                                                 |
+| `packages/common-nodes/src/ai/nodes/foreman/NODE.md`            | Foreman                                                  |
 | `packages/common-nodes/src/ai/nodes/openai-llm/NODE.md`         | OpenAI-compatible LLM                                    |
 | `packages/common-nodes/src/ai/nodes/review/NODE.md`             | Review                                                   |
 | `packages/common-nodes/src/ai/nodes/sub-agent/NODE.md`          | Sub-Agent                                                |

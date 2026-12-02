@@ -1,8 +1,4 @@
-import type {
-	LlmUsageCounts,
-	SteerControlPayload,
-} from '@langflower/node-sdk/llm';
-import { isSteerControlPause } from '@langflower/node-sdk/llm';
+import type { LlmUsageCounts } from '@langflower/node-sdk/llm';
 import {
 	catchError,
 	concatMap,
@@ -58,7 +54,12 @@ export type ProviderStreamFact =
 			readonly finishReason?: ChatCompletionFinishReason;
 			readonly usage?: LlmUsageCounts;
 	  }
-	| { readonly kind: 'provider.paused' }
+	/** `by` is the Foreman node id; absent for the operator. */
+	| {
+			readonly kind: 'provider.paused';
+			readonly seq: number;
+			readonly by?: string;
+	  }
 	| { readonly kind: 'provider.idle'; readonly idleMs: number }
 	| {
 			readonly kind: 'provider.dead-loop';
@@ -67,11 +68,15 @@ export type ProviderStreamFact =
 	  }
 	| { readonly kind: 'provider.failed'; readonly failure: LlmFailure };
 
+/** A pause command as the provider stream sees it. */
+type ProviderPause = { readonly seq: number; readonly by?: string };
+
 export type ObserveProviderStreamOptions = {
 	readonly createStream: (
 		signal: AbortSignal,
 	) => Promise<AsyncIterable<ChatCompletionStreamChunk>>;
-	readonly pause$: Observable<SteerControlPayload>;
+	/** Pause commands only, already numbered by the loop. */
+	readonly pause$: Observable<ProviderPause>;
 	readonly cancel$: Observable<void>;
 	readonly idleTimeoutMs: number;
 	readonly onAbort?: () => void;
@@ -205,12 +210,15 @@ export const observeProviderStream = (
 						),
 					};
 		const pause$ = options.pause$.pipe(
-			filter(isSteerControlPause),
 			take(1),
 			tap(() => {
 				stopProvider();
 			}),
-			map(() => ({ kind: 'provider.paused' }) as const),
+			map((pause): ProviderStreamFact => ({
+				kind: 'provider.paused',
+				seq: pause.seq,
+				...(pause.by !== undefined ? { by: pause.by } : {}),
+			})),
 		);
 		const chunks$ = withIdleTimeout(
 			from(options.createStream(abort.signal)).pipe(

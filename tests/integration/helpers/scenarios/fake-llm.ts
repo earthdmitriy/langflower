@@ -3,6 +3,7 @@ import {
 	edge,
 	fakeLlmNode,
 	finishNode,
+	foremanNode,
 	hitlReviewGateNode,
 	memoryToolsNode,
 	previewNode,
@@ -215,6 +216,44 @@ export const fakeLlmToolProgressWorkflow = (): WorkflowSavePayload => {
 		[
 			edge('e-prompt', 'prompt-1', 'value', 'llm-1', 'userPrompt'),
 			edge('e-response', 'llm-1', 'response', 'preview-1', 'input'),
+		],
+	);
+};
+
+/**
+ * A Foreman watches a scripted Coder: the Coder's answers are held until the
+ * Foreman's verdict.
+ * @see execute-foreman.ws.test.ts
+ */
+export const fakeLlmForemanWorkflow = (scripts: {
+	/** Workflow name; one per scenario so a second seed is not the loaded one. */
+	readonly name: string;
+	readonly coder: readonly unknown[];
+	readonly foreman: readonly unknown[];
+}): WorkflowSavePayload => {
+	return savePayload(
+		scripts.name,
+		scenarioMetadata('Fake LLM Foreman'),
+		[
+			stringNode('prompt-1', 'Write plan.md', { x: 0, y: 0 }, 'Prompt'),
+			fakeLlmNode(
+				'coder',
+				{ x: 280, y: 0 },
+				{ tokenDelayMs: 0, scriptedToolTurns: scripts.coder },
+				'Coder',
+			),
+			foremanNode(
+				'boss',
+				{ x: 280, y: -200 },
+				{ intervalSec: 3600, scriptedToolTurns: scripts.foreman },
+				'Boss',
+			),
+			previewNode('preview-1', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-prompt', 'prompt-1', 'value', 'coder', 'userPrompt'),
+			edge('e-foreman', 'boss', 'foreman', 'coder', 'foreman'),
+			edge('e-response', 'coder', 'response', 'preview-1', 'input'),
 		],
 	);
 };

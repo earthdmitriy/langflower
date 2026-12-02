@@ -26,6 +26,7 @@ import {
 } from '../../services/execution-catalog';
 import { frameFeedRole } from '../../services/frame-feed-meta';
 import {
+	isLlmRecoveryNotice,
 	isLlmRecoverySuspended,
 	RECOVERY_PORT_ID,
 	STEER_CONTROL_PORT_ID,
@@ -74,6 +75,8 @@ type HitlFoldEvent =
 
 type HitlFoldState = {
 	readonly ids: ReadonlySet<string>;
+	/** Open tabs a Foreman opened (pause or held answer); see foldAgentOutput. */
+	readonly foremanHeld: ReadonlySet<string>;
 	readonly runId: RunId | null;
 	/** Once live input/resolve has touched the set, ignore non-clear hydrates. */
 	readonly live: boolean;
@@ -107,6 +110,94 @@ const applySteerTransition = (
 	return next;
 };
 
+type AwaitingHitl = {
+	readonly ids: ReadonlySet<string>;
+	readonly foremanHeld: ReadonlySet<string>;
+};
+
+const without = (
+	set: ReadonlySet<string>,
+	nodeId: string,
+): ReadonlySet<string> => {
+	if (!set.has(nodeId)) {
+		return set;
+	}
+	const next = new Set(set);
+	next.delete(nodeId);
+	return next;
+};
+
+const withNode = (
+	set: ReadonlySet<string>,
+	nodeId: string,
+): ReadonlySet<string> => {
+	if (set.has(nodeId)) {
+		return set;
+	}
+	const next = new Set(set);
+	next.add(nodeId);
+	return next;
+};
+
+/** Operator-side open / close: the tab is no longer the Foreman's. */
+const steerAwaiting = (
+	awaiting: AwaitingHitl,
+	nodeId: string,
+	transition: 'open' | 'close',
+): AwaitingHitl => ({
+	ids: applySteerTransition(awaiting.ids, nodeId, transition),
+	foremanHeld: without(awaiting.foremanHeld, nodeId),
+});
+
+const isRecoveryFrame = (
+	portId: string,
+	role: RuntimeFeedRole | undefined,
+): boolean => role === 'recovery' || portId === RECOVERY_PORT_ID;
+
+/**
+ * One output value of a node. A `suspended` recovery notice opens Steer;
+ * one with `pausedBy` was a Foreman pause or a held answer. Such a tab has
+ * no operator reply to close it, so the node's next value on any other
+ * port closes it: the agent works again (after the Foreman's steer) or
+ * delivers its answer (after accept). `closeOnOutput` gates close the same
+ * way.
+ */
+const foldAgentOutput = (
+	awaiting: AwaitingHitl,
+	output: {
+		readonly nodeId: string;
+		readonly portId: string;
+		readonly role: RuntimeFeedRole | undefined;
+		readonly value: unknown;
+		readonly hasValue: boolean;
+		readonly closesOnOutput: boolean;
+	},
+): AwaitingHitl => {
+	const { nodeId } = output;
+	if (isRecoveryFrame(output.portId, output.role)) {
+		if (!isLlmRecoverySuspended(output.value)) {
+			return awaiting;
+		}
+		const byForeman =
+			isLlmRecoveryNotice(output.value) &&
+			output.value.pausedBy !== undefined;
+		return {
+			ids: withNode(awaiting.ids, nodeId),
+			foremanHeld: byForeman
+				? withNode(awaiting.foremanHeld, nodeId)
+				: without(awaiting.foremanHeld, nodeId),
+		};
+	}
+	if (
+		output.hasValue &&
+		awaiting.ids.has(nodeId) &&
+		(awaiting.foremanHeld.has(nodeId) || output.closesOnOutput)
+	) {
+		return steerAwaiting(awaiting, nodeId, 'close');
+	}
+	return awaiting;
+};
+
 /**
  * Rebuild currently-awaiting HITL nodes from the feed log: a non-HITL wired
  * input opens the composer; a later HITL-port input closes it again (so a
@@ -120,20 +211,12 @@ const computeHitlFromEvents = (
 	events: ExecutionFeedSnapshotPayload['events'],
 	paletteByType: ReadonlyMap<string, PaletteNodeDefinition>,
 	nodeTypeById: ReadonlyMap<string, string>,
-): Set<string> => {
-	const triggered = new Set<string>();
+): AwaitingHitl => {
+	let awaiting: AwaitingHitl = { ids: new Set(), foremanHeld: new Set() };
 	for (const event of events) {
 		if (isPortTelemetry(event) && event[0] === 'out') {
 			const [, nodeId, portId, response] = event;
 			if (typeof portId !== 'string' || !('value' in response)) {
-				continue;
-			}
-			const role = frameFeedRole(event);
-			if (
-				(role === 'recovery' || portId === RECOVERY_PORT_ID) &&
-				isLlmRecoverySuspended(response.value)
-			) {
-				triggered.add(String(nodeId));
 				continue;
 			}
 			const outDef = definitionForNode(
@@ -141,9 +224,15 @@ const computeHitlFromEvents = (
 				nodeTypeById,
 				nodeId,
 			);
-			if (outDef !== undefined && hitlClosesOnOutput(outDef)) {
-				triggered.delete(String(nodeId));
-			}
+			awaiting = foldAgentOutput(awaiting, {
+				nodeId: String(nodeId),
+				portId,
+				role: frameFeedRole(event),
+				value: response.value,
+				hasValue: true,
+				closesOnOutput:
+					outDef !== undefined && hitlClosesOnOutput(outDef),
+			});
 			continue;
 		}
 		if (
@@ -160,24 +249,20 @@ const computeHitlFromEvents = (
 			continue;
 		}
 		const steer = steerControlHitlTransition(portId, value);
-		if (steer === 'open') {
-			triggered.add(String(nodeId));
-			continue;
-		}
-		if (steer === 'close') {
-			triggered.delete(String(nodeId));
+		if (steer === 'open' || steer === 'close') {
+			awaiting = steerAwaiting(awaiting, String(nodeId), steer);
 			continue;
 		}
 		if (portId === STEER_CONTROL_PORT_ID) {
 			continue;
 		}
 		if (hitlReplyReceived(def, portId)) {
-			triggered.delete(String(nodeId));
+			awaiting = steerAwaiting(awaiting, String(nodeId), 'close');
 		} else if (nonHitlInputReceived(def, String(nodeId), portId)) {
-			triggered.add(String(nodeId));
+			awaiting = steerAwaiting(awaiting, String(nodeId), 'open');
 		}
 	}
-	return triggered;
+	return awaiting;
 };
 
 const foldAwaitingHitl = (
@@ -190,6 +275,7 @@ const foldAwaitingHitl = (
 		}
 		return {
 			ids: new Set(),
+			foremanHeld: new Set(),
 			runId: event.runId ?? null,
 			live: false,
 			lastEvents: state.lastEvents,
@@ -225,7 +311,7 @@ const foldAwaitingHitl = (
 			};
 		}
 		return {
-			ids: computeHitlFromEvents(
+			...computeHitlFromEvents(
 				event.events,
 				event.palette,
 				event.nodeTypes,
@@ -237,60 +323,38 @@ const foldAwaitingHitl = (
 		};
 	}
 
+	const live = (awaiting: AwaitingHitl): HitlFoldState => ({
+		...state,
+		...awaiting,
+		live: true,
+	});
+
 	if (event.type === 'open') {
-		return {
-			ids: applySteerTransition(state.ids, event.nodeId, 'open'),
-			runId: state.runId,
-			live: true,
-			lastEvents: state.lastEvents,
-			lastFeedRunId: state.lastFeedRunId,
-		};
+		return live(steerAwaiting(state, event.nodeId, 'open'));
 	}
 
 	if (event.type === 'resolve') {
-		return {
-			ids: applySteerTransition(state.ids, event.nodeId, 'close'),
-			runId: state.runId,
-			live: true,
-			lastEvents: state.lastEvents,
-			lastFeedRunId: state.lastFeedRunId,
-		};
+		return live(steerAwaiting(state, event.nodeId, 'close'));
 	}
 
 	if (event.type === 'output') {
-		if (
-			(event.feedRole === 'recovery' ||
-				event.portId === RECOVERY_PORT_ID) &&
-			isLlmRecoverySuspended(event.value)
-		) {
-			return {
-				ids: applySteerTransition(state.ids, event.nodeId, 'open'),
-				runId: state.runId,
-				live: true,
-				lastEvents: state.lastEvents,
-				lastFeedRunId: state.lastFeedRunId,
-			};
-		}
 		const outDef = definitionForNode(
 			event.palette,
 			event.nodeTypes,
 			event.nodeId,
 		);
-		if (
-			event.hasValue &&
-			state.ids.has(event.nodeId) &&
-			outDef !== undefined &&
-			hitlClosesOnOutput(outDef)
-		) {
-			return {
-				ids: applySteerTransition(state.ids, event.nodeId, 'close'),
-				runId: state.runId,
-				live: true,
-				lastEvents: state.lastEvents,
-				lastFeedRunId: state.lastFeedRunId,
-			};
-		}
-		return state;
+		const next = foldAgentOutput(state, {
+			nodeId: event.nodeId,
+			portId: event.portId,
+			role: event.feedRole,
+			value: event.value,
+			hasValue: event.hasValue,
+			closesOnOutput: outDef !== undefined && hitlClosesOnOutput(outDef),
+		});
+		// An output that changes nothing leaves the fold as it was.
+		return next.ids === state.ids && next.foremanHeld === state.foremanHeld
+			? state
+			: live(next);
 	}
 
 	const def = definitionForNode(event.palette, event.nodeTypes, event.nodeId);
@@ -299,34 +363,16 @@ const foldAwaitingHitl = (
 	}
 	const steer = steerControlHitlTransition(event.portId, event.value);
 	if (steer === 'open' || steer === 'close') {
-		return {
-			ids: applySteerTransition(state.ids, event.nodeId, steer),
-			runId: state.runId,
-			live: true,
-			lastEvents: state.lastEvents,
-			lastFeedRunId: state.lastFeedRunId,
-		};
+		return live(steerAwaiting(state, event.nodeId, steer));
 	}
 	if (event.portId === STEER_CONTROL_PORT_ID) {
 		return state;
 	}
 	if (hitlReplyReceived(def, event.portId)) {
-		return {
-			ids: applySteerTransition(state.ids, event.nodeId, 'close'),
-			runId: state.runId,
-			live: true,
-			lastEvents: state.lastEvents,
-			lastFeedRunId: state.lastFeedRunId,
-		};
+		return live(steerAwaiting(state, event.nodeId, 'close'));
 	}
 	if (nonHitlInputReceived(def, event.nodeId, event.portId)) {
-		return {
-			ids: applySteerTransition(state.ids, event.nodeId, 'open'),
-			runId: state.runId,
-			live: true,
-			lastEvents: state.lastEvents,
-			lastFeedRunId: state.lastFeedRunId,
-		};
+		return live(steerAwaiting(state, event.nodeId, 'open'));
 	}
 	return state;
 };
@@ -442,6 +488,7 @@ export const createHitlTriggeredNodes$ = (deps: {
 	).pipe(
 		scan(foldAwaitingHitl, {
 			ids: new Set<string>(),
+			foremanHeld: new Set<string>(),
 			runId: null,
 			live: false,
 			lastEvents: null,

@@ -130,6 +130,11 @@ Project product data for Langflower lives under **`.langflower/`**.
   `tool-handle`). Extra empty canvas slots on
   `multi` ports (`feedback` merge, `tools` combine) and Router channels
   (`ch` / `ch@1`) are intentional fan-in — not cloned ports.
+- **Foreman** (`common-foreman`) is a second controller of an agent, also
+  an explicit node: wire its `foreman` output into the agent's `foreman`
+  input. It sees the agent's activity, pauses and steers it, and accepts
+  each final answer before it leaves the agent. It is not a cascade: it
+  controls only the agents wired to it.
 - **Graph order** stages the pipeline; the model does not invent the stage
   sequence outside the graph.
 - Project memory / wiki create is **queue-driven**: index with harness `glob`,

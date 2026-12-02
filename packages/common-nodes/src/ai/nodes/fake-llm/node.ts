@@ -204,6 +204,7 @@ const runFakeToolLoopCycle = (
 		...(bundle.steerControl$ !== undefined
 			? { steerControl$: bundle.steerControl$ }
 			: {}),
+		...(bundle.foreman !== undefined ? { foreman: bundle.foreman } : {}),
 		...(bundle.handover !== undefined ? { handover: bundle.handover } : {}),
 	}) as Observable<ToolLoopChunk>;
 };

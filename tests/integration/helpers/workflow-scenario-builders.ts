@@ -362,6 +362,32 @@ export const toolPermissionsFromEnabledIds = (
 	return next;
 };
 
+/** `common-foreman`; scripted like Fake LLM for CI. */
+export const foremanNode = (
+	id: string,
+	position: { readonly x: number; readonly y: number },
+	params: {
+		readonly intervalSec?: number;
+		readonly scriptedToolTurns?: readonly unknown[];
+	} = {},
+	label = 'Foreman',
+): WorkflowNodePersisted => {
+	return {
+		id,
+		type: 'common-foreman',
+		params: {
+			...(params.intervalSec !== undefined
+				? { intervalSec: params.intervalSec }
+				: {}),
+			...(params.scriptedToolTurns !== undefined
+				? { scriptedToolTurns: params.scriptedToolTurns }
+				: {}),
+		},
+		inputs: {},
+		ui: ui(position.x, position.y, label),
+	};
+};
+
 export const fakeLlmNode = (
 	id: string,
 	position: { readonly x: number; readonly y: number },

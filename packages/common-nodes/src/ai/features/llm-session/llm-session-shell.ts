@@ -20,22 +20,32 @@ import {
 	toLlmUsagePortValue,
 	type LlmInventoryInputs,
 	type LlmRecoveryNotice,
+	type AgentControlPayload,
 	type LlmUsageRecord,
-	type SteerControlPayload,
 } from '@langflower/node-sdk/llm';
 import { readUsageLog, usageLogToJson } from './usage-state.js';
 import type { PortMeta } from '@langflower/node-sdk';
 import {
 	toolLogPortValue,
-	type ToolLogChunk,
+	type ForemanIdentity,
+	type SharedLlmLoopChunk,
 } from '../llm-loop/run-llm-loop.js';
+import { activityChunk } from '../foreman-link/agent-activity.js';
+import {
+	briefingEvents,
+	createForemanAttachments,
+	foremanIdentityOf,
+} from '../foreman-link/attach-foreman.js';
+import { withObservedAgentSection } from '../foreman-link/observed-agent-section.js';
 import {
 	statefulObservable,
 	type combineStatefulObservables,
 	type StatefulObservable,
 } from '@rx-evo/stateful-observable';
 import {
+	concat,
 	concatMap,
+	defer,
 	filter,
 	map,
 	merge,
@@ -133,8 +143,13 @@ export type LlmAgentInventoryContext = {
 	 * left on provider default.
 	 */
 	readonly reasoningEffort?: ReasoningEffortValue;
-	/** ADR-032 soft Pause / Steer — set in {@link bindLlmAgentSession}. */
-	readonly steerControl$?: Observable<SteerControlPayload>;
+	/**
+	 * ADR-032 soft Pause / Steer merged with the Foreman's commands — set in
+	 * {@link bindLlmAgentSession}.
+	 */
+	readonly steerControl$?: Observable<AgentControlPayload>;
+	/** The Foreman wired to this agent, if any. */
+	readonly foreman?: ForemanIdentity;
 	/** Context handover (epic 53); absent for nodes that cannot apply it. */
 	readonly handover?: LlmHandoverConfig;
 };
@@ -164,16 +179,7 @@ export type LlmSessionCycleOptions = {
 
 /** Standard agent cycle chunk kinds demuxed to OpenAI / Fake ports. */
 type StandardLlmAgentChunk =
-	| { readonly kind: 'reasoning'; readonly text: string }
-	| { readonly kind: 'draftResponse'; readonly text: string }
-	| ToolLogChunk
-	| ({ readonly kind: 'recoveryNotice' } & LlmRecoveryNotice)
-	| ({ readonly kind: 'usage' } & LlmUsageRecord)
-	| { readonly kind: 'response'; readonly text: string }
-	| {
-			readonly kind: 'historySync';
-			readonly messages: readonly ChatCompletionMessage[];
-	  };
+	SharedLlmLoopChunk | { readonly kind: 'response'; readonly text: string };
 
 export type LlmAgentEcSlice = {
 	readonly projectDir: string;
@@ -1048,6 +1054,75 @@ type BindLlmAgentSessionOptions<
  * 4. demux chunk ports
  * 5. configure standard outputs
  */
+/**
+ * Context for an agent with a Foreman wired: it is told it is observed
+ * (also after a context handover), and the loop knows who may pause it and
+ * hold its answer. Unchanged without a Foreman.
+ */
+export const withForeman = <
+	Context extends {
+		readonly effectiveSystemPrompt: string;
+		readonly handover?: LlmHandoverConfig;
+	},
+>(
+	base: Context,
+	identity: ForemanIdentity | undefined,
+): Context & { readonly foreman?: ForemanIdentity } => {
+	if (identity === undefined) {
+		return base;
+	}
+
+	const handover = base.handover;
+	return {
+		...base,
+		foreman: identity,
+		effectiveSystemPrompt: withObservedAgentSection(
+			base.effectiveSystemPrompt,
+			identity.title,
+		),
+		...(handover !== undefined
+			? {
+					handover: {
+						...handover,
+						buildSystemPrompt: (skillMarkdown: string) =>
+							withObservedAgentSection(
+								handover.buildSystemPrompt(skillMarkdown),
+								identity.title,
+							),
+					},
+				}
+			: {}),
+	};
+};
+
+/** The input that opened one turn, as a Foreman sees it. */
+export type TurnInput = {
+	readonly source: 'userPrompt' | 'feedback';
+	readonly text: string;
+};
+
+/**
+ * Mark one turn for a Foreman: its input (if any), then working until the
+ * turn ends, then idle. Without a Foreman the turn is unchanged.
+ */
+export const withTurnActivity = <Chunk>(
+	observed: boolean,
+	input: TurnInput | undefined,
+	turn$: Observable<Chunk>,
+): Observable<Chunk | ReturnType<typeof activityChunk>> =>
+	observed
+		? concat(
+				of(
+					...(input === undefined || input.text.trim() === ''
+						? []
+						: [activityChunk({ kind: 'input', ...input })]),
+					activityChunk({ kind: 'status', phase: 'working' }),
+				),
+				turn$,
+				of(activityChunk({ kind: 'status', phase: 'idle' })),
+			)
+		: turn$;
+
 export const bindLlmAgentSession = <
 	Context extends LlmAgentInventoryContext,
 	Chunk extends StandardLlmAgentChunk,
@@ -1059,7 +1134,7 @@ export const bindLlmAgentSession = <
 	options: BindLlmAgentSessionOptions<Context, Chunk, Session>,
 ) => {
 	const { makeInput, configureOutput, combineInputs } = helpers;
-	const { tools, steerControl } = inventory;
+	const { tools, steerControl, foreman } = inventory;
 
 	// 1. role inputs
 	const userPrompt = makeInput<string | ChatCompletionUserTurn>(
@@ -1089,20 +1164,33 @@ export const bindLlmAgentSession = <
 		defaultValue: '',
 	});
 
-	// 2. inventory context$
+	// 2. Foreman link: attach once, activity from this node's own cycle.
+	// `context$` and `cycle$` are declared below; `defer` reads them lazily.
+	const foremanControl = createForemanAttachments({
+		briefing$: defer(() => context$.value$.pipe(map(briefingEvents))),
+		chunks$: defer(() => cycle$.value$),
+	});
+
+	// 3. inventory context$
 	const inventory$ = combineInputs(
-		[tools, systemPrompt, ctx],
-		([toolList, systemPromptValue, ec]) => {
-			const base = assembleLlmAgentInventoryContext(
-				'',
-				toolList,
-				systemPromptValue,
-				ec,
-				{ controlTools: true },
+		[tools, systemPrompt, foreman, ctx],
+		([toolList, systemPromptValue, foremanValue, ec]) => {
+			const base = withForeman(
+				assembleLlmAgentInventoryContext(
+					'',
+					toolList,
+					systemPromptValue,
+					ec,
+					{ controlTools: true },
+				),
+				foremanIdentityOf(foremanValue),
 			);
 			return {
 				...options.extendContext(base, ec),
-				steerControl$: steerControl.value$,
+				steerControl$: merge(
+					steerControl.value$,
+					foremanControl(foremanValue, ec),
+				),
 			};
 		},
 	);
@@ -1127,28 +1215,32 @@ export const bindLlmAgentSession = <
 		),
 	);
 
-	// 3. feedback cycle$ (ADR-016 Soft↔Hard: primeTurn0)
+	// 4. feedback cycle$ (ADR-016 Soft↔Hard: primeTurn0)
 	// `userPrompt` opens the session via context; `feedback` carries later
 	// turns, string or `user-turn`. Do not use `withLatestFrom`.
 	const { cycle$, state } = createLlmSessionCycle$(
 		context$,
 		feedback.value$,
 		options.prepareSession,
-		(context, turnPayload, history, session) =>
-			options.runTurn(
-				context,
+		(context, turnPayload, history, session) => {
+			const feedbackText =
 				turnPayload === undefined
 					? undefined
 					: isChatCompletionUserTurn(turnPayload)
 						? turnPayload.text
-						: String(turnPayload ?? ''),
-				history,
-				session,
-			),
+						: String(turnPayload ?? '');
+			return withTurnActivity(
+				context.foreman !== undefined,
+				feedbackText === undefined
+					? undefined
+					: { source: 'feedback', text: feedbackText },
+				options.runTurn(context, feedbackText, history, session),
+			);
+		},
 		{ primeTurn0: true },
 	);
 
-	// 4. demux
+	// 5. demux
 	const {
 		reasoning$,
 		draftResponse$,
@@ -1158,7 +1250,7 @@ export const bindLlmAgentSession = <
 		response$,
 	} = demuxLlmAgentPorts(cycle$);
 
-	// 5. outputs
+	// 6. outputs
 	return {
 		inputs: [userPrompt, systemPrompt, feedback],
 		outputs: [

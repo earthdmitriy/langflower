@@ -29,6 +29,7 @@ export type LlmFailure = {
 
 type LlmSuspendReason =
 	| { readonly kind: 'user-pause' }
+	| { readonly kind: 'foreman-pause'; readonly foremanNodeId: string }
 	| { readonly kind: 'stream-idle'; readonly idleMs: number }
 	| {
 			readonly kind: 'dead-loop';
@@ -71,6 +72,13 @@ export type LlmLoopState = {
 	readonly lastAutokickAt?: number | undefined;
 	readonly suspendedBy?: LlmSuspendReason | undefined;
 	readonly failure?: LlmFailure | undefined;
+	/**
+	 * Number of the last operator / Foreman command this loop acted on.
+	 * Commands are latched for the whole loop run; a wait takes only newer
+	 * ones, so a command that arrived while nobody listened is not lost and
+	 * a handled one is not replayed.
+	 */
+	readonly controlSeq: number;
 };
 
 export type LlmLoopAction =
@@ -85,7 +93,13 @@ export type LlmLoopAction =
 			readonly text: string;
 			readonly toolCalls?: readonly ChatCompletionToolCall[];
 	  }
-	| { readonly type: 'stream.paused' }
+	/** `by` is the Foreman node id; absent for the operator. */
+	| {
+			readonly type: 'stream.paused';
+			readonly by?: string;
+			/** The command that paused; absent for a pause not caused by one. */
+			readonly seq?: number;
+	  }
 	| { readonly type: 'stream.idle'; readonly idleMs: number }
 	| {
 			readonly type: 'stream.dead-loop';
@@ -117,6 +131,20 @@ export type LlmLoopAction =
 			readonly text?: string;
 			/** Omitted or empty keeps a text user turn. */
 			readonly files?: readonly HitlUploadedFile[];
+			/** The command that continued the loop. */
+			readonly seq?: number;
+	  }
+	/**
+	 * A held final answer was rejected: it stays in the loop as the
+	 * assistant message, the instructions follow as a user message, and the
+	 * same turn continues.
+	 */
+	| {
+			readonly type: 'answer.rejected';
+			readonly answer: string;
+			readonly text: string;
+			readonly files?: readonly HitlUploadedFile[];
+			readonly seq: number;
 	  }
 	| { readonly type: 'round.completed' }
 	| { readonly type: 'failure.fatal'; readonly failure: LlmFailure }
@@ -203,4 +231,5 @@ export const initialLlmLoopState = (
 	handovers: 0,
 	autokickAttempts: 0,
 	autokickKickAttempts: 0,
+	controlSeq: 0,
 });

@@ -64,13 +64,13 @@ extras-via-catalog stay distinct.
 On first need (no `.langflower/`; **trigger/timing owned by peers**),
 the user MUST receive a **full** skeleton seed matching use-case S2:
 
-| Included on first-run                       | Notes                                                                                                                                                                                                       |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Langflower project config                   | Defaults only; MUST NOT invent provider secrets                                                                                                                                                             |
-| **All** skeleton workflows                  | Including onboarding **`starter`** (default open) plus `simple-coder`, `advanced-coder`, `node-writer`, `agents-dialog`, `kb-create`, `kb-navigate`, `pattern-loop-handle`, `pattern-context-handover`, …   |
-| Onboarding **skills**                       | At least `langflower-helper`, `langflower-node-writer`, `langflower-workflow-writer`, `spec-architect` under `.langflower/skills/`                                                                          |
-| Custom-node authoring **instructions file** | `.langflower/instructions.md`                                                                                                                                                                               |
-| **One** sample custom-node package          | Default pack id **`my-nodes`** — source: [`packages/server/skeleton/nodes/my-nodes/`](../../../packages/server/skeleton/nodes/my-nodes) ([ADR-030](../../adr/030-custom-node-pack-layout-and-npm-model.md)) |
+| Included on first-run                       | Notes                                                                                                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Langflower project config                   | Defaults only; MUST NOT invent provider secrets                                                                                                                                                                              |
+| **All** skeleton workflows                  | Including onboarding **`starter`** (default open) plus `simple-coder`, `advanced-coder`, `node-writer`, `agents-dialog`, `kb-create`, `kb-navigate`, `pattern-loop-handle`, `pattern-context-handover`, `pattern-foreman`, … |
+| Onboarding **skills**                       | At least `langflower-helper`, `langflower-node-writer`, `langflower-workflow-writer`, `spec-architect` under `.langflower/skills/`                                                                                           |
+| Custom-node authoring **instructions file** | `.langflower/instructions.md`                                                                                                                                                                                                |
+| **One** sample custom-node package          | Default pack id **`my-nodes`** — source: [`packages/server/skeleton/nodes/my-nodes/`](../../../packages/server/skeleton/nodes/my-nodes) ([ADR-030](../../adr/030-custom-node-pack-layout-and-npm-model.md))                  |
 
 Getting-started / bootstrap own _when_ and the CLI path; this spec owns
 _what_ appears. Existing projects refresh templates via Settings → Bootstrap

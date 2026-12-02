@@ -98,8 +98,12 @@ One live check ran against local LM Studio.
    `model:1, tool:start, pause, tool:end, model:2 (aborted), steer, model:3`.
    The Foreman inherits this unchanged. **Known cost:** one provider
    request is started and aborted after a pause that arrives during a
-   tool. Not fixed here; a later task can check for a pending pause
-   before calling the factory.
+   tool. **Correction (later, 2026-12-02):** this held only because the
+   scratch test fed the loop a `ReplaySubject`. The real port stream does
+   not replay, so a pause sent while a tool ran was lost entirely (the
+   operator saw Steer while the agent kept working). Fixed by latching
+   commands for the whole loop run, which also removed the wasted request:
+   [BUG-2026-12-02](../../../bugs/BUG-2026-12-02-pause-during-tool-call-is-lost.md).
 7. **Early tool names — confirmed on LM Studio.** A streamed request to a
    local 3B model with a `write` tool: the first `delta.tool_calls` chunk
    carries `id`, `type` and `function.name` with empty `arguments`, then
@@ -245,6 +249,55 @@ Implemented in the working tree; differences from the steps above:
     Shell: activity events in order for a scripted turn; no Foreman → no
     prompt change and no hold. Prompt builder: observed section.
 
+### P2 as built (2026-12-02)
+
+Implemented in the working tree; differences from the steps above:
+
+- **No `awaiting-accept` loop phase.** The hold waits inline after the
+  final completion (`holdAnswerPackets` in `run-llm-loop.ts`), so the
+  accepted chunks stay in scope and the state type does not grow. The
+  policy marks a final answer with `answer` on its `complete` decision
+  (agent policy only; `maxIterationsFailure` and path-choice leave it
+  unset) instead of returning a separate `hold` decision. No
+  `answer.held` / `answer.accepted` actions: accept reuses
+  `round.completed`; reject is `answer.rejected`.
+- **One control stream.** The loop option stays `steerControl$`, widened to
+  `AgentControlPayload` (operator payloads plus `ForemanControl`), with a
+  `foreman` identity option. `by` on a payload marks the Foreman; the
+  steer prefix is applied in the loop (`steerText`), not in the reducer.
+- **Listen before announcing.** A pause and a held answer subscribe to the
+  control stream before they announce themselves. Found by the runtime
+  test: a Foreman that accepted the moment it saw the answer was missed.
+  Superseded by the command latch (BUG-2026-12-02): the loop now keeps
+  every command for the run, numbered, and acts only on numbers newer than
+  the last one handled, so neither a late listener nor an old `accept` is
+  a problem. Listening first is kept; it is harmless.
+- **Activity reaches the Foreman as loop chunks.** The loop emits
+  `{ kind: 'agentActivity', event }` (pause, steer, held answer, working);
+  tool lines carry structured `call` facts that the port value drops; the
+  shell adds turn input / working / idle around each turn
+  (`withTurnActivity`). `foreman-link/` maps chunks to numbered
+  `AgentActivity`.
+- **Attach timing.** `attachForeman` attaches when the loop first listens
+  for control and stays attached (`share({ resetOnRefCountZero: false })`).
+  The briefing (system prompt, opening prompt) comes from the context
+  stream, which replays its latest value, so it is not lost to late
+  attachment.
+- **Titles.** `ExecutionContext` gained optional `nodeTitle` (server fills
+  it from `ui.label`), so agents and Foremen are named by their canvas
+  label; fallback is the node id.
+- **Observed section** is added by `withForeman` in the shell (also wraps
+  the handover prompt), not by a `buildEffectiveSystemPrompt` parameter.
+- `ui-schema-inference.ts` needed no change: wire types are free strings.
+- **For P4 (UI):** the Steer tab that a Foreman pause or hold opens (via
+  the `suspended` notice) closes today only on an operator Send/Continue or
+  a `closeOnOutput` gate. After a Foreman verdict it must close too, for
+  example on the agent's next `draftResponse` / `response` / `working`
+  activity after a Foreman-attributed notice.
+- Integration: no WS scenario yet; the Foreman node is not registered
+  until P3. Unit coverage includes a runtime test with a stub Foreman node
+  (`fake-llm/foreman.node.test.ts`).
+
 ## P3 — Foreman node
 
 1. **Prompts** — `ai/features/foreman/foreman-prompts.ts`: the four texts
@@ -299,6 +352,43 @@ Implemented in the working tree; differences from the steps above:
     briefing, delta, generating call, held answer, truncation. Tool
     results: every refusal. `node.test.ts`: Fake-LLM Foreman with a
     Fake-LLM target — steer, send, accept, wait.
+
+### P3 as built (2026-12-02)
+
+Implemented in the working tree; differences from the steps above:
+
+- **Per-run bundle.** `create-foreman-run.ts` builds, per run context, the
+  handle, the fold (`scan` + `shareReplay`) and the command edge; the node
+  memoizes the bundle by its execution context so the handle, the fold the
+  tools read, and the script cursor are built once per run. Attaches are
+  replayed to the fold; commands are not (each agent latches its own).
+- **Agent attachment is per handle.** Found by the WS test: the agent side
+  attached once per node instance, so a second Start (same node instances)
+  stayed bound to the first run's handle and the Foreman saw nothing.
+  `createForemanAttachments` now attaches once per Foreman handle.
+- **Latch keeps every command.** A Foreman `pause` quickly followed by
+  `steer` lost the pause with a one-slot replay; the loop latch now keeps
+  all commands of a run (few per run) and each wait takes the first
+  unhandled one it cares about.
+- **Turn end** is the Foreman's own `response` chunk. `wait()` is dropped
+  by the policy (the turn completes); other control calls run in the loop.
+- **First observation in history.** The session does not record the first
+  turn's input when the session is opened by a turn input, so the Foreman
+  turn writes it with `historySync`.
+- **Not built:** `steerTimeoutSec` (auto-resume after a timeout). A paused
+  target waits for the Foreman or the operator.
+- Observation age (`55 s`) is not shown; size is.
+
+### P4 status (2026-12-02)
+
+- Done: skeleton `pattern-foreman.json` (and the demo-project copy),
+  bootstrap lists, helper skill (skeleton copy), `docs/reference/FOREMAN.md`,
+  WS integration `execute-foreman.ws.test.ts`.
+- Done (later): the Steer tab a Foreman opens closes at the agent's next
+  output (`execution-hitl-fold.ts`, `foremanHeld`); demo-project helper
+  skill copy synced.
+- Open: `foreman-handle` wire style; ADR; use-case; GLOSSARY; live check
+  with a real provider.
 
 ## P4 — UI, skeleton, docs
 

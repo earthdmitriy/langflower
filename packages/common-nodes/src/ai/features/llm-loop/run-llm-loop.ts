@@ -1,12 +1,14 @@
 import type { HitlUploadedFile, ToolHandle } from '@langflower/node-sdk';
 import {
+	controlIssuer,
 	isSteerControlContinue,
 	isSteerControlPause,
 	UNKNOWN_LLM_USAGE,
+	type AgentActivityEvent,
+	type AgentControlPayload,
 	type LlmRecoveryNotice,
 	type LlmRecoveryRetryReason,
 	type LlmUsageRecord,
-	type SteerControlPayload,
 	type ToolLogFeedValue,
 	type ToolLogStatus,
 } from '@langflower/node-sdk/llm';
@@ -17,6 +19,7 @@ import {
 	EMPTY,
 	catchError,
 	concat,
+	connectable,
 	concatMap,
 	defer,
 	delay,
@@ -26,10 +29,12 @@ import {
 	from,
 	fromEvent,
 	map,
+	merge,
 	mergeMap,
 	NEVER,
 	of,
 	race,
+	ReplaySubject,
 	scan,
 	switchMap,
 	take,
@@ -89,6 +94,20 @@ export type ToolLogChunk = {
 	readonly files?: readonly HitlUploadedFile[];
 	readonly callId?: string;
 	readonly status?: ToolLogStatus;
+	/** Structured call facts for a Foreman; not part of the port value. */
+	readonly call?: ToolLogCall;
+};
+
+type ToolLogCall = {
+	readonly name: string;
+	readonly args?: string;
+	readonly chars?: number;
+};
+
+/** Identity of the Foreman wired to this agent. */
+export type ForemanIdentity = {
+	readonly nodeId: string;
+	readonly title: string;
 };
 
 export type SharedLlmLoopChunk =
@@ -100,7 +119,9 @@ export type SharedLlmLoopChunk =
 	| {
 			readonly kind: 'historySync';
 			readonly messages: readonly ChatCompletionMessage[];
-	  };
+	  }
+	/** What a Foreman sees besides tool lines; no port of its own. */
+	| { readonly kind: 'agentActivity'; readonly event: AgentActivityEvent };
 
 /**
  * Port value for one toolLog chunk. A line about one call is an entry; a
@@ -126,6 +147,208 @@ export const toolLogPortValue = (
 	return files === undefined ? chunk.text : { text: chunk.text, files };
 };
 
+const activity = <Chunk>(event: AgentActivityEvent): LlmLoopPacket<Chunk> =>
+	emit<Chunk>({ kind: 'agentActivity', event });
+
+const PAUSED_TEXT = 'Paused. Send Steer feedback or Resume to continue.';
+
+/**
+ * Lines that announce a pause. A Foreman pause also emits a suspended
+ * notice, which opens the operator's Steer tab (no port signal carries it).
+ */
+const pauseAnnouncementPackets = <Chunk>(
+	by: string | undefined,
+	options: LoopOptions<Chunk>,
+): readonly LlmLoopPacket<Chunk>[] => {
+	const foreman =
+		by !== undefined && options.foreman?.nodeId === by
+			? options.foreman
+			: undefined;
+
+	return [
+		emit<Chunk>({ kind: 'toolLog', text: PAUSED_TEXT }),
+		...(foreman === undefined
+			? []
+			: [
+					emit<Chunk>({
+						kind: 'recoveryNotice',
+						code: 'suspended',
+						text: `Paused by ${foreman.title}. Its instructions follow; Send or Continue to act first.`,
+						pausedBy: foreman,
+					}),
+				]),
+		activity<Chunk>({
+			kind: 'status',
+			phase: 'paused',
+			...(by !== undefined ? { pausedBy: by } : {}),
+		}),
+	];
+};
+
+/**
+ * Wait in `paused` for Steer or Resume. Listens before it announces the
+ * pause: a Foreman reacts to the announcement, and a command it sends at
+ * once must not be missed (its stream does not replay).
+ */
+const pausedPackets = <Chunk>(
+	paused: LlmLoopState,
+	by: string | undefined,
+	options: LoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> => {
+	const control$ = unhandledControl(options, paused);
+	return control$ === undefined
+		? from([
+				...pauseAnnouncementPackets(by, options),
+				transition<Chunk>(paused),
+			])
+		: merge(
+				control$.pipe(
+					filter((control) =>
+						isSteerControlContinue(control.payload),
+					),
+					take(1),
+					switchMap((control) =>
+						steerPackets(paused, control, options),
+					),
+				),
+				from(pauseAnnouncementPackets<Chunk>(by, options)),
+			);
+};
+
+const pausePackets = <Chunk>(
+	state: LlmLoopState,
+	pause: NumberedControl,
+	options: LoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> => {
+	const by = controlIssuer(pause.payload);
+	return pausedPackets(
+		reduceLlmLoop(state, {
+			type: 'stream.paused',
+			seq: pause.seq,
+			...(by !== undefined ? { by } : {}),
+		}),
+		by,
+		options,
+	);
+};
+
+/** Steer text as the model sees it: a Foreman's carries its name. */
+const steerText = <Chunk>(
+	payload: AgentControlPayload,
+	options: LoopOptions<Chunk>,
+): string => {
+	const text = payload.kind === 'steer' ? payload.text.trim() : '';
+	const by = controlIssuer(payload);
+	if (text.length === 0 || by === undefined) {
+		return text;
+	}
+
+	const title = options.foreman?.nodeId === by ? options.foreman.title : by;
+	return `[Foreman ${title}] ${text}`;
+};
+
+/** Continue after a pause: the steer turn (if any), then back to work. */
+const steerPackets = <Chunk>(
+	state: LlmLoopState,
+	control: NumberedControl,
+	options: LoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> => {
+	const payload = control.payload;
+	const text = steerText(payload, options);
+	const files = payload.kind === 'steer' ? (payload.files ?? []) : [];
+
+	return from([
+		...(text.length > 0
+			? [activity<Chunk>({ kind: 'input', source: 'steer', text })]
+			: []),
+		activity<Chunk>({ kind: 'status', phase: 'working' }),
+		transition<Chunk>(
+			reduceLlmLoop(state, {
+				type: 'steer.received',
+				seq: control.seq,
+				...(text.length > 0 ? { text } : {}),
+				...(files.length > 0 ? { files } : {}),
+			}),
+		),
+	]);
+};
+
+/**
+ * A verdict on a held answer: the Foreman's `accept`, or the operator's
+ * Continue (accept); any `steer` (reject). A Foreman's `resume` and any
+ * pause are not verdicts.
+ */
+const isVerdict = (payload: AgentControlPayload): boolean =>
+	payload.kind === 'accept' ||
+	payload.kind === 'steer' ||
+	(payload.kind === 'resume' && controlIssuer(payload) === undefined);
+
+/**
+ * Hold a final answer until it is accepted (foreman epic, answer
+ * acceptance). Accept emits the policy's chunks and completes the round;
+ * reject keeps the answer as the assistant message and continues the turn.
+ */
+const holdAnswerPackets = <Chunk>(
+	state: LlmLoopState,
+	answer: string,
+	accepted: readonly Chunk[],
+	foreman: ForemanIdentity,
+	control$: Observable<NumberedControl>,
+	options: LoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> =>
+	// Listen before announcing, as in `pausedPackets`; the answer goes last
+	// because that is what a Foreman reacts to.
+	merge(
+		control$.pipe(
+			filter((control) => isVerdict(control.payload)),
+			take(1),
+			switchMap(({ seq, payload: verdict }) => {
+				if (verdict.kind !== 'steer') {
+					return concat(
+						from(accepted).pipe(map((chunk) => emit<Chunk>(chunk))),
+						of(
+							transition<Chunk>(
+								reduceLlmLoop(state, {
+									type: 'round.completed',
+								}),
+							),
+						),
+					);
+				}
+
+				const text = steerText(verdict, options);
+				const files = verdict.files ?? [];
+				return from([
+					activity<Chunk>({ kind: 'input', source: 'steer', text }),
+					activity<Chunk>({ kind: 'status', phase: 'working' }),
+					transition<Chunk>(
+						reduceLlmLoop(state, {
+							type: 'answer.rejected',
+							answer,
+							text,
+							seq,
+							...(files.length > 0 ? { files } : {}),
+						}),
+					),
+				]);
+			}),
+		),
+		from([
+			emit<Chunk>({
+				kind: 'recoveryNotice',
+				code: 'suspended',
+				text: `Waiting for ${foreman.title} to accept the answer. Continue accepts it; Send rejects it with your correction.`,
+				pausedBy: foreman,
+			}),
+			activity<Chunk>({
+				kind: 'status',
+				phase: 'awaiting-accept',
+				pausedBy: foreman.nodeId,
+			}),
+			activity<Chunk>({ kind: 'response', text: answer }),
+		]),
+	);
+
 const formatArgumentSize = (chars: number): string =>
 	chars < 1024 ? `${chars} chars` : `${(chars / 1024).toFixed(1)} KB`;
 
@@ -139,7 +362,15 @@ const generatingText = (
 		: `⋯ ${name} — generating arguments (${formatArgumentSize(progress.chars)}, ${Math.round(progress.elapsedMs / 1000)} s)`;
 
 type LlmCompletionDecision<Chunk> =
-	| { readonly kind: 'complete'; readonly chunks: readonly Chunk[] }
+	| {
+			readonly kind: 'complete';
+			readonly chunks: readonly Chunk[];
+			/**
+			 * Set when this completion is the agent's final answer. With a
+			 * Foreman attached the loop holds it until it is accepted.
+			 */
+			readonly answer?: string;
+	  }
 	| {
 			readonly kind: 'run-tools';
 			readonly calls: readonly ChatCompletionToolCall[];
@@ -184,7 +415,10 @@ export type RunLlmLoopOptions<Chunk> = {
 	readonly requestPermission?: (
 		request: PermissionAskRequest,
 	) => Promise<'allow' | 'deny'>;
-	readonly steerControl$?: Observable<SteerControlPayload>;
+	/** Operator Pause / Steer merged with the Foreman's commands. */
+	readonly steerControl$?: Observable<AgentControlPayload>;
+	/** Set when a Foreman is wired: pauses are attributed, answers held. */
+	readonly foreman?: ForemanIdentity;
 	/**
 	 * Context handover (epic 53). The loop applies a `handover` call itself,
 	 * and only while the tool is in the live inventory.
@@ -192,15 +426,37 @@ export type RunLlmLoopOptions<Chunk> = {
 	readonly handover?: LlmHandoverConfig;
 };
 
+/** One operator or Foreman command, numbered in arrival order per loop run. */
+type NumberedControl = {
+	readonly seq: number;
+	readonly payload: AgentControlPayload;
+};
+
+/** Loop options with the run's latched, numbered command stream. */
+type LoopOptions<Chunk> = RunLlmLoopOptions<Chunk> & {
+	readonly control$?: Observable<NumberedControl>;
+};
+
+/**
+ * Commands this state has not acted on yet. The stream replays every
+ * command of the run, so one sent while nobody listened (a tool was
+ * running) reaches the next wait; one already handled does not.
+ */
+const unhandledControl = <Chunk>(
+	options: LoopOptions<Chunk>,
+	state: LlmLoopState,
+): Observable<NumberedControl> | undefined =>
+	options.control$?.pipe(filter((control) => control.seq > state.controlSeq));
+
 const inventoryChatName = (handle: ToolHandle): string =>
 	handle.toolId.length > 0 ? handle.toolId : handle.name;
 
 const resolveGetTools = <Chunk>(
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): (() => readonly ToolHandle[]) | undefined => options.getTools;
 
 const resolveInventoryTools = <Chunk>(
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): readonly ToolHandle[] => {
 	const getTools = resolveGetTools(options);
 	return getTools === undefined ? options.inventoryTools : getTools();
@@ -212,7 +468,7 @@ const resolveInventoryTools = <Chunk>(
  * append brand-new ids.
  */
 const resolveChatTools = <Chunk>(
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): readonly ChatCompletionToolDefinition[] => {
 	if (resolveGetTools(options) === undefined) {
 		return options.chatTools;
@@ -329,7 +585,7 @@ const canScheduleAutokick = (
 
 const autokickPackets = <Chunk>(
 	state: LlmLoopState,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	args: {
 		readonly retryDetail: string;
 		readonly suspendedText: string;
@@ -363,13 +619,14 @@ const autokickPackets = <Chunk>(
 					args.retryAfterMs ?? 0,
 				);
 	const nowMs = Date.now();
-	const interrupt$ = (options.steerControl$ ?? NEVER).pipe(
+	const interrupt$ = (unhandledControl(options, state) ?? NEVER).pipe(
 		filter(
-			(payload) =>
-				isSteerControlPause(payload) || payload.kind === 'steer',
+			(control) =>
+				isSteerControlPause(control.payload) ||
+				control.payload.kind === 'steer',
 		),
 		take(1),
-		map((payload) => ({ kind: 'interrupt' as const, payload })),
+		map((control) => ({ kind: 'interrupt' as const, control })),
 	);
 	return concat(
 		of(
@@ -392,40 +649,9 @@ const autokickPackets = <Chunk>(
 		).pipe(
 			switchMap((event) => {
 				if (event.kind === 'interrupt') {
-					if (isSteerControlPause(event.payload)) {
-						return concat(
-							of(
-								emit<Chunk>({
-									kind: 'toolLog',
-									text: 'Paused. Send Steer feedback or Resume to continue.',
-								}),
-							),
-							of(
-								transition<Chunk>(
-									reduceLlmLoop(state, {
-										type: 'stream.paused',
-									}),
-								),
-							),
-						);
-					}
-					const text =
-						event.payload.kind === 'steer'
-							? event.payload.text
-							: undefined;
-					const files =
-						event.payload.kind === 'steer'
-							? (event.payload.files ?? [])
-							: [];
-					return of(
-						transition<Chunk>(
-							reduceLlmLoop(state, {
-								type: 'steer.received',
-								...(text !== undefined ? { text } : {}),
-								...(files.length > 0 ? { files } : {}),
-							}),
-						),
-					);
+					return isSteerControlPause(event.control.payload)
+						? pausePackets(state, event.control, options)
+						: steerPackets(state, event.control, options);
 				}
 				return of(
 					transition<Chunk>(
@@ -446,7 +672,7 @@ const autokickPackets = <Chunk>(
 const recoveryPackets = <Chunk>(
 	state: LlmLoopState,
 	failure: LlmFailure,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	if (!failure.recoverable) {
 		return concat(
@@ -550,7 +776,7 @@ const recoveryPackets = <Chunk>(
 
 const truncationRecoveryPackets = <Chunk>(
 	state: LlmLoopState,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	detail: string,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	const failure: LlmFailure = {
@@ -681,6 +907,7 @@ const closeStartedCallPackets = <Chunk>(
 					callId: call.callId,
 					status: 'done',
 					text: `⋯ ${call.name} — not run (${reason})`,
+					call: { name: call.name },
 				}),
 			);
 };
@@ -711,7 +938,11 @@ const providerFactAction = (
 				text: fact.text,
 			};
 		case 'provider.paused':
-			return { type: 'stream.paused' };
+			return {
+				type: 'stream.paused',
+				seq: fact.seq,
+				...(fact.by !== undefined ? { by: fact.by } : {}),
+			};
 		case 'provider.idle':
 			return { type: 'stream.idle', idleMs: fact.idleMs };
 		case 'provider.dead-loop':
@@ -727,7 +958,7 @@ const providerFactAction = (
 
 const providerFactPackets = <Chunk>(
 	frame: ProviderFrame,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> =>
 	concat(
 		from(closeStartedCallPackets<Chunk>(frame)),
@@ -736,7 +967,7 @@ const providerFactPackets = <Chunk>(
 
 const providerFactBodyPackets = <Chunk>(
 	frame: ProviderFrame,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	const fact = frame.fact;
 	if (fact === undefined) {
@@ -751,6 +982,7 @@ const providerFactBodyPackets = <Chunk>(
 					callId: fact.callId,
 					status: 'generating',
 					text: generatingText(fact.name),
+					call: { name: fact.name, chars: 0 },
 				}),
 			);
 		case 'provider.toolCallProgress':
@@ -760,6 +992,7 @@ const providerFactBodyPackets = <Chunk>(
 					callId: fact.callId,
 					status: 'generating',
 					text: generatingText(fact.name, fact),
+					call: { name: fact.name, chars: fact.chars },
 				}),
 			);
 		case 'provider.reasoning':
@@ -777,15 +1010,7 @@ const providerFactBodyPackets = <Chunk>(
 				}),
 			);
 		case 'provider.paused':
-			return concat(
-				of(
-					emit<Chunk>({
-						kind: 'toolLog',
-						text: 'Paused. Send Steer feedback or Resume to continue.',
-					}),
-				),
-				of(transition<Chunk>(frame.state)),
-			);
+			return pausedPackets(frame.state, fact.by, options);
 		case 'provider.idle': {
 			const failure: LlmFailure = {
 				kind: 'stream-idle',
@@ -842,7 +1067,7 @@ const providerFactBodyPackets = <Chunk>(
 
 const usagePacket = <Chunk>(
 	fact: Extract<ProviderStreamFact, { readonly kind: 'provider.done' }>,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): LlmLoopPacket<Chunk> =>
 	emit<Chunk>({
 		kind: 'usage',
@@ -854,7 +1079,7 @@ const usagePacket = <Chunk>(
 const completionPackets = <Chunk>(
 	frame: ProviderFrame,
 	fact: Extract<ProviderStreamFact, { readonly kind: 'provider.done' }>,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	if (isOutputTruncation(fact)) {
 		const incomplete =
@@ -881,7 +1106,7 @@ const completionPackets = <Chunk>(
 	});
 	return concat(
 		from(unrunCallPackets<Chunk>(frame.startedCalls, decision)),
-		decisionPackets(frame.state, decision),
+		decisionPackets(frame.state, decision, options),
 	);
 };
 
@@ -928,6 +1153,7 @@ const unrunCallPackets = <Chunk>(
 				callId: call.callId,
 				status: 'done',
 				text: `⋯ ${call.name} — not run`,
+				call: { name: call.name },
 			}),
 		);
 };
@@ -935,9 +1161,26 @@ const unrunCallPackets = <Chunk>(
 const decisionPackets = <Chunk>(
 	state: LlmLoopState,
 	decision: LlmCompletionDecision<Chunk>,
+	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	switch (decision.kind) {
 		case 'complete':
+			const verdict$ = unhandledControl(options, state);
+			if (
+				decision.answer !== undefined &&
+				options.foreman !== undefined &&
+				verdict$ !== undefined
+			) {
+				return holdAnswerPackets(
+					state,
+					decision.answer,
+					decision.chunks,
+					options.foreman,
+					verdict$,
+					options,
+				);
+			}
+
 			return concat(
 				from(decision.chunks).pipe(map((chunk) => emit<Chunk>(chunk))),
 				of(
@@ -996,7 +1239,7 @@ const decisionPackets = <Chunk>(
 
 const prepareAndStream = <Chunk>(
 	state: LlmLoopState,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	cancel$: Observable<void>,
 	cancelSignal: AbortSignal,
 ): Observable<LlmLoopPacket<Chunk>> => {
@@ -1006,6 +1249,7 @@ const prepareAndStream = <Chunk>(
 			return decisionPackets(
 				state,
 				options.policy.maxIterationsFailure(options.maxIterations),
+				options,
 			);
 		}
 
@@ -1040,6 +1284,7 @@ const prepareAndStream = <Chunk>(
 						options.policy.maxIterationsFailure(
 							options.maxIterations,
 						),
+						options,
 					);
 				}),
 			),
@@ -1058,7 +1303,9 @@ const prepareAndStream = <Chunk>(
 						options.recovery.autokickPenaltyDelta,
 					)
 				: undefined;
-		const preparationSource$ = from(
+		// Deferred: a pause already latched wins the race below before the
+		// provider is called at all.
+		const preparationSource$ = defer(() =>
 			prepareChatCompletion({
 				factory: options.factory,
 				providerId: options.providerId,
@@ -1090,17 +1337,14 @@ const prepareAndStream = <Chunk>(
 						}),
 					)
 				: preparationSource$;
-		const pause$ =
-			options.steerControl$ === undefined
-				? NEVER
-				: options.steerControl$.pipe(
-						filter(isSteerControlPause),
-						take(1),
-						tap(() => attempt.abort()),
-						map(() => ({ kind: 'paused' }) as const),
-					);
+		const pause$ = (unhandledControl(options, state) ?? NEVER).pipe(
+			filter((control) => isSteerControlPause(control.payload)),
+			take(1),
+			tap(() => attempt.abort()),
+			map((control) => ({ kind: 'paused', control }) as const),
+		);
 
-		return race(preparation$, pause$).pipe(
+		return race(pause$, preparation$).pipe(
 			tap((outcome) => {
 				if (outcome.kind === 'idle') {
 					attempt.abort();
@@ -1108,21 +1352,7 @@ const prepareAndStream = <Chunk>(
 			}),
 			switchMap((prepared) => {
 				if (prepared.kind === 'paused') {
-					return concat(
-						of(
-							emit<Chunk>({
-								kind: 'toolLog',
-								text: 'Paused. Send Steer feedback or Resume to continue.',
-							}),
-						),
-						of(
-							transition<Chunk>(
-								reduceLlmLoop(state, {
-									type: 'stream.paused',
-								}),
-							),
-						),
-					);
+					return pausePackets(state, prepared.control, options);
 				}
 
 				if (prepared.kind === 'idle') {
@@ -1171,7 +1401,16 @@ const prepareAndStream = <Chunk>(
 									messages: [...preparedResult.messages],
 								}),
 							]);
-				const pause$ = options.steerControl$ ?? NEVER;
+				const pause$ = (unhandledControl(options, state) ?? NEVER).pipe(
+					filter((control) => isSteerControlPause(control.payload)),
+					map((control) => {
+						const by = controlIssuer(control.payload);
+						return {
+							seq: control.seq,
+							...(by !== undefined ? { by } : {}),
+						};
+					}),
+				);
 				const streamPackets = observeProviderStream({
 					createStream: async () => preparedResult.stream,
 					pause$,
@@ -1258,7 +1497,7 @@ const catchAbortedInvoke = (
 const invokeTool = <Chunk>(
 	state: LlmLoopState,
 	call: ChatCompletionToolCall,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	cancelSignal: AbortSignal,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	const callLog = emit<Chunk>({
@@ -1266,6 +1505,7 @@ const invokeTool = <Chunk>(
 		callId: call.id,
 		status: 'running',
 		text: `→ ${call.name}(${call.arguments})`,
+		call: { name: call.name, args: call.arguments },
 	});
 
 	const toolAbort = new AbortController();
@@ -1370,7 +1610,7 @@ const toolResultPackets = <Chunk>(
 	state: LlmLoopState,
 	call: ChatCompletionToolCall,
 	result: string,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	prefix: readonly LlmLoopPacket<Chunk>[],
 	files?: readonly HitlUploadedFile[],
 ): Observable<LlmLoopPacket<Chunk>> => {
@@ -1392,6 +1632,7 @@ const toolResultPackets = <Chunk>(
 			callId: call.id,
 			status: 'done',
 			text: `← ${call.name}: ${normalized}`,
+			call: { name: call.name },
 			...(files !== undefined ? { files } : {}),
 		}),
 		transition<Chunk>(next),
@@ -1399,7 +1640,7 @@ const toolResultPackets = <Chunk>(
 };
 
 /** The node supports handover and the tool is in the live inventory. */
-const handoverAvailable = <Chunk>(options: RunLlmLoopOptions<Chunk>): boolean =>
+const handoverAvailable = <Chunk>(options: LoopOptions<Chunk>): boolean =>
 	options.handover !== undefined &&
 	findToolHandle(resolveInventoryTools(options), HANDOVER_TOOL_ID) !==
 		undefined;
@@ -1413,7 +1654,7 @@ const handoverPackets = <Chunk>(
 	state: LlmLoopState,
 	call: ChatCompletionToolCall,
 	config: LlmHandoverConfig,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> =>
 	concat(
 		of(
@@ -1422,6 +1663,7 @@ const handoverPackets = <Chunk>(
 				callId: call.id,
 				status: 'running',
 				text: `→ ${call.name}(${call.arguments})`,
+				call: { name: call.name, args: call.arguments },
 			}),
 		),
 		defer(() =>
@@ -1441,6 +1683,7 @@ const handoverPackets = <Chunk>(
 								callId: call.id,
 								status: 'done',
 								text: 'Context handed over. The previous context is forgotten; the original request and the brief remain.',
+								call: { name: call.name },
 							}),
 							emit<Chunk>({
 								kind: 'historySync',
@@ -1466,10 +1709,11 @@ const handoverPackets = <Chunk>(
 
 const awaitSteer = <Chunk>(
 	state: LlmLoopState,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	cancel$: Observable<void>,
 ): Observable<LlmLoopPacket<Chunk>> => {
-	if (options.steerControl$ === undefined) {
+	const control$ = unhandledControl(options, state);
+	if (control$ === undefined) {
 		const failure =
 			state.failure ??
 			({
@@ -1487,29 +1731,17 @@ const awaitSteer = <Chunk>(
 		);
 	}
 
-	return options.steerControl$.pipe(
-		filter(isSteerControlContinue),
+	return control$.pipe(
+		filter((control) => isSteerControlContinue(control.payload)),
 		take(1),
-		map((payload) => {
-			const files = payload.kind === 'steer' ? (payload.files ?? []) : [];
-			return transition<Chunk>(
-				reduceLlmLoop(state, {
-					type: 'steer.received',
-					...(payload.kind === 'steer' &&
-					payload.text.trim().length > 0
-						? { text: payload.text.trim() }
-						: {}),
-					...(files.length > 0 ? { files } : {}),
-				}),
-			);
-		}),
+		switchMap((control) => steerPackets(state, control, options)),
 		takeUntil(cancel$),
 	);
 };
 
 const executePhase = <Chunk>(
 	state: LlmLoopState,
-	options: RunLlmLoopOptions<Chunk>,
+	options: LoopOptions<Chunk>,
 	cancel$: Observable<void>,
 	cancelSignal: AbortSignal,
 ): Observable<LlmLoopPacket<Chunk>> => {
@@ -1563,6 +1795,28 @@ export const runLlmLoop = <Chunk>(
 			map(() => undefined),
 			take(1),
 		);
+		// Latch commands for the whole run: the loop listens only around a
+		// provider call or a wait, and the port stream does not replay. A
+		// Pause pressed while a tool runs must still pause the next call.
+		const control =
+			options.steerControl$ === undefined
+				? undefined
+				: connectable(
+						options.steerControl$.pipe(
+							map((payload, index) => ({
+								seq: index + 1,
+								payload,
+							})),
+						),
+						{
+							connector: () =>
+								new ReplaySubject<NumberedControl>(),
+							resetOnDisconnect: false,
+						},
+					);
+		const connection = control?.connect();
+		const loopOptions: LoopOptions<Chunk> =
+			control === undefined ? options : { ...options, control$: control };
 
 		return of(
 			transition<Chunk>(initialLlmLoopState(options.messages)),
@@ -1572,7 +1826,7 @@ export const runLlmLoop = <Chunk>(
 					? EMPTY
 					: executePhase(
 							packet.state,
-							options,
+							loopOptions,
 							cancel$,
 							cancel.signal,
 						),
@@ -1586,6 +1840,9 @@ export const runLlmLoop = <Chunk>(
 				> => packet.kind === 'emit',
 			),
 			map((packet) => packet.chunk),
-			finalize(() => cancel.abort()),
+			finalize(() => {
+				cancel.abort();
+				connection?.unsubscribe();
+			}),
 		);
 	});

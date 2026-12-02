@@ -77,6 +77,29 @@ describe('buildExecutionContext', () => {
 		await fs.rm(projectDir, { recursive: true, force: true });
 	});
 
+	it('passes the canvas label as nodeTitle, and omits a blank one', async () => {
+		const deps = {
+			projectDir,
+			resolveDefinition: resolveRequires([]),
+			langflowerConfigService: new LangflowerConfigService(projectDir),
+		};
+		const labelled = await buildExecutionContext(deps, 'run-1', {
+			id: 'node-1',
+			type: 'common-openai-llm',
+			params: {},
+			ui: { position: { x: 0, y: 0 }, label: ' Planner ' },
+		});
+		const blank = await buildExecutionContext(deps, 'run-1', {
+			id: 'node-2',
+			type: 'common-openai-llm',
+			params: {},
+			ui: { position: { x: 0, y: 0 }, label: '  ' },
+		});
+
+		expect(labelled.nodeTitle).toBe('Planner');
+		expect(blank).not.toHaveProperty('nodeTitle');
+	});
+
 	it('loads skillMarkdown from params.skillId at seed time', async () => {
 		const skillDir = path.join(
 			projectDir,

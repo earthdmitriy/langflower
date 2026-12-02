@@ -186,8 +186,8 @@ do not say coding pipelines “don’t exist” or are unavailable.
 - **Can:** Skeleton inventory includes `node-writer`, `agents-dialog`,
   `simple-coder`, `advanced-coder`, `kb-create`, `kb-navigate`,
   `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag`,
-  `pattern-loop-handle`, `pattern-context-handover` (and other
-  samples under `packages/server/skeleton/` / demo-project).
+  `pattern-loop-handle`, `pattern-context-handover`, `pattern-foreman`
+  (and other samples under `packages/server/skeleton/` / demo-project).
 - **Cannot:** Claim a Sample workflows **catalog UI** (browse / help /
   one-click copy) is shipped.
 - **Cannot:** Claim top-level release `dist/skeleton/` is the required layout
@@ -341,6 +341,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
 | `kb-rag`                   | Simplified RAG: hybrid retrieve packs Question + full chunks into the LLM; `project_search` + grep/read; Review feedback / Approve → Finish                                                                                                                                                                                        |
 | `pattern-context-handover` | Pattern - Context handover (a manual in the graph): one agent investigates, then calls `handover` with its own brief; the node drops its history and continues from the system prompt, the first user message and the brief. Both control tools are on here                                                                        |
 | `pattern-loop-handle`      | Pattern - Loop handle (a manual in the graph): Lead calls a Research pipeline tool; `common-loop-handle` emits the call into a Researcher → Editor chain and the first value on `taskResult` returns as the tool result. One call at a time; extend the chain with any other pattern                                               |
+| `pattern-foreman`          | Pattern - Foreman (a manual in the graph): a `common-foreman` node watches the Coder through one wire (`foreman` → `foreman`); it gets observations (prompts, tool calls with arguments, answers), pauses and steers the Coder, and accepts or rejects each held final answer before it reaches Done                               |
 | `basic-coder`              | Basic coding harness (Plan⇄HITL→Coder⇄HITL→Finish) — not a toy, **not** full multi-loop `coding-agent`                                                                                                                                                                                                                             |
 | `coding-agent`             | Clarify HITL → red team → plan gate → coder → QA → `common-review` → result HITL; **graph** orders stages                                                                                                                                                                                                                          |
 | Status                     | **coding-agent** and MCP nodes are **Available**. Run interruption, the seed, close-tab, and session Continue are **Ready**. The eval pack runner and skill-pack scoring are **Available**. The sample graph and agent instructions are the user's configuration, not a universal result. Not every use case is Available or Ready |
@@ -353,6 +354,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
 | Soft Pause            | Per-node Steer pause of the last feed agent; siblings keep working; Send (typed text) or Continue (no text, `{ kind: 'resume' }`) continues that node                                                                                                                                                                                                                                                                                                                                           |
 | Provider recovery     | Confirmed live 2026-10-17. Idle: default **autokick** (abort, exponential backoff, full-store replay + kick). Dead-loop: abort + short `retryBaseDelayMs` wait (not idle backoff) + kick. 5xx: autokick after the short transient budget; Steer opens when that budget is exhausted, not on every 5xx. `'retry'` banner stays in the feed; it does not open Steer. Pause → Steer → continue is confirmed, including several tabs of one run (drafts stay on the tab). Auth/config stay fatal    |
 | Browser close         | Confirmed: if `langflower start` stays up, a long run continues after the browser tab closes; reopen live or settled. An open launcher window reminds you that work is in progress; it is not a progress panel. Closing the launcher stops processes that window started                                                                                                                                                                                                                        |
+| Foreman               | A `common-foreman` wired into an agent's `foreman` input can pause it, send instructions (prefixed `[Foreman ‹title›]`), resume it, and must accept each final answer (held until a verdict; the operator's Continue accepts, Send rejects). A Pause pressed while a tool runs takes effect before the next model call                                                                                                                                                                          |
 | Process kill / reboot | **Not** detachable resume of the live run. Restart opens the newest workflow session; a Run continues its head                                                                                                                                                                                                                                                                                                                                                                                  |
 | Checkpoint Continue   | Confirmed live 2026-10-17. Needs an open workflow session **and** an explicit boundary (`common-checkpoint` / `createCheckpoint`). That writes a **point** (`runOffset` / `feedOffset` into `<label>.feed.jsonl`, not a copied feed). **Continue from…** rewinds to a point and drops later events. A Run continues the head. A Run with no tab opens a session before the graph starts. Continue does not create a session. **No** every-node auto Continue. Old checkpoint files are not read |
 
@@ -430,6 +432,22 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   (anti-pattern). Nested **workflow files** are not a current promise. Do
   not look for `spawn_subagent` or registration / spawn / result ports —
   those wires are gone.
+
+**Foreman** (`common-foreman`, sample `pattern-foreman`).
+
+- **Can:** Wire a Foreman's `foreman` output into the `foreman` input of
+  one or more agents (OpenAI, Fake, Sub-Agent hold answers; Review and
+  Critique are watched but their verdicts are not held). The Foreman gets
+  observation turns on an interval (`intervalSec`) and at once when an
+  agent holds an answer, in a fixed format (status, prompts, new inputs,
+  tool calls with truncated arguments, the answer). Its tools: `steer`
+  (pause now), `send` (instructions or reject), `resume`, `accept`,
+  `wait`, plus `ask_user`. Its `systemPrompt` is the oversight policy;
+  empty uses the default.
+- **Cannot:** A Foreman does not see tool results, cannot stop the run,
+  answer an agent's `ask_user` or permission asks, or change its interval
+  during a run. One Foreman per agent. Not yet confirmed live with a real
+  provider (unit and WS tests only).
 
 ### 10. Other demos
 

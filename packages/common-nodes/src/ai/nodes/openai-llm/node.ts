@@ -70,6 +70,7 @@ const runOpenAiTurn = (
 		...(context.steerControl$ !== undefined
 			? { steerControl$: context.steerControl$ }
 			: {}),
+		...(context.foreman !== undefined ? { foreman: context.foreman } : {}),
 		...(context.handover !== undefined
 			? { handover: context.handover }
 			: {}),

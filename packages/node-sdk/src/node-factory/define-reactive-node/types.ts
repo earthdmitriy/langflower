@@ -30,6 +30,8 @@ type ExecutionContextHostFields<
 	readonly projectDir: string;
 	readonly runId: string;
 	readonly nodeId: string;
+	/** Canvas label of this node; absent in tests and headless runs. */
+	readonly nodeTitle?: string;
 	readonly params: ParamsFromUISchema<UI>;
 	readonly uiSchema: UI;
 	readonly resolveSecret: ResolveSecret;
@@ -50,7 +52,13 @@ export type ExecutionContext<
 > = ExecutionContextHostFields<UI> & Caps;
 
 type ExecutionContextHostKey =
-	'projectDir' | 'runId' | 'nodeId' | 'params' | 'uiSchema' | 'resolveSecret';
+	| 'projectDir'
+	| 'runId'
+	| 'nodeId'
+	| 'nodeTitle'
+	| 'params'
+	| 'uiSchema'
+	| 'resolveSecret';
 
 type AssertExecutionContextHostKeys =
 	keyof ExecutionContextHostFields extends ExecutionContextHostKey

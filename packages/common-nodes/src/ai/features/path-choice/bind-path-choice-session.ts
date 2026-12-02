@@ -13,7 +13,7 @@ import {
 	type combineStatefulObservables,
 	type StatefulObservable,
 } from '@rx-evo/stateful-observable';
-import { filter, map, Observable } from 'rxjs';
+import { defer, filter, map, merge, Observable } from 'rxjs';
 import type {
 	ChatCompletionMessage,
 	CreateChatCompletionStream,
@@ -22,9 +22,16 @@ import {
 	assembleLlmAgentInventoryContext,
 	createLlmSessionCycle$,
 	demuxByKind,
+	withForeman,
+	withTurnActivity,
 	type LlmAgentEcSlice,
 	type LlmAgentInventoryContext,
 } from '../llm-session/llm-session-shell.js';
+import {
+	briefingEvents,
+	createForemanAttachments,
+	foremanIdentityOf,
+} from '../foreman-link/attach-foreman.js';
 import {
 	DEFAULT_PATH_CHOICE_MAX_ITERATIONS,
 	PATH_CHOICE_MAX_ITERATIONS_CAP,
@@ -131,6 +138,7 @@ const runPathChoiceTurn = (
 		...(context.steerControl$ !== undefined
 			? { steerControl$: context.steerControl$ }
 			: {}),
+		...(context.foreman !== undefined ? { foreman: context.foreman } : {}),
 		toolCtx: context.toolCtx,
 	}).pipe(
 		map((chunk): PathChoiceChunk => {
@@ -164,7 +172,7 @@ export const bindPathChoiceSession = (
 	options: BindPathChoiceSessionOptions,
 ) => {
 	const { makeInput, configureOutput, combineInputs } = helpers;
-	const { tools, steerControl } = inventory;
+	const { tools, steerControl, foreman } = inventory;
 
 	const primary = makeInput<string>(options.primary.id, {
 		name: options.primary.name,
@@ -188,29 +196,39 @@ export const bindPathChoiceSession = (
 		defaultValue: '',
 	});
 
+	// Foreman link: attach once; `context$` / `cycle$` are read lazily.
+	const foremanControl = createForemanAttachments({
+		briefing$: defer(() => context$.value$.pipe(map(briefingEvents))),
+		chunks$: defer(() => cycle$.value$),
+	});
+
 	const context$ = combineInputs(
-		[primary, systemPrompt, tools, ctx],
-		([primaryValue, systemPromptValue, toolList, ec]) => {
+		[primary, systemPrompt, tools, foreman, ctx],
+		([primaryValue, systemPromptValue, toolList, foremanValue, ec]) => {
 			const base = assembleLlmAgentInventoryContext(
 				primaryValue,
 				toolList,
 				systemPromptValue,
 				ec,
 			);
-
-			return {
+			const forced = {
 				...base,
 				effectiveSystemPrompt: prependForcedSystem(
 					options.forcedSystem,
 					base.effectiveSystemPrompt,
 				),
+			};
+
+			return {
+				...withForeman(forced, foremanIdentityOf(foremanValue)),
 				factory: ec.chat,
 				maxIterations: normalizeMaxIterations(ec.params.maxIterations, {
 					fallback: DEFAULT_PATH_CHOICE_MAX_ITERATIONS,
 					maxCap: PATH_CHOICE_MAX_ITERATIONS_CAP,
 				}),
-				steerControl$: steerControl.value$.pipe(
-					filter(isSteerControlPayload),
+				steerControl$: merge(
+					steerControl.value$.pipe(filter(isSteerControlPayload)),
+					foremanControl(foremanValue, ec),
 				),
 			} satisfies PathChoiceContext;
 		},
@@ -231,11 +249,15 @@ export const bindPathChoiceSession = (
 			session: undefined,
 		}),
 		(context, turnPayload, history) =>
-			runPathChoiceTurn(
-				context,
-				String(turnPayload ?? ''),
-				history,
-				options,
+			withTurnActivity(
+				context.foreman !== undefined,
+				{ source: 'feedback', text: String(turnPayload ?? '') },
+				runPathChoiceTurn(
+					context,
+					String(turnPayload ?? ''),
+					history,
+					options,
+				),
 			),
 		{ primeTurn0: false },
 	);

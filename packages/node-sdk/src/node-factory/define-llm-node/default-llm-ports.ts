@@ -13,6 +13,11 @@ import {
 	STEER_CONTROL_PORT_ID,
 	type SteerControlPayload,
 } from './steer-control.js';
+import {
+	FOREMAN_HANDLE_WIRE_TYPE,
+	FOREMAN_PORT_ID,
+	type ForemanPortValue,
+} from './foreman.js';
 import type { LlmRecoveryNotice } from './recovery-notice.js';
 import { RECOVERY_PORT_ID } from './recovery-notice.js';
 import type { LlmUsageRecord } from './usage-record.js';
@@ -22,6 +27,7 @@ import { USAGE_PORT_ID } from './usage-record.js';
 export const LLM_INVENTORY_INPUT_PORT_IDS = [
 	'tools',
 	STEER_CONTROL_PORT_ID,
+	FOREMAN_PORT_ID,
 ] as const;
 
 export const LLM_INVENTORY_OUTPUT_PORT_IDS = ['toolLog', 'recovery'] as const;
@@ -84,6 +90,8 @@ export type LlmInventoryInputs = {
 	readonly tools: InputConfig;
 	/** Soft Pause / Steer (ADR-032) — hidden + HITL textarea. */
 	readonly steerControl: InputConfig;
+	/** Foreman handle; `false` when no Foreman is wired. */
+	readonly foreman: InputConfig;
 	/** Ordered list for `inputs: [...]` spreads. */
 	readonly inputs: readonly InputConfig[];
 };
@@ -138,10 +146,21 @@ export const defaultLlmInventoryInputs = (
 		},
 	});
 
+	const foreman = make<ForemanPortValue>(FOREMAN_PORT_ID, {
+		name: 'foreman',
+		description:
+			'Wire a Foreman here to let it watch this agent, pause and steer it, and accept its final answers. Leave it empty for an agent only the operator controls.',
+		wireType: FOREMAN_HANDLE_WIRE_TYPE,
+		// `false`, not `null`: an unwired input without a default stalls
+		// `combineInputs`, and `null` breaks StatefulObservable (foreman P0.1).
+		defaultValue: false,
+	});
+
 	return {
 		tools,
 		steerControl,
-		inputs: [tools, steerControl],
+		foreman,
+		inputs: [tools, steerControl, foreman],
 	};
 };
 

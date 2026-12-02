@@ -135,6 +135,12 @@ layout table: [feed-panel.md](feed-panel.md) § Composer layout):
   (last feed section), not a global run pause. Fold: `pause` opens awaiting;
   Send and Continue (`{ kind: 'resume' }`, no typed text) close — see
   [ADR-032](../../adr/032-soft-pause-via-hidden-steercontrol-hitl-port.md).
+  A Steer tab opened by a **Foreman** (a suspended notice with `pausedBy`:
+  its pause or a held answer) also closes on its own when the agent
+  produces its next output — it works again after the Foreman's
+  instructions, or delivers the accepted answer — so it does not linger
+  after a verdict the operator did not give
+  ([FOREMAN](../../reference/FOREMAN.md)).
   Soft Pause UI/runtime **shipped** (DONE epic 36) — see
   [run-interruption](../use-cases/run-interruption.md) and
   [ADR-031](../../adr/031-stop-hard-cancel-vs-pause-soft-interrupt-vs-steer.md).

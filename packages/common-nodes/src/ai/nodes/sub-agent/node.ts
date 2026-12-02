@@ -27,9 +27,11 @@ import {
 	catchError,
 	concat,
 	concatMap,
+	defer,
 	filter,
 	firstValueFrom,
 	map,
+	merge,
 	mergeMap,
 	Observable,
 	of,
@@ -49,8 +51,15 @@ import {
 	assembleLlmAgentInventoryContext,
 	appendToolInventory,
 	demuxByKind,
+	withForeman,
+	withTurnActivity,
 	type LlmAgentInventoryContext,
 } from '../../features/llm-session/llm-session-shell.js';
+import {
+	briefingEvents,
+	createForemanAttachments,
+	foremanIdentityOf,
+} from '../../features/foreman-link/attach-foreman.js';
 import {
 	runAgentLoop,
 	type ToolLoopChunk,
@@ -309,6 +318,9 @@ const runSubAgentTurn = (
 			...(context.steerControl$ !== undefined
 				? { steerControl$: context.steerControl$ }
 				: {}),
+			...(context.foreman !== undefined
+				? { foreman: context.foreman }
+				: {}),
 			...(context.handover !== undefined
 				? { handover: context.handover }
 				: {}),
@@ -460,7 +472,7 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 		...llmRecoveryUiSchema,
 	] as const,
 	bind(ctx, { makeInput, configureOutput, combineInputs }, inventory) {
-		const { tools, steerControl } = inventory;
+		const { tools, steerControl, foreman } = inventory;
 		const systemPrompt = makeInput<string>('systemPrompt', {
 			name: 'systemPrompt',
 			description: LLM_PORT_DESCRIPTIONS.systemPrompt,
@@ -506,15 +518,24 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 		let history: readonly ChatCompletionMessage[] = [];
 		let invokeTail: Promise<void> = Promise.resolve();
 
+		// Foreman link: attach once; `context$` / `cycle$` are read lazily.
+		const foremanControl = createForemanAttachments({
+			briefing$: defer(() => context$.value$.pipe(map(briefingEvents))),
+			chunks$: defer(() => cycle$.value$),
+		});
+
 		const context$ = combineInputs(
-			[systemPrompt, tools, ctx],
-			([systemPromptValue, toolList, ec]) => {
-				const base = assembleLlmAgentInventoryContext(
-					'',
-					toolList,
-					systemPromptValue,
-					ec,
-					{ controlTools: true },
+			[systemPrompt, tools, foreman, ctx],
+			([systemPromptValue, toolList, foremanValue, ec]) => {
+				const base = withForeman(
+					assembleLlmAgentInventoryContext(
+						'',
+						toolList,
+						systemPromptValue,
+						ec,
+						{ controlTools: true },
+					),
+					foremanIdentityOf(foremanValue),
 				);
 				const name = String(ec.params.name ?? 'Sub-Agent').trim();
 				const inspectorDescription = String(
@@ -524,8 +545,9 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 				return {
 					...base,
 					maxFeedbackTurns: 0,
-					steerControl$: steerControl.value$.pipe(
-						filter(isSteerControlPayload),
+					steerControl$: merge(
+						steerControl.value$.pipe(filter(isSteerControlPayload)),
+						foremanControl(foremanValue, ec),
 					),
 					factory: ec.chat,
 					scriptedTurns: parseScriptedTurns(
@@ -566,18 +588,26 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 						}
 					}),
 				);
+				const observed = (turn$: Observable<SubAgentChunk>) =>
+					withTurnActivity(
+						context.foreman !== undefined,
+						{ source: 'userPrompt', text: turn.task },
+						turn$,
+					);
 				if (timeoutMs <= 0) {
-					return inner$;
+					return observed(inner$);
 				}
 
-				return withInvokeDeadline(inner$, timeoutMs).pipe(
-					catchError((error: unknown) =>
-						failTimedOut(
-							error instanceof TimeoutError
-								? `Error: Sub-Agent timed out after ${timeoutMs}ms.`
-								: error instanceof Error
-									? `Error: ${error.message}`
-									: 'Error: Sub-Agent turn failed.',
+				return observed(
+					withInvokeDeadline(inner$, timeoutMs).pipe(
+						catchError((error: unknown) =>
+							failTimedOut(
+								error instanceof TimeoutError
+									? `Error: Sub-Agent timed out after ${timeoutMs}ms.`
+									: error instanceof Error
+										? `Error: ${error.message}`
+										: 'Error: Sub-Agent turn failed.',
+							),
 						),
 					),
 				);

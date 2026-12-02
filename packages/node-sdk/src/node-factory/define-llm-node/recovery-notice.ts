@@ -19,6 +19,11 @@ export type LlmRecoveryNotice = {
 	readonly lastAttemptAt?: number;
 	readonly nextAttemptAt?: number;
 	readonly backoffMs?: number;
+	/** The Foreman that paused this agent or holds its answer. */
+	readonly pausedBy?: {
+		readonly nodeId: string;
+		readonly title: string;
+	};
 };
 
 export const isLlmRecoveryNotice = (
@@ -52,4 +57,5 @@ export const toLlmRecoveryPortValue = (
 		? { nextAttemptAt: notice.nextAttemptAt }
 		: {}),
 	...(notice.backoffMs !== undefined ? { backoffMs: notice.backoffMs } : {}),
+	...(notice.pausedBy !== undefined ? { pausedBy: notice.pausedBy } : {}),
 });

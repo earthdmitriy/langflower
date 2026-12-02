@@ -37,13 +37,14 @@ the accept/feedback fork, not a yes/no stub. Sub-Agent specialists wire into
 
 ## Inputs
 
-| Port           | Type        | Notes                                               |
-| -------------- | ----------- | --------------------------------------------------- |
-| `task`         | string      | required — acceptance criteria                      |
-| `result`       | string      | required — artifact under review                    |
-| `systemPrompt` | string      | optional author criteria                            |
-| `tools`        | tool-handle | multi — packs / MCP / Sub-Agent handles / jsonc MCP |
-| `steerControl` | any         | hidden HITL Steer (ADR-032)                         |
+| Port           | Type             | Notes                                                                          |
+| -------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `task`         | string           | required — acceptance criteria                                                 |
+| `result`       | string           | required — artifact under review                                               |
+| `systemPrompt` | string           | optional author criteria                                                       |
+| `tools`        | tool-handle      | multi — packs / MCP / Sub-Agent handles / jsonc MCP                            |
+| `steerControl` | any              | hidden HITL Steer (ADR-032)                                                    |
+| `foreman`      | `foreman-handle` | optional Foreman; observes, pauses and steers this node; verdicts are not held |
 
 ## Outputs
 

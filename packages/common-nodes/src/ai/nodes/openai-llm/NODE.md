@@ -52,13 +52,14 @@ separate palette entries.
 
 ## Inputs
 
-| Port           | Type                  | Notes                                                                           |
-| -------------- | --------------------- | ------------------------------------------------------------------------------- |
-| `userPrompt`   | `string \| user-turn` | required; init — change recreates session. A string is a question with no files |
-| `systemPrompt` | string                | optional multiline; init                                                        |
-| `tools`        | tool-handle           | multi combine; packs, MCP nodes, Sub-Agent handles, jsonc MCP                   |
-| `steerControl` | any                   | hidden HITL Steer (ADR-032). Send may include `files`                           |
-| `feedback`     | `string \| user-turn` | turn input (not init); advances history; `multi: 'merge'`                       |
+| Port           | Type                  | Notes                                                                                                        |
+| -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `userPrompt`   | `string \| user-turn` | required; init — change recreates session. A string is a question with no files                              |
+| `systemPrompt` | string                | optional multiline; init                                                                                     |
+| `tools`        | tool-handle           | multi combine; packs, MCP nodes, Sub-Agent handles, jsonc MCP                                                |
+| `steerControl` | any                   | hidden HITL Steer (ADR-032). Send may include `files`                                                        |
+| `foreman`      | `foreman-handle`      | optional Foreman; it observes, pauses and steers this agent, and accepts each final answer (held until then) |
+| `feedback`     | `string \| user-turn` | turn input (not init); advances history; `multi: 'merge'`                                                    |
 
 ## Outputs
 

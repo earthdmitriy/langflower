@@ -390,8 +390,9 @@ section with nothing new is omitted, never left empty.
   `{ kind: 'foreman-pause', foremanNodeId }` and emits a `recovery` notice
   with `code: 'suspended'` and text `Paused by ‹Foreman›`. That existing
   notice opens the Steer tab for the human. No new UI fold path.
-- Pause while a tool is executing behaves exactly as a human Pause does in
-  the same phase (P0 confirms what that is).
+- A pause sent while a tool is executing lets the tool finish and takes
+  effect before the next model call, for the operator and the Foreman
+  alike (commands are latched for the whole loop run).
 - **Human and Foreman race:** whichever `steer` / `resume` arrives first
   continues the agent. A later `send` from the Foreman gets
   `superseded by operator` as its tool result. A human Pause on a running

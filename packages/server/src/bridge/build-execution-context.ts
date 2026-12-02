@@ -627,7 +627,8 @@ const attachCapFields = (
 export const buildExecutionContext = async (
 	context: ExecutionContextDeps,
 	runId: string,
-	node: Pick<WorkflowNodePersisted, 'id' | 'type' | 'params'>,
+	node: Pick<WorkflowNodePersisted, 'id' | 'type' | 'params'> &
+		Partial<Pick<WorkflowNodePersisted, 'ui'>>,
 	hooks?: BuildHarnessHooks,
 	preloadedConfig?: LangflowerConfig,
 	runMcpHandles?: readonly SystemMcpServerTools[],
@@ -664,6 +665,9 @@ export const buildExecutionContext = async (
 		projectDir: context.projectDir,
 		runId,
 		nodeId: node.id,
+		...(node.ui?.label !== undefined && node.ui.label.trim().length > 0
+			? { nodeTitle: node.ui.label.trim() }
+			: {}),
 		params: node.params,
 		uiSchema,
 		resolveSecret: createResolveSecret({ secrets }),

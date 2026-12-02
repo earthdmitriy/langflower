@@ -216,8 +216,10 @@ ordinary agents emit `response`; path-choice agents resolve
 **Shared inventory ports:** Fake LLM, OpenAI LLM, Review, Critique, and Sub-Agent
 are authored via `defineLlmNode` in
 `packages/node-sdk/src/node-factory/define-llm-node/`.
-That factory always installs `tools` / `steerControl` inputs and `toolLog` /
-`recovery` outputs (`recovery` is **hidden** — feed only). Sub-Agent is an
+That factory always installs `tools` / `steerControl` / `foreman` inputs and
+`toolLog` / `recovery` outputs (`recovery` is **hidden** — feed only).
+`foreman` is a visible, single input of wire type `foreman-handle` that
+defaults to `false` (see [FOREMAN](FOREMAN.md)). Sub-Agent is an
 ordinary agent on those ports; the extra product surface is OUT
 `subagent-registration` — one specialist `ToolHandle` for the parent
 (ADR-021 / epic 41). Optional `common-tool-collection` can
@@ -248,6 +250,7 @@ Run control has two scopes, and there is **no cascade between LLM nodes**.
 | Stop (hard cancel)                      | Whole run. Tears down every node, including Sub-Agents and any chain they call.                                                                                                   |
 | Pause / Steer / Resume (`steerControl`) | **One LLM node.** Every `defineLlmNode` has its own hidden `steerControl` input and its own composer tab ([ADR-032](../adr/032-soft-pause-via-hidden-steercontrol-hitl-port.md)). |
 | `ask_user`, permission asks, HITL gates | One node. Each opens its own composer tab.                                                                                                                                        |
+| Foreman pause / steer / accept          | The agents wired to that Foreman's handle, each on its own. A second controller of one node beside the operator, not a cascade.                                                   |
 
 Consequences for graph design:
 
@@ -258,6 +261,12 @@ Consequences for graph design:
   propagates parent → child; only Stop is run-wide.
 - Do not fan out Pause to all working agents
   ([run-interruption](../product/use-cases/run-interruption.md)).
+
+### Foreman relation (agent side)
+
+An agent with a Foreman wired to its `foreman` input reports its activity,
+can be paused and steered by the Foreman, and holds each final answer for
+its verdict. Contract and behaviour: [FOREMAN](FOREMAN.md).
 
 ## Context compaction
 

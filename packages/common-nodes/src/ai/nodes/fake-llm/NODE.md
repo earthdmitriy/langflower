@@ -46,13 +46,14 @@ planned in-process `mock-llm` provider path.
 
 ## Inputs
 
-| Port           | Type                  | Notes                                                          |
-| -------------- | --------------------- | -------------------------------------------------------------- |
-| `userPrompt`   | `string \| user-turn` | required; a string is a question with no files                 |
-| `systemPrompt` | string                | optional multiline; overrides preset default                   |
-| `tools`        | tool-handle           | multi combine; packs, MCP nodes, Sub-Agent handles, jsonc MCP  |
-| `steerControl` | any                   | hidden HITL Steer (ADR-032). Send may include `files`          |
-| `feedback`     | `string \| user-turn` | optional turn; revises draft / response text; `multi: 'merge'` |
+| Port           | Type                  | Notes                                                                                                        |
+| -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `userPrompt`   | `string \| user-turn` | required; a string is a question with no files                                                               |
+| `systemPrompt` | string                | optional multiline; overrides preset default                                                                 |
+| `tools`        | tool-handle           | multi combine; packs, MCP nodes, Sub-Agent handles, jsonc MCP                                                |
+| `steerControl` | any                   | hidden HITL Steer (ADR-032). Send may include `files`                                                        |
+| `foreman`      | `foreman-handle`      | optional Foreman; it observes, pauses and steers this agent, and accepts each final answer (held until then) |
+| `feedback`     | `string \| user-turn` | optional turn; revises draft / response text; `multi: 'merge'`                                               |
 
 ## Outputs
 

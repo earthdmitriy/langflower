@@ -50,14 +50,15 @@ by all invokes, so a handover keeps the first user message of that transcript
 
 ## Ports
 
-| Port                                       | Dir       | Type                            | Notes                                                                  |
-| ------------------------------------------ | --------- | ------------------------------- | ---------------------------------------------------------------------- |
-| `subagent-registration`                    | out       | `tool-handle`                   | One specialist `ToolHandle[]` → parent `tools` (combine)               |
-| `systemPrompt`                             | in        | string                          | Optional override / role seed                                          |
-| `reasoning` / `draftResponse` / `response` | out       | string                          | Feed streams (same as OpenAI LLM)                                      |
-| `tools` / `steerControl`                   | inventory | —                               | Nested specialists / packs / MCP into this node (`tools` in)           |
-| `toolLog` / `recovery`                     | out       | tool-call entries or text / any | Real tool facts per `callId` / recovery notices (`recovery` is hidden) |
-| `usage`                                    | out       | any                             | One token-usage record per model call; kept out of the feed            |
+| Port                                       | Dir       | Type                            | Notes                                                                                      |
+| ------------------------------------------ | --------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
+| `subagent-registration`                    | out       | `tool-handle`                   | One specialist `ToolHandle[]` → parent `tools` (combine)                                   |
+| `systemPrompt`                             | in        | string                          | Optional override / role seed                                                              |
+| `reasoning` / `draftResponse` / `response` | out       | string                          | Feed streams (same as OpenAI LLM)                                                          |
+| `tools` / `steerControl`                   | inventory | —                               | Nested specialists / packs / MCP into this node (`tools` in)                               |
+| `foreman`                                  | in        | `foreman-handle`                | Optional Foreman; observes, pauses and steers each call; holds each answer for its verdict |
+| `toolLog` / `recovery`                     | out       | tool-call entries or text / any | Real tool facts per `callId` / recovery notices (`recovery` is hidden)                     |
+| `usage`                                    | out       | any                             | One token-usage record per model call; kept out of the feed                                |
 
 The node persists `{ usage }` in the session file (no transcript).
 

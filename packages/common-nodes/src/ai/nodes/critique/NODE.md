@@ -31,13 +31,14 @@ Built with `defineLlmNode` from `@langflower/node-sdk`.
 
 ## Inputs
 
-| Port           | Type        | Notes                                               |
-| -------------- | ----------- | --------------------------------------------------- |
-| `assignment`   | string      | required — original assignment / topic              |
-| `packet`       | string      | required — artifact under attack                    |
-| `systemPrompt` | string      | optional author attack rubric                       |
-| `tools`        | tool-handle | multi — packs / MCP / Sub-Agent handles / jsonc MCP |
-| `steerControl` | any         | hidden HITL Steer (ADR-032)                         |
+| Port           | Type             | Notes                                                                          |
+| -------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `assignment`   | string           | required — original assignment / topic                                         |
+| `packet`       | string           | required — artifact under attack                                               |
+| `systemPrompt` | string           | optional author attack rubric                                                  |
+| `tools`        | tool-handle      | multi — packs / MCP / Sub-Agent handles / jsonc MCP                            |
+| `steerControl` | any              | hidden HITL Steer (ADR-032)                                                    |
+| `foreman`      | `foreman-handle` | optional Foreman; observes, pauses and steers this node; verdicts are not held |
 
 ## Outputs
 
