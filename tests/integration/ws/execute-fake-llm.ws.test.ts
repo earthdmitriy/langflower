@@ -11,8 +11,10 @@ import {
 } from '../helpers/test-server.js';
 import {
 	fakeLlmStreamWorkflow,
+	fakeLlmToolProgressWorkflow,
 	fakeLlmToolsWorkflow,
 } from '../helpers/scenarios/fake-llm.js';
+import { isToolLogEntry } from '@langflower/node-sdk/llm';
 import {
 	createLangflowerWsClient,
 	runFullGraphAndWaitForOutput,
@@ -103,6 +105,52 @@ describe('execute fake-llm (WS bridge)', () => {
 			inputTokens: 10,
 			outputTokens: 5,
 		});
+
+		await interruptRunner(client);
+	});
+
+	it('logs a streaming tool call as generating → running → done', async () => {
+		await seedWorkflowFromDisk(
+			client,
+			projectDir,
+			fakeLlmToolProgressWorkflow(),
+		);
+
+		const toolLog: unknown[] = [];
+		const sub = client['runner.port'].subscribe(
+			(event: RuntimeRunnerEvent) => {
+				if (
+					event[0] === 'out' &&
+					'value' in event[3] &&
+					event[1] === 'llm-1' &&
+					event[2] === 'toolLog'
+				) {
+					toolLog.push(event[3].value);
+				}
+			},
+		);
+
+		const { output } = await runFullGraphAndWaitForOutput(client, {
+			nodeId: 'preview-1',
+			portId: 'text',
+			predicate: (value) => value === 'listed after glob',
+		});
+
+		sub.unsubscribe();
+		expect(output[3].value).toBe('listed after glob');
+
+		const entries = toolLog.filter(isToolLogEntry);
+		expect(entries.map((entry) => entry.status)).toEqual([
+			'generating',
+			'generating',
+			'generating',
+			'running',
+			'done',
+		]);
+		expect(new Set(entries.map((entry) => entry.callId)).size).toBe(1);
+		expect(entries[0]?.text).toBe('⋯ glob — generating arguments');
+		expect(entries[3]?.text).toBe('→ glob({"pattern":"*.md"})');
+		expect(entries[4]?.text).toMatch(/^← glob: /);
 
 		await interruptRunner(client);
 	});

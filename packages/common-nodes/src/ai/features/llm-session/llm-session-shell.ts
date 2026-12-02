@@ -25,7 +25,10 @@ import {
 } from '@langflower/node-sdk/llm';
 import { readUsageLog, usageLogToJson } from './usage-state.js';
 import type { PortMeta } from '@langflower/node-sdk';
-import { toolLogPortValue } from '../llm-loop/run-llm-loop.js';
+import {
+	toolLogPortValue,
+	type ToolLogChunk,
+} from '../llm-loop/run-llm-loop.js';
 import {
 	statefulObservable,
 	type combineStatefulObservables,
@@ -163,11 +166,7 @@ export type LlmSessionCycleOptions = {
 type StandardLlmAgentChunk =
 	| { readonly kind: 'reasoning'; readonly text: string }
 	| { readonly kind: 'draftResponse'; readonly text: string }
-	| {
-			readonly kind: 'toolLog';
-			readonly text: string;
-			readonly files?: readonly HitlUploadedFile[];
-	  }
+	| ToolLogChunk
 	| ({ readonly kind: 'recoveryNotice' } & LlmRecoveryNotice)
 	| ({ readonly kind: 'usage' } & LlmUsageRecord)
 	| { readonly kind: 'response'; readonly text: string }

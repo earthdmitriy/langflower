@@ -41,14 +41,14 @@ Built with `defineLlmNode` from `@langflower/node-sdk`.
 
 ## Outputs
 
-| Port            | Type   | Notes                                                                |
-| --------------- | ------ | -------------------------------------------------------------------- |
-| `reasoning`     | string | API reasoning tokens when provider emits them; feed role `reasoning` |
-| `draftResponse` | string | streamed content tokens before a tool call; feed role `draft`        |
-| `toolLog`       | string | tool lines + reminders; feed `tool`                                  |
-| `recovery`      | any    | recovery notices; **hidden** (feed only)                             |
-| `response`      | string | on **accept** — passthrough of `packet`                              |
-| `feedback`      | string | on **feedback** — attack / revision notes                            |
+| Port            | Type                                 | Notes                                                                                                        |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `reasoning`     | string                               | API reasoning tokens when provider emits them; feed role `reasoning`                                         |
+| `draftResponse` | string                               | streamed content tokens before a tool call; feed role `draft`                                                |
+| `toolLog`       | string or `{ callId, status, text }` | tool call lines per `callId` (`accept` / `feedback` logged as call + result), reminders as text; feed `tool` |
+| `recovery`      | any                                  | recovery notices; **hidden** (feed only)                                                                     |
+| `response`      | string                               | on **accept** — passthrough of `packet`                                                                      |
+| `feedback`      | string                               | on **feedback** — attack / revision notes                                                                    |
 
 ## Params
 

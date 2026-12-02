@@ -56,13 +56,13 @@ planned in-process `mock-llm` provider path.
 
 ## Outputs
 
-| Port            | Type   | Notes                                                          |
-| --------------- | ------ | -------------------------------------------------------------- |
-| `reasoning`     | string | streaming feed role `reasoning`                                |
-| `draftResponse` | string | streaming feed role `draft`                                    |
-| `toolLog`       | string | tool call/result lines; feed role `tool`                       |
-| `recovery`      | any    | recovery notices; feed role `recovery`; **hidden** (feed only) |
-| `response`      | string | final text; feed role `result`                                 |
+| Port            | Type                                 | Notes                                                                                                                     |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `reasoning`     | string                               | streaming feed role `reasoning`                                                                                           |
+| `draftResponse` | string                               | streaming feed role `draft`                                                                                               |
+| `toolLog`       | string or `{ callId, status, text }` | tool call lines per `callId`; scripted calls with `generating: { steps, stepMs }` stream progress first; feed role `tool` |
+| `recovery`      | any                                  | recovery notices; feed role `recovery`; **hidden** (feed only)                                                            |
+| `response`      | string                               | final text; feed role `result`                                                                                            |
 
 No fake emissions; Deny after continue HITL (e.g. `maxFeedbackTurns`) errors
 the cycle — see

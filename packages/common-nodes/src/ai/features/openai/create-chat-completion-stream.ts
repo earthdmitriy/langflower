@@ -63,7 +63,7 @@ export const mapFinishReason = (
 	}
 };
 
-type ToolCallAccumulator = {
+export type ToolCallAccumulator = {
 	id: string;
 	name: string;
 	arguments: string;
@@ -97,13 +97,80 @@ const mergeToolCallDelta = (
 	});
 };
 
+/** Same id rule as the final call, so started / progress match it. */
+const toolCallIdOf = (call: ToolCallAccumulator): string =>
+	call.id.length > 0 ? call.id : `call_${call.name}`;
+
+/** Minimum gap between two `toolCallProgress` chunks for one call. */
+const TOOL_CALL_PROGRESS_INTERVAL_MS = 2000;
+
+export type ToolCallTrack = {
+	readonly callId: string;
+	readonly name: string;
+	readonly startedAt: number;
+	readonly lastProgressAt: number;
+};
+
+/**
+ * Started / throttled progress chunks for the calls one delta touched.
+ * A call is announced the first time it has a name.
+ */
+export const toolCallActivity = (
+	acc: ReadonlyMap<number, ToolCallAccumulator>,
+	tracks: ReadonlyMap<number, ToolCallTrack>,
+	indices: readonly number[],
+	now: number,
+): {
+	readonly chunks: readonly ChatCompletionStreamChunk[];
+	readonly tracks: ReadonlyMap<number, ToolCallTrack>;
+} => {
+	const next = new Map(tracks);
+	const chunks = [...new Set(indices)].flatMap(
+		(index): ChatCompletionStreamChunk[] => {
+			const call = acc.get(index);
+			if (call === undefined || call.name.length === 0) {
+				return [];
+			}
+
+			const track = next.get(index);
+			if (track === undefined) {
+				const callId = toolCallIdOf(call);
+				next.set(index, {
+					callId,
+					name: call.name,
+					startedAt: now,
+					lastProgressAt: now,
+				});
+				return [{ kind: 'toolCallStarted', callId, name: call.name }];
+			}
+
+			if (now - track.lastProgressAt < TOOL_CALL_PROGRESS_INTERVAL_MS) {
+				return [];
+			}
+
+			next.set(index, { ...track, lastProgressAt: now });
+			return [
+				{
+					kind: 'toolCallProgress',
+					callId: track.callId,
+					name: track.name,
+					chars: call.arguments.length,
+					elapsedMs: now - track.startedAt,
+				},
+			];
+		},
+	);
+
+	return { chunks, tracks: next };
+};
+
 const finalizeToolCalls = (
 	acc: Map<number, ToolCallAccumulator>,
 ): readonly ChatCompletionToolCall[] =>
 	[...acc.entries()]
 		.sort(([a], [b]) => a - b)
 		.map(([, call]) => ({
-			id: call.id.length > 0 ? call.id : `call_${call.name}`,
+			id: toolCallIdOf(call),
 			name: call.name,
 			arguments: call.arguments,
 		}))
@@ -245,6 +312,7 @@ export const createChatCompletionStream = (deps: {
 			let lastFinishReason: ChatCompletionFinishReason | undefined;
 			let providerUsage: OpenAI.CompletionUsage | null | undefined;
 			const toolAcc = new Map<number, ToolCallAccumulator>();
+			let toolTracks: ReadonlyMap<number, ToolCallTrack> = new Map();
 
 			for await (const chunk of stream) {
 				// The usage chunk arrives last, with an empty `choices`.
@@ -284,6 +352,15 @@ export const createChatCompletionStream = (deps: {
 							toolDelta,
 						);
 					}
+
+					const activity = toolCallActivity(
+						toolAcc,
+						toolTracks,
+						toolDeltas.map((toolDelta) => toolDelta.index ?? 0),
+						Date.now(),
+					);
+					toolTracks = activity.tracks;
+					yield* activity.chunks;
 				}
 			}
 

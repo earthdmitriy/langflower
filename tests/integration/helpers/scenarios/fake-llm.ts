@@ -175,6 +175,51 @@ export const fakeLlmToolsWorkflow = (): WorkflowSavePayload => {
 };
 
 /**
+ * Tool call whose arguments stream (scripted `generating`), then a final text.
+ * @see execute-fake-llm.ws.test.ts
+ */
+export const fakeLlmToolProgressWorkflow = (): WorkflowSavePayload => {
+	return savePayload(
+		'fake-llm-tool-progress',
+		scenarioMetadata('Fake LLM tool progress'),
+		[
+			stringNode(
+				'prompt-1',
+				'List markdown files',
+				{ x: 0, y: 0 },
+				'Prompt',
+			),
+			fakeLlmNode(
+				'llm-1',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					toolPermissions: toolPermissionsFromEnabledIds(['glob']),
+					scriptedToolTurns: [
+						{
+							toolCalls: [
+								{
+									name: 'glob',
+									arguments: { pattern: '*.md' },
+									generating: { steps: 2, stepMs: 5 },
+								},
+							],
+						},
+						{ text: 'listed after glob' },
+					],
+				},
+			),
+			previewNode('preview-1', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-prompt', 'prompt-1', 'value', 'llm-1', 'userPrompt'),
+			edge('e-response', 'llm-1', 'response', 'preview-1', 'input'),
+		],
+	);
+};
+
+/**
  * Agent maxIterations continue HITL — scripted write then final text after Allow.
  * @see execute-fake-llm-limit-continue.ws.test.ts
  */

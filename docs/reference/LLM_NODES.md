@@ -534,6 +534,30 @@ with `EMPTY`.
 - API stream tokens (`delta.content` → `draftResponse`; `delta.reasoning` /
   `delta.reasoning_content` → `reasoning`)
 - Actual tool invoke / result lines on `toolLog`
+- Tool calls the model is still writing (`toolCallStarted` /
+  `toolCallProgress` stream chunks)
+
+**`toolLog` value shapes** (`ToolLogFeedValue`, `@langflower/node-sdk/llm`):
+
+| Value                              | When                                                                |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `{ callId, status, text, files? }` | A line about one tool call (`ToolLogEntry`, guard `isToolLogEntry`) |
+| string                             | A line with no call: Pause, compaction, `⚠ …` notices               |
+| `{ text, files }`                  | A call-less line that staged files                                  |
+
+One call moves through `status` values under one `callId`:
+
+1. `generating` — the model named the tool and is still streaming its
+   arguments. Text `⋯ write — generating arguments`, then throttled progress
+   (at most every 2 s) `⋯ write — generating arguments (14.2 KB, 55 s)`.
+   OpenAI-compatible providers send the name on the first tool-call delta.
+2. `running` — arguments complete, the tool runs: `→ name(args)`.
+3. `done` — `← name: result`, or `⋯ write — not run (paused)` when the
+   attempt ended (pause, idle, repetition loop, provider error, output
+   truncated) before the call ran.
+
+Readers keep one row per `callId`. A provider that sends no call id gets the
+fallback `call_<name>` for every line of that call.
 
 Do **not** emit placeholders (`''`, synthetic config dumps, idle `of(null)` /
 `of('')`) just to clear loading. Pending / inactive chrome is the correct idle

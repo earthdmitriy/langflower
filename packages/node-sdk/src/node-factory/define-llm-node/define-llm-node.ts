@@ -136,7 +136,10 @@ export {
 	LLM_INVENTORY_OUTPUT_PORT_IDS,
 	type LlmInventoryInputs,
 	type LlmInventoryOutputStreams,
+	isToolLogEntry,
+	type ToolLogEntry,
 	type ToolLogFeedValue,
+	type ToolLogStatus,
 } from './default-llm-ports.js';
 
 export {

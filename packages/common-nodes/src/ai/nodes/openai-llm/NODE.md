@@ -62,13 +62,13 @@ separate palette entries.
 
 ## Outputs
 
-| Port            | Type                       | Notes                                                                                 |
-| --------------- | -------------------------- | ------------------------------------------------------------------------------------- |
-| `reasoning`     | string                     | API reasoning tokens (`delta.reasoning` / `reasoning_content`); feed role `reasoning` |
-| `draftResponse` | string                     | streamed API content tokens; feed role `draft`                                        |
-| `toolLog`       | string or `{ text, file }` | real tool call/result lines; a staged file rides beside the text; feed role `tool`    |
-| `recovery`      | any                        | stuck / dead-loop / timeout notices; feed role `recovery`; **hidden** (feed only)     |
-| `response`      | string                     | final assembled text; feed role `result`                                              |
+| Port            | Type                                                     | Notes                                                                                                     |
+| --------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `reasoning`     | string                                                   | API reasoning tokens (`delta.reasoning` / `reasoning_content`); feed role `reasoning`                     |
+| `draftResponse` | string                                                   | streamed API content tokens; feed role `draft`                                                            |
+| `toolLog`       | string or `{ text, file }` or `{ callId, status, text }` | tool call lines per `callId` (`generating` → `running` → `done`), notices as plain text; feed role `tool` |
+| `recovery`      | any                                                      | stuck / dead-loop / timeout notices; feed role `recovery`; **hidden** (feed only)                         |
+| `response`      | string                                                   | final assembled text; feed role `result`                                                                  |
 
 No fake emissions; Deny after continue HITL (e.g. `maxFeedbackTurns`) errors
 the cycle — see

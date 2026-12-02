@@ -40,6 +40,18 @@ export type ProviderStreamFact =
 	| { readonly kind: 'provider.reasoning'; readonly text: string }
 	| { readonly kind: 'provider.draft'; readonly text: string }
 	| {
+			readonly kind: 'provider.toolCallStarted';
+			readonly callId: string;
+			readonly name: string;
+	  }
+	| {
+			readonly kind: 'provider.toolCallProgress';
+			readonly callId: string;
+			readonly name: string;
+			readonly chars: number;
+			readonly elapsedMs: number;
+	  }
+	| {
 			readonly kind: 'provider.done';
 			readonly text: string;
 			readonly toolCalls?: readonly ChatCompletionToolCall[];
@@ -74,6 +86,20 @@ const toProviderStreamFact = (
 			return { kind: 'provider.reasoning', text: chunk.text };
 		case 'draft':
 			return { kind: 'provider.draft', text: chunk.text };
+		case 'toolCallStarted':
+			return {
+				kind: 'provider.toolCallStarted',
+				callId: chunk.callId,
+				name: chunk.name,
+			};
+		case 'toolCallProgress':
+			return {
+				kind: 'provider.toolCallProgress',
+				callId: chunk.callId,
+				name: chunk.name,
+				chars: chunk.chars,
+				elapsedMs: chunk.elapsedMs,
+			};
 		case 'done':
 			return {
 				kind: 'provider.done',

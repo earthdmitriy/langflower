@@ -64,7 +64,15 @@ const PATH_CHOICE_POLICY: LlmLoopPolicy<ReviewLoopChunk> = {
 					{ kind: 'historySync', messages },
 					{
 						kind: 'toolLog',
+						callId: control.call.id,
+						status: 'running',
 						text: `→ ${control.call.name}(${control.call.arguments})`,
+					},
+					{
+						kind: 'toolLog',
+						callId: control.call.id,
+						status: 'done',
+						text: `← ${control.call.name}: ${notes.length > 0 ? notes : 'ok'}`,
 					},
 					control.kind === 'accept'
 						? { kind: 'accept', notes }

@@ -1,3 +1,4 @@
+import { toolLogText } from '../helpers/tool-log-text.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RuntimeRunnerEvent } from '@langflower/runtime';
@@ -108,7 +109,7 @@ describe('execute basic-coder pilot (WS bridge)', () => {
 						'value' in event[3] &&
 						event[2] === 'toolLog'
 					) {
-						toolLogs.push(String(event[3].value));
+						toolLogs.push(toolLogText(event[3].value));
 					}
 				},
 			);

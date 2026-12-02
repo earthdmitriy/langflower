@@ -8,6 +8,7 @@ import {
 	type LlmUsageRecord,
 	type SteerControlPayload,
 	type ToolLogFeedValue,
+	type ToolLogStatus,
 } from '@langflower/node-sdk/llm';
 import { isBuiltinToolId } from '@langflower/tools/create-project-harness';
 import type { ToolHandlerContext } from '@langflower/tools/domain-tool-configs';
@@ -80,15 +81,20 @@ import {
 } from './operators/observe-provider-stream.js';
 import { normalizeToolResult } from './operators/normalize-tool-result.js';
 
+/** One `toolLog` line. `callId` + `status` mark a line about one tool call. */
+export type ToolLogChunk = {
+	readonly kind: 'toolLog';
+	readonly text: string;
+	/** Staged uploads for this completed call. Absent on request lines. */
+	readonly files?: readonly HitlUploadedFile[];
+	readonly callId?: string;
+	readonly status?: ToolLogStatus;
+};
+
 export type SharedLlmLoopChunk =
 	| { readonly kind: 'reasoning'; readonly text: string }
 	| { readonly kind: 'draftResponse'; readonly text: string }
-	| {
-			readonly kind: 'toolLog';
-			readonly text: string;
-			/** Staged uploads for this completed call. Absent on request lines. */
-			readonly files?: readonly HitlUploadedFile[];
-	  }
+	| ToolLogChunk
 	| ({ readonly kind: 'recoveryNotice' } & LlmRecoveryNotice)
 	| ({ readonly kind: 'usage' } & LlmUsageRecord)
 	| {
@@ -96,14 +102,41 @@ export type SharedLlmLoopChunk =
 			readonly messages: readonly ChatCompletionMessage[];
 	  };
 
-/** Port value for one toolLog chunk. Staged files ride beside the text line. */
-export const toolLogPortValue = (chunk: {
-	readonly text: string;
-	readonly files?: readonly HitlUploadedFile[];
-}): ToolLogFeedValue =>
-	chunk.files === undefined || chunk.files.length === 0
-		? chunk.text
-		: { text: chunk.text, files: chunk.files };
+/**
+ * Port value for one toolLog chunk. A line about one call is an entry; a
+ * call-less line is its text, with staged files beside it when present.
+ */
+export const toolLogPortValue = (
+	chunk: Omit<ToolLogChunk, 'kind'>,
+): ToolLogFeedValue => {
+	const files =
+		chunk.files === undefined || chunk.files.length === 0
+			? undefined
+			: chunk.files;
+
+	if (chunk.callId !== undefined && chunk.status !== undefined) {
+		return {
+			callId: chunk.callId,
+			status: chunk.status,
+			text: chunk.text,
+			...(files !== undefined ? { files } : {}),
+		};
+	}
+
+	return files === undefined ? chunk.text : { text: chunk.text, files };
+};
+
+const formatArgumentSize = (chars: number): string =>
+	chars < 1024 ? `${chars} chars` : `${(chars / 1024).toFixed(1)} KB`;
+
+/** `⋯ write — generating arguments (14.2 KB, 55 s)`. */
+const generatingText = (
+	name: string,
+	progress?: { readonly chars: number; readonly elapsedMs: number },
+): string =>
+	progress === undefined
+		? `⋯ ${name} — generating arguments`
+		: `⋯ ${name} — generating arguments (${formatArgumentSize(progress.chars)}, ${Math.round(progress.elapsedMs / 1000)} s)`;
 
 type LlmCompletionDecision<Chunk> =
 	| { readonly kind: 'complete'; readonly chunks: readonly Chunk[] }
@@ -607,9 +640,49 @@ const truncationRecoveryPackets = <Chunk>(
 	return recoveryPackets(state, failure, options);
 };
 
+type StartedToolCall = { readonly callId: string; readonly name: string };
+
 type ProviderFrame = {
 	readonly state: LlmLoopState;
 	readonly fact?: ProviderStreamFact;
+	/** Calls announced in this attempt; closed when the attempt ends without running them. */
+	readonly startedCalls: readonly StartedToolCall[];
+};
+
+/** Why an attempt ends without running its announced calls, if it does. */
+const notRunReason = (fact: ProviderStreamFact): string | undefined => {
+	switch (fact.kind) {
+		case 'provider.paused':
+			return 'paused';
+		case 'provider.idle':
+			return 'provider stream idle';
+		case 'provider.dead-loop':
+			return 'repetition loop';
+		case 'provider.failed':
+			return 'provider error';
+		case 'provider.done':
+			return isOutputTruncation(fact) ? 'output truncated' : undefined;
+		default:
+			return undefined;
+	}
+};
+
+/** Close each announced call's `generating` line when it will not run. */
+const closeStartedCallPackets = <Chunk>(
+	frame: ProviderFrame,
+): readonly LlmLoopPacket<Chunk>[] => {
+	const reason =
+		frame.fact === undefined ? undefined : notRunReason(frame.fact);
+	return reason === undefined
+		? []
+		: frame.startedCalls.map((call) =>
+				emit<Chunk>({
+					kind: 'toolLog',
+					callId: call.callId,
+					status: 'done',
+					text: `⋯ ${call.name} — not run (${reason})`,
+				}),
+			);
 };
 
 const providerFactAction = (
@@ -620,6 +693,9 @@ const providerFactAction = (
 			return { type: 'stream.reasoning', text: fact.text };
 		case 'provider.draft':
 			return { type: 'stream.draft', text: fact.text };
+		case 'provider.toolCallStarted':
+		case 'provider.toolCallProgress':
+			return undefined;
 		case 'provider.done':
 			if (isOutputTruncation(fact)) {
 				return undefined;
@@ -652,6 +728,15 @@ const providerFactAction = (
 const providerFactPackets = <Chunk>(
 	frame: ProviderFrame,
 	options: RunLlmLoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> =>
+	concat(
+		from(closeStartedCallPackets<Chunk>(frame)),
+		providerFactBodyPackets(frame, options),
+	);
+
+const providerFactBodyPackets = <Chunk>(
+	frame: ProviderFrame,
+	options: RunLlmLoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	const fact = frame.fact;
 	if (fact === undefined) {
@@ -659,6 +744,24 @@ const providerFactPackets = <Chunk>(
 	}
 
 	switch (fact.kind) {
+		case 'provider.toolCallStarted':
+			return of(
+				emit<Chunk>({
+					kind: 'toolLog',
+					callId: fact.callId,
+					status: 'generating',
+					text: generatingText(fact.name),
+				}),
+			);
+		case 'provider.toolCallProgress':
+			return of(
+				emit<Chunk>({
+					kind: 'toolLog',
+					callId: fact.callId,
+					status: 'generating',
+					text: generatingText(fact.name, fact),
+				}),
+			);
 		case 'provider.reasoning':
 			return of(
 				emit<Chunk>({
@@ -776,7 +879,57 @@ const completionPackets = <Chunk>(
 		text: fact.text.length > 0 ? fact.text : frame.state.partial.draft,
 		toolCalls: calls,
 	});
-	return decisionPackets(frame.state, decision);
+	return concat(
+		from(unrunCallPackets<Chunk>(frame.startedCalls, decision)),
+		decisionPackets(frame.state, decision),
+	);
+};
+
+const toolLogCallId = (chunk: unknown): string | undefined => {
+	if (typeof chunk !== 'object' || chunk === null) {
+		return undefined;
+	}
+	const record = chunk as {
+		readonly kind?: unknown;
+		readonly callId?: unknown;
+	};
+	return record.kind === 'toolLog' && typeof record.callId === 'string'
+		? record.callId
+		: undefined;
+};
+
+/**
+ * Close announced calls the decision will not run: calls the policy dropped
+ * or answered itself without a line of its own. A call counts as run when
+ * its id or its name is among the calls to run (a provider may send the id
+ * after the name).
+ */
+const unrunCallPackets = <Chunk>(
+	startedCalls: readonly StartedToolCall[],
+	decision: LlmCompletionDecision<Chunk>,
+): readonly LlmLoopPacket<Chunk>[] => {
+	const runCalls = decision.kind === 'run-tools' ? decision.calls : [];
+	const loggedIds =
+		decision.kind === 'complete' || decision.kind === 'continue'
+			? decision.chunks.flatMap((chunk) => toolLogCallId(chunk) ?? [])
+			: [];
+	const settled = (call: StartedToolCall): boolean =>
+		loggedIds.includes(call.callId) ||
+		runCalls.some(
+			(runCall) =>
+				runCall.id === call.callId || runCall.name === call.name,
+		);
+
+	return startedCalls
+		.filter((call) => !settled(call))
+		.map((call) =>
+			emit<Chunk>({
+				kind: 'toolLog',
+				callId: call.callId,
+				status: 'done',
+				text: `⋯ ${call.name} — not run`,
+			}),
+		);
 };
 
 const decisionPackets = <Chunk>(
@@ -1038,9 +1191,19 @@ const prepareAndStream = <Chunk>(
 										? frame.state
 										: reduceLlmLoop(frame.state, action),
 								fact,
+								startedCalls:
+									fact.kind === 'provider.toolCallStarted'
+										? [
+												...frame.startedCalls,
+												{
+													callId: fact.callId,
+													name: fact.name,
+												},
+											]
+										: frame.startedCalls,
 							};
 						},
-						{ state: preparedState },
+						{ state: preparedState, startedCalls: [] },
 					),
 					concatMap((frame) => providerFactPackets(frame, options)),
 				);
@@ -1100,6 +1263,8 @@ const invokeTool = <Chunk>(
 ): Observable<LlmLoopPacket<Chunk>> => {
 	const callLog = emit<Chunk>({
 		kind: 'toolLog',
+		callId: call.id,
+		status: 'running',
 		text: `→ ${call.name}(${call.arguments})`,
 	});
 
@@ -1224,6 +1389,8 @@ const toolResultPackets = <Chunk>(
 		...prefix,
 		emit<Chunk>({
 			kind: 'toolLog',
+			callId: call.id,
+			status: 'done',
 			text: `← ${call.name}: ${normalized}`,
 			...(files !== undefined ? { files } : {}),
 		}),
@@ -1252,6 +1419,8 @@ const handoverPackets = <Chunk>(
 		of(
 			emit<Chunk>({
 				kind: 'toolLog',
+				callId: call.id,
+				status: 'running',
 				text: `→ ${call.name}(${call.arguments})`,
 			}),
 		),
@@ -1269,6 +1438,8 @@ const handoverPackets = <Chunk>(
 					? from([
 							emit<Chunk>({
 								kind: 'toolLog',
+								callId: call.id,
+								status: 'done',
 								text: 'Context handed over. The previous context is forgotten; the original request and the brief remain.',
 							}),
 							emit<Chunk>({

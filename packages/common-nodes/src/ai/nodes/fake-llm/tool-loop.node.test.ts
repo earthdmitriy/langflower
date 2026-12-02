@@ -1,3 +1,4 @@
+import { isToolLogEntry } from '@langflower/node-sdk/llm';
 import { contextSymbol, type ToolHandle } from '@langflower/node-sdk';
 import { RuntimeFacade } from '@langflower/runtime';
 import { createProjectHarness } from '@langflower/tools/create-project-harness';
@@ -71,7 +72,10 @@ describe('common-fake-llm tool loop', () => {
 				event[1] === 'llm-1' &&
 				event[2] === 'toolLog'
 			) {
-				toolLogs.push(String(event[3].value));
+				const value = event[3].value;
+				toolLogs.push(
+					isToolLogEntry(value) ? value.text : String(value),
+				);
 			}
 		});
 

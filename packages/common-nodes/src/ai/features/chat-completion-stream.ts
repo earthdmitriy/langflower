@@ -68,6 +68,20 @@ export type ChatCompletionFinishReason =
 export type ChatCompletionStreamChunk =
 	| { readonly kind: 'reasoning'; readonly text: string }
 	| { readonly kind: 'draft'; readonly text: string }
+	/** The model named a tool call; its arguments are still streaming. */
+	| {
+			readonly kind: 'toolCallStarted';
+			readonly callId: string;
+			readonly name: string;
+	  }
+	/** Argument size so far for a started call (throttled by the provider). */
+	| {
+			readonly kind: 'toolCallProgress';
+			readonly callId: string;
+			readonly name: string;
+			readonly chars: number;
+			readonly elapsedMs: number;
+	  }
 	| {
 			readonly kind: 'done';
 			readonly text: string;

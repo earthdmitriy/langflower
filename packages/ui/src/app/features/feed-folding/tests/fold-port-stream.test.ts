@@ -295,6 +295,142 @@ describe('ExecutionFeedService port-stream collapse', () => {
 		]);
 	});
 
+	describe('tool-log entries (callId)', () => {
+		const tool = { presentation: 'tool' } as const;
+		const entry = (
+			seq: number,
+			callId: string,
+			status: 'generating' | 'running' | 'done',
+			text: string,
+		): PortStreamFrame =>
+			frame(seq, { callId, status, text }, tool, 'tool');
+
+		it('keeps one row per call: generating → running → done', () => {
+			const items = replayPortStream([
+				entry(0, 'c1', 'generating', '⋯ write — generating arguments'),
+				entry(
+					1,
+					'c1',
+					'generating',
+					'⋯ write — generating arguments (14.2 KB, 3 s)',
+				),
+				entry(2, 'c1', 'running', '→ write({"path":"a"})'),
+				entry(3, 'c1', 'done', '← write: ok'),
+			]);
+			expect(items).toHaveLength(1);
+			expect(items[0]).toMatchObject({
+				seq: 0,
+				value: {
+					name: 'write',
+					args: '{"path":"a"}',
+					callId: 'c1',
+					result: 'ok',
+				},
+			});
+			expect(items[0]?.value).not.toHaveProperty('generating');
+		});
+
+		it('shows the latest progress label while generating', () => {
+			const items = replayPortStream([
+				entry(0, 'c1', 'generating', '⋯ write — generating arguments'),
+				entry(
+					1,
+					'c1',
+					'generating',
+					'⋯ write — generating arguments (2.0 KB, 2 s)',
+				),
+			]);
+			expect(items).toHaveLength(1);
+			expect(items[0]?.value).toEqual({
+				name: 'write',
+				args: '',
+				callId: 'c1',
+				generating: 'generating arguments (2.0 KB, 2 s)',
+			});
+		});
+
+		it('closes a call that never ran with its notice as the result', () => {
+			const items = replayPortStream([
+				entry(0, 'c1', 'generating', '⋯ write — generating arguments'),
+				entry(1, 'c1', 'done', '⋯ write — not run (paused)'),
+			]);
+			expect(items).toHaveLength(1);
+			expect(items[0]?.value).toEqual({
+				name: 'write',
+				args: '',
+				callId: 'c1',
+				result: '⋯ write — not run (paused)',
+			});
+		});
+
+		it('matches a late provider id to the open generating row by name', () => {
+			const items = replayPortStream([
+				entry(
+					0,
+					'call_write',
+					'generating',
+					'⋯ write — generating arguments',
+				),
+				entry(1, 'abc', 'running', '→ write({})'),
+				entry(2, 'abc', 'done', '← write: ok'),
+			]);
+			expect(items).toHaveLength(1);
+			expect(items[0]?.value).toMatchObject({
+				name: 'write',
+				callId: 'abc',
+				result: 'ok',
+			});
+		});
+
+		it('never reopens a finished call with a reused id', () => {
+			const items = replayPortStream([
+				entry(0, 'call_echo', 'running', '→ echo({})'),
+				entry(1, 'call_echo', 'done', '← echo: one'),
+				entry(2, 'call_echo', 'running', '→ echo({})'),
+				entry(3, 'call_echo', 'done', '← echo: two'),
+			]);
+			expect(items.map((item) => item.value)).toEqual([
+				{
+					name: 'echo',
+					args: '{}',
+					callId: 'call_echo',
+					result: 'one',
+				},
+				{
+					name: 'echo',
+					args: '{}',
+					callId: 'call_echo',
+					result: 'two',
+				},
+			]);
+		});
+
+		it('keeps staged files on the done entry', () => {
+			const file = { fileId: 'f1', name: 'a.png', mimeType: 'image/png' };
+			const items = replayPortStream([
+				entry(0, 'c1', 'running', '→ read({})'),
+				frame(
+					1,
+					{
+						callId: 'c1',
+						status: 'done',
+						text: '← read: img',
+						files: [file],
+					},
+					tool,
+					'tool',
+				),
+			]);
+			expect(items[0]?.value).toEqual({
+				name: 'read',
+				args: '{}',
+				callId: 'c1',
+				result: 'img',
+				files: [file],
+			});
+		});
+	});
+
 	it('keeps an unmatched → as request-only', () => {
 		expect(
 			replayPortStream([

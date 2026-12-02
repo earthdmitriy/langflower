@@ -1,3 +1,4 @@
+import { toolLogText } from '../helpers/tool-log-text.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RuntimeRunnerEvent } from '@langflower/runtime';
@@ -138,7 +139,7 @@ describe('execute permission-escalation-ops (WS bridge)', () => {
 						event[2] === 'toolLog'
 					) {
 						const lines = toolLogsByNode.get(event[1]) ?? [];
-						lines.push(String(event[3].value));
+						lines.push(toolLogText(event[3].value));
 						toolLogsByNode.set(event[1], lines);
 					}
 				},

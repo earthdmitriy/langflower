@@ -1,3 +1,4 @@
+import { toolLogText } from '../helpers/tool-log-text.js';
 import type { RunnerAskUserAskPayload } from '@langflower/shared/types/langflower-config.js';
 import { formatAskUserReplyText } from '@langflower/shared/langflower-config/format-ask-user-reply-text.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -129,8 +130,7 @@ describe('execute fake-llm ask_user (WS bridge)', () => {
 				nodeId: 'llm-1',
 				portId: 'toolLog',
 				predicate: (value) =>
-					typeof value === 'string' &&
-					value.includes('Selected: React; Vue'),
+					toolLogText(value).includes('Selected: React; Vue'),
 			});
 			const outputPromise = runFullGraphAndWaitForOutput(client, {
 				nodeId: 'preview-1',

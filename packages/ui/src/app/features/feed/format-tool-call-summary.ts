@@ -14,11 +14,17 @@ const shortenArgs = (args: string): string => {
 /** Collapsed work-log summary: tool name plus a single-line args preview. */
 export const formatToolCallSummary = (call: ToolCallFoldValue): string => {
 	const name = call.name.length > 0 ? call.name : '(tool)';
-	return `${name}(${shortenArgs(call.args)})`;
+	return call.generating !== undefined
+		? `${name} — ${call.generating}`
+		: `${name}(${shortenArgs(call.args)})`;
 };
 
 /** Opened tool-row body: full args and full result, untruncated. */
 export const formatToolCallBody = (call: ToolCallFoldValue): string => {
+	if (call.generating !== undefined) {
+		return call.generating;
+	}
+
 	if (!('result' in call) || call.result === undefined) {
 		return call.args;
 	}

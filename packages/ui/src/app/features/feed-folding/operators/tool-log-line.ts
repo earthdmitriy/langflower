@@ -5,16 +5,44 @@ export type ToolCallFoldFile = {
 	readonly mimeType: string;
 };
 
-/** Fold-local shape for one serial `→` / `←` toolLog pair. */
+/**
+ * Fold-local shape for one tool call: a serial `→` / `←` pair, or the
+ * entries of one `callId`. `generating` is the progress label while the
+ * model still writes the arguments.
+ */
 export type ToolCallFoldValue = {
 	readonly name: string;
 	readonly args: string;
 	readonly result?: string;
 	readonly files?: readonly ToolCallFoldFile[];
+	readonly callId?: string;
+	readonly generating?: string;
 };
 
 const REQUEST_PREFIX = '→ ';
 const RESPONSE_PREFIX = '← ';
+const GENERATING_PREFIX = '⋯ ';
+const GENERATING_SEPARATOR = ' — ';
+
+/** `⋯ write — generating arguments (14.2 KB, 55 s)` → name + label. */
+export const parseGeneratingLine = (
+	text: string,
+): { readonly name: string; readonly label: string } | undefined => {
+	if (!text.startsWith(GENERATING_PREFIX)) {
+		return undefined;
+	}
+
+	const rest = text.slice(GENERATING_PREFIX.length);
+	const separator = rest.indexOf(GENERATING_SEPARATOR);
+	if (separator <= 0) {
+		return undefined;
+	}
+
+	return {
+		name: rest.slice(0, separator).trim(),
+		label: rest.slice(separator + GENERATING_SEPARATOR.length),
+	};
+};
 
 export const parseToolRequestLine = (
 	value: unknown,
@@ -114,6 +142,9 @@ export const readToolResponseFrame = (
 	return parseToolResponseLine(value);
 };
 
+const isOptionalString = (value: unknown): boolean =>
+	value === undefined || typeof value === 'string';
+
 export const isToolCallFoldValue = (
 	value: unknown,
 ): value is ToolCallFoldValue => {
@@ -130,9 +161,9 @@ export const isToolCallFoldValue = (
 	}
 
 	if (
-		'result' in value &&
-		value.result !== undefined &&
-		typeof value.result !== 'string'
+		('result' in value && !isOptionalString(value.result)) ||
+		('callId' in value && !isOptionalString(value.callId)) ||
+		('generating' in value && !isOptionalString(value.generating))
 	) {
 		return false;
 	}

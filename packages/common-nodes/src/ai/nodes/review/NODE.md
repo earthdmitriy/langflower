@@ -47,14 +47,14 @@ the accept/feedback fork, not a yes/no stub. Sub-Agent specialists wire into
 
 ## Outputs
 
-| Port            | Type   | Notes                                                                |
-| --------------- | ------ | -------------------------------------------------------------------- |
-| `reasoning`     | string | API reasoning tokens when provider emits them; feed role `reasoning` |
-| `draftResponse` | string | streamed content tokens before a tool call; feed role `draft`        |
-| `toolLog`       | string | tool lines + reminders; feed `tool`                                  |
-| `recovery`      | any    | recovery notices; **hidden** (feed only)                             |
-| `response`      | string | on **accept** — passthrough of `result`                              |
-| `feedback`      | string | on **feedback** — revision notes                                     |
+| Port            | Type                                 | Notes                                                                                                        |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `reasoning`     | string                               | API reasoning tokens when provider emits them; feed role `reasoning`                                         |
+| `draftResponse` | string                               | streamed content tokens before a tool call; feed role `draft`                                                |
+| `toolLog`       | string or `{ callId, status, text }` | tool call lines per `callId` (`accept` / `feedback` logged as call + result), reminders as text; feed `tool` |
+| `recovery`      | any                                  | recovery notices; **hidden** (feed only)                                                                     |
+| `response`      | string                               | on **accept** — passthrough of `result`                                                                      |
+| `feedback`      | string                               | on **feedback** — revision notes                                                                             |
 
 ## Params
 

@@ -88,7 +88,12 @@ See [`packages/ui/src/app/features/feed-folding/README.md`](../../../packages/ui
 - **Settled stream** — one-line CSS ellipsis summary; full text under `<details>`.
 - **Tool request/response** — one muted row per sequential `→ name(args)` /
   `← name: result` pair on `feed.role: 'tool'` (invoke is serial; last
-  unmatched `→` is the in-flight call). Collapsed summary is **name +
+  unmatched `→` is the in-flight call). Agent tool lines carry a `callId`,
+  and the row follows that call: while the model still writes the
+  arguments the row reads `write — generating arguments (14.2 KB, 55 s)`
+  (updated at most every 2 s), then turns into the call, then gets its
+  result. A call the model started but that never ran closes with
+  `not run (paused)` (or the other reason) as its result. Collapsed summary is **name +
   shortened args**, not the label `Tool`. Expand shows **full args and
   full tool output** (not the 80-char summary). When `read` staged an
   in-scope image, that row also shows the image from

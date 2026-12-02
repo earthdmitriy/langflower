@@ -1,3 +1,4 @@
+import { toolLogText } from '../helpers/tool-log-text.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -380,7 +381,7 @@ describe('compile_custom_nodes (WS)', () => {
 					'value' in event[3] &&
 					event[2] === 'toolLog'
 				) {
-					toolLogs.push(String(event[3].value));
+					toolLogs.push(toolLogText(event[3].value));
 				}
 			},
 		);

@@ -35,17 +35,50 @@ export const LLM_RESERVED_OUTPUT_PORT_IDS = [
 	USAGE_PORT_ID,
 ] as const;
 
+/** Where one tool call is: arguments streaming, executing, or finished. */
+export type ToolLogStatus = 'generating' | 'running' | 'done';
+
 /**
- * `toolLog` port value. A string is the text line. When a tool call staged
- * files (`read` of an image, or an `ask_user` reply with attachments), the
- * same line rides on `text` and the refs ride on `files`.
+ * One line about one tool call. Lines with the same `callId` describe the
+ * same call as it moves `generating` → `running` → `done`; a reader keeps
+ * one row per `callId`.
+ */
+export type ToolLogEntry = {
+	readonly callId: string;
+	readonly status: ToolLogStatus;
+	readonly text: string;
+	readonly files?: readonly HitlUploadedFile[];
+};
+
+/**
+ * `toolLog` port value. A string is a text line with no call (notices,
+ * pause, handover). When a call-less line staged files, the line rides on
+ * `text` and the refs ride on `files`. A line about one tool call is a
+ * {@link ToolLogEntry}.
  */
 export type ToolLogFeedValue =
 	| string
 	| {
 			readonly text: string;
 			readonly files: readonly HitlUploadedFile[];
-	  };
+	  }
+	| ToolLogEntry;
+
+const TOOL_LOG_STATUSES: readonly string[] = ['generating', 'running', 'done'];
+
+export const isToolLogEntry = (value: unknown): value is ToolLogEntry => {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return false;
+	}
+
+	const record = value as Record<string, unknown>;
+	return (
+		typeof record['callId'] === 'string' &&
+		typeof record['text'] === 'string' &&
+		typeof record['status'] === 'string' &&
+		TOOL_LOG_STATUSES.includes(record['status'])
+	);
+};
 
 export type LlmInventoryInputs = {
 	readonly tools: InputConfig;
