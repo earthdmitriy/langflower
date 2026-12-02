@@ -31,7 +31,7 @@ export const HARNESS_BUILTIN_TOOL_OPTIONS: readonly InlineSelectOption[] = [
 		value: 'grep',
 		title: 'grep',
 		description:
-			'Regex search across project files (gitignore-aware by default; ripgrep when available, else grep, else bounded Node walk). Optional postProcess.',
+			'Regex search across project files (gitignore-aware by default; ripgrep when available, else grep, else bounded Node walk). Skips `.langflower/` unless «path» is `.langflower` or inside it. Optional postProcess.',
 	},
 	{
 		value: 'edit',

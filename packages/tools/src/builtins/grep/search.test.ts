@@ -155,6 +155,89 @@ describe('grep cascade', () => {
 		await expect(pending).rejects.toThrow('aborted');
 	});
 
+	describe('.langflower exclusion', () => {
+		const noCli: GrepSearchDeps = { commandExists: async () => false };
+		const langflowerDir = (): string =>
+			path.join(projectRoot, '.langflower');
+
+		beforeEach(async () => {
+			await fs.mkdir(path.join(langflowerDir(), 'workflows'), {
+				recursive: true,
+			});
+			await fs.writeFile(
+				path.join(langflowerDir(), 'workflows', 'w.json'),
+				'{"target": true}\n',
+				'utf8',
+			);
+		});
+
+		const spawnArgsFor = async (
+			backend: 'rg' | 'grep',
+			searchAbsolute: string,
+		): Promise<readonly string[]> => {
+			const spawnCapture = vi.fn(
+				async (_command: string, _args: readonly string[]) => ({
+					stdout: '',
+					stderr: '',
+					code: 1,
+				}),
+			);
+			await runGrepCascade(
+				{ ...baseInput(), searchAbsolute },
+				{ commandExists: async (cmd) => cmd === backend, spawnCapture },
+			);
+			return spawnCapture.mock.calls[0]?.[1] ?? [];
+		};
+
+		it('Node walk skips .langflower when searching the project root', async () => {
+			const result = await runGrepCascade(baseInput(), noCli);
+
+			expect(result.body).toContain('src/a.ts:');
+			expect(result.body).not.toContain('.langflower');
+		});
+
+		it('Node walk searches .langflower when it is the target', async () => {
+			const result = await runGrepCascade(
+				{ ...baseInput(), searchAbsolute: langflowerDir() },
+				noCli,
+			);
+
+			expect(result.body).toContain('.langflower/workflows/w.json:1:');
+		});
+
+		it('Node walk searches a .langflower subfolder target', async () => {
+			const result = await runGrepCascade(
+				{
+					...baseInput(),
+					searchAbsolute: path.join(langflowerDir(), 'workflows'),
+				},
+				noCli,
+			);
+
+			expect(result.body).toContain('.langflower/workflows/w.json:1:');
+		});
+
+		it('rg excludes .langflower only when it is not the target', async () => {
+			expect(await spawnArgsFor('rg', projectRoot)).toContain(
+				'!**/.langflower/**',
+			);
+			expect(await spawnArgsFor('rg', langflowerDir())).not.toContain(
+				'!**/.langflower/**',
+			);
+		});
+
+		it('grep excludes .langflower only when it is not the target', async () => {
+			const rootArgs = await spawnArgsFor('grep', projectRoot);
+			const targetArgs = await spawnArgsFor(
+				'grep',
+				path.join(langflowerDir(), 'workflows'),
+			);
+
+			expect(rootArgs.join(' ')).toContain('--exclude-dir .langflower');
+			expect(targetArgs).not.toContain('.langflower');
+		});
+	});
+
 	it('Node walk caps matches', async () => {
 		const lines = Array.from(
 			{ length: MAX_GREP_MATCHES + 20 },

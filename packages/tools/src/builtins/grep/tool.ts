@@ -58,7 +58,7 @@ export const grepTool = {
 		toolId: 'grep',
 		name: 'grep',
 		description:
-			'Regex search across project files (gitignore-aware by default; ripgrep when available, else grep, else bounded Node walk). Optional postProcess.',
+			'Regex search across project files (gitignore-aware by default; ripgrep when available, else grep, else bounded Node walk). Skips `.langflower/` unless «path» is `.langflower` or inside it. Optional postProcess.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -69,7 +69,8 @@ export const grepTool = {
 				},
 				path: {
 					type: 'string',
-					description: 'Optional subdirectory or file to search',
+					description:
+						'Optional subdirectory or file to search. Set to `.langflower` (or a path inside it) to search Langflower project files.',
 				},
 				caseInsensitive: { type: 'boolean' },
 				respectGitignore: {

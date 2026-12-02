@@ -116,6 +116,10 @@ Builtins: `read`, `glob`, `grep`, `edit`, `write`, `create`, `delete`, `move`,
 (path, MIME, size). `ToolHandler` stays a string. Other extensions,
 including video, stay UTF-8. `ask_user` has no file payload.
 
+`grep` skips `.langflower/` (at any depth) unless its `path` argument is
+`.langflower` or a path inside it; all three backends (rg, grep, Node walk)
+apply the same rule.
+
 `bash` is default-deny (`bashEnabled: false`). `ask_user` waits on a live HITL
 host (`CreateHarnessOptions.askUser`). Read-class tools accept optional
 `postProcess` source `(res: string) => string`.

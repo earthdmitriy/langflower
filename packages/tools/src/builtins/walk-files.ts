@@ -27,6 +27,8 @@ export type WalkFilesOptions = {
 	readonly signal?: AbortSignal;
 	/** Stop collecting after this many files (default unlimited). */
 	readonly maxFiles?: number;
+	/** Extra directory names to skip, on top of `WALK_EXCLUDE_DIR_NAMES`. */
+	readonly excludeDirNames?: readonly string[];
 	/** Yield to the event loop every N directory entries (default 32). */
 	readonly yieldEvery?: number;
 };
@@ -55,6 +57,10 @@ export const walkFiles = async (
 	const matcher = respectGitignore
 		? await loadGitIgnoreMatcher(root)
 		: { ignores: () => false };
+	const excludeDirNames: readonly string[] = [
+		...WALK_EXCLUDE_DIR_NAMES,
+		...(options.excludeDirNames ?? []),
+	];
 	const out: string[] = [];
 	const visitedDirs = new Set<string>();
 	let steps = 0;
@@ -93,12 +99,7 @@ export const walkFiles = async (
 				throwIfAborted(options.signal);
 			}
 
-			if (
-				entry.isDirectory() &&
-				(WALK_EXCLUDE_DIR_NAMES as readonly string[]).includes(
-					entry.name,
-				)
-			) {
+			if (entry.isDirectory() && excludeDirNames.includes(entry.name)) {
 				continue;
 			}
 

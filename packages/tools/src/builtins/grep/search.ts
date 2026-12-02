@@ -20,6 +20,19 @@ const SEARCH_EXCLUDE_GLOBS = [
 	'!**/.git/**',
 ] as const;
 
+const LANGFLOWER_DIR_NAME = '.langflower';
+
+/**
+ * `.langflower/` (workflows, node caches, skills, memory) is noise for code
+ * search. Skip it unless the target path is `.langflower` or inside it.
+ */
+const langflowerExcludeDirNames = (
+	searchAbsolute: string,
+): readonly string[] =>
+	path.resolve(searchAbsolute).split(/[\\/]/).includes(LANGFLOWER_DIR_NAME)
+		? []
+		: [LANGFLOWER_DIR_NAME];
+
 type GrepHit = {
 	readonly file: string;
 	readonly line: number;
@@ -159,6 +172,10 @@ const searchWithRipgrep = async (
 		`${MAX_GREP_FILE_BYTES}`,
 		...(input.respectGitignore ? [] : ['--no-ignore']),
 		...SEARCH_EXCLUDE_GLOBS.flatMap((glob) => ['--glob', glob]),
+		...langflowerExcludeDirNames(input.searchAbsolute).flatMap((name) => [
+			'--glob',
+			`!**/${name}/**`,
+		]),
 		...(input.caseInsensitive ? ['-i'] : []),
 		'-e',
 		input.pattern,
@@ -236,7 +253,10 @@ const searchWithGrep = async (
 		'-E',
 		'-I',
 		...(input.caseInsensitive ? ['-i'] : []),
-		...WALK_EXCLUDE_DIR_NAMES.flatMap((name) => ['--exclude-dir', name]),
+		...[
+			...WALK_EXCLUDE_DIR_NAMES,
+			...langflowerExcludeDirNames(input.searchAbsolute),
+		].flatMap((name) => ['--exclude-dir', name]),
 		'-e',
 		input.pattern,
 		input.searchAbsolute,
@@ -331,6 +351,9 @@ export const searchWithNodeWalk = async (
 		: (
 				await walkFiles(input.fenceRoot, input.searchAbsolute, {
 					respectGitignore: input.respectGitignore,
+					excludeDirNames: langflowerExcludeDirNames(
+						input.searchAbsolute,
+					),
 					...(input.signal !== undefined
 						? { signal: input.signal }
 						: {}),
