@@ -135,7 +135,7 @@ describe('statefulObservable emits pending for sync-seeded and combined sources'
 		expect(pendingSeen).toContain(true);
 	});
 
-	it('contrast: statefulObservable({ input, loader }) DOES emit pending', () => {
+	it('statefulObservable({ input, loader }) with a sync loader emits no pending (0.7.0)', () => {
 		const source = statefulConnection<string, unknown, PortMeta>({
 			meta: {
 				dir: 'in',
@@ -157,6 +157,35 @@ describe('statefulObservable emits pending for sync-seeded and combined sources'
 			pending: (pending) => pendingSeen.push(pending),
 			next: (value) => values.push(value as string),
 		});
+
+		expect(pendingSeen).not.toContain(true);
+		expect(values).toEqual(['hello']);
+	});
+
+	it('statefulObservable({ input, loader }) with an async loader emits pending', async () => {
+		const source = statefulConnection<string, unknown, PortMeta>({
+			meta: {
+				dir: 'in',
+				portId: 'value',
+				wireType: 'any',
+				mode: 'single',
+			},
+		});
+		source.connect(of('hello'));
+
+		const output = statefulObservable({
+			input: source.value$,
+			loader: (value) => of(value).pipe(delay(5)),
+		});
+
+		const pendingSeen: boolean[] = [];
+		const values: string[] = [];
+		output.subscribe({
+			pending: (pending) => pendingSeen.push(pending),
+			next: (value) => values.push(value as string),
+		});
+
+		await new Promise((resolve) => setTimeout(resolve, 30));
 
 		expect(pendingSeen).toContain(true);
 		expect(values).toEqual(['hello']);

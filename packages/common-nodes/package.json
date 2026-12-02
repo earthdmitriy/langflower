@@ -51,7 +51,7 @@
 		"@langflower/node-sdk": "0.2.0",
 		"@langflower/runtime": "0.1.0",
 		"@langflower/tools": "0.1.0",
-		"@rx-evo/stateful-observable": "^0.6.0",
+		"@rx-evo/stateful-observable": "^0.8.1",
 		"openai": "^7.28.0",
 		"rxjs": "^7.8.1"
 	},

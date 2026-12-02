@@ -181,7 +181,7 @@ describe('pending state in workflow event log', () => {
 		);
 	});
 
-	it('primitive node emits pending then value (sync overwrite in relay)', async () => {
+	it('primitive node emits value without pending (sync source has no pending)', async () => {
 		const harness = createRuntimeHarness();
 		harness.editor.addNode(
 			createConstantTestNode({ nodeId: 'src', value: 'hi' }),
@@ -205,11 +205,9 @@ describe('pending state in workflow event log', () => {
 			)
 			.map((event) => event[3]);
 
-		expect(dtoHas(srcStates, 'pending')).toBe(true);
+		// 0.7.0: a synchronous source emits its value without a loading phase.
+		expect(dtoHas(srcStates, 'pending')).toBe(false);
 		expect(dtoHas(srcStates, 'value')).toBe(true);
-		expect(dtoIndex(srcStates, 'pending')).toBeLessThan(
-			dtoIndex(srcStates, 'value'),
-		);
 	});
 
 	it('multi-node chain: pending appears only on async nodes', async () => {
@@ -249,11 +247,8 @@ describe('pending state in workflow event log', () => {
 		const d1States = statesOf('d1');
 		const d2States = statesOf('d2');
 
-		expect(dtoHas(c1States, 'pending')).toBe(true);
+		expect(dtoHas(c1States, 'pending')).toBe(false);
 		expect(dtoHas(c1States, 'value')).toBe(true);
-		expect(dtoIndex(c1States, 'pending')).toBeLessThan(
-			dtoIndex(c1States, 'value'),
-		);
 
 		expect(dtoHas(d1States, 'pending')).toBe(true);
 		expect(dtoHas(d1States, 'value')).toBe(true);
