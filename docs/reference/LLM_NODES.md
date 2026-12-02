@@ -481,6 +481,45 @@ See [use-cases/node-local-mcp.md](../product/use-cases/node-local-mcp.md) and
 MCP is an optional extension — **never** a substitute for built-in
 `read`…`move`/`bash`.
 
+## Usage port
+
+Every shipped LLM node (OpenAI-compatible, Fake, Review, Critique, Sub-Agent)
+has a visible `usage` output with `feed.role: 'none'`, so it never appears in
+the work log. It emits one record per provider completion — each tool-loop
+round and each retry after a truncated answer:
+
+```ts
+type LlmUsageRecord = {
+	provider: string; // provider id from config
+	model: string; // model sent on this completion
+	inputTokens: number | null; // null = the provider reported nothing
+	outputTokens: number | null;
+	cachedInputTokens?: number;
+	reasoningTokens?: number;
+	completions?: number; // set only on a folded total; absent means 1
+};
+```
+
+- OpenAI-compatible streams send `stream_options.include_usage`. A server
+  that rejects it gets one retry without it, and that completion reports
+  `null` counts. Counts are never derived from text length.
+- Fake LLM reports fixed scripted usage (`10` in, `5` out) unless a scripted
+  turn names its own `usage`.
+- Not recorded yet: the summarising call made by context compaction, and a
+  stream that ends without a `done` chunk (abort, idle watchdog).
+- **Reset session on input** keeps the spend. It folds the stored log to one
+  total per provider + model before the transcript restarts: counts are
+  summed, a `null` count adds nothing (a total is `null` only when every
+  record behind it was), and `completions` counts the calls folded in. The
+  port still emits one record per completion; only the stored log is folded.
+  A loop-handle node that resets per call therefore stores one entry per
+  model, not one per call.
+- The log is persisted in node state — see
+  [SESSIONS § Node state](SESSIONS.md#node-state-is-the-authors-job).
+- `usage$` is optional on `defineLlmNode`'s `inventoryOutputs`. A node that
+  omits it has no `usage` port and logs nothing; eval treats that as unknown.
+  `usage` is a reserved output id.
+
 ## Port events: real facts only, fail visibly
 
 `StatefulObservable` carries **inactive / loading / value / error** as part of

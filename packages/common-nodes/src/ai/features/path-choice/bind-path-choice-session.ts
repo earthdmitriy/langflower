@@ -6,6 +6,7 @@ import type {
 import {
 	isSteerControlPayload,
 	toLlmRecoveryPortValue,
+	toLlmUsagePortValue,
 	type LlmInventoryInputs,
 } from '@langflower/node-sdk/llm';
 import {
@@ -270,6 +271,13 @@ export const bindPathChoiceSession = (
 			return toLlmRecoveryPortValue(notice);
 		}),
 	);
+	const usage$ = cycle$.pipeValue(
+		demuxByKind('usage', (chunk) =>
+			toLlmUsagePortValue(
+				chunk as Extract<PathChoiceChunk, { kind: 'usage' }>,
+			),
+		),
+	);
 	const response$ = cycle$.pipeValue(
 		demuxByKind(
 			'accept',
@@ -311,7 +319,7 @@ export const bindPathChoiceSession = (
 				feed: { role: 'result' },
 			}),
 		],
-		inventoryOutputs: { toolLog$, recovery$ },
+		inventoryOutputs: { toolLog$, recovery$, usage$ },
 		state,
 	};
 };

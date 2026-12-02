@@ -1,3 +1,4 @@
+import type { LlmUsageCounts } from '@langflower/node-sdk/llm';
 import type { CreateChatCompletionStream } from './chat-completion-stream.js';
 
 type ScriptedToolCall = {
@@ -5,9 +6,34 @@ type ScriptedToolCall = {
 	readonly arguments?: unknown;
 };
 
-export type ScriptedTurn =
+/** Usage a scripted turn reports when it names none. Fixed, so tests can assert it. */
+export const DEFAULT_SCRIPTED_USAGE: LlmUsageCounts = {
+	inputTokens: 10,
+	outputTokens: 5,
+};
+
+export type ScriptedTurn = (
 	| { readonly toolCalls: readonly ScriptedToolCall[] }
-	| { readonly text: string };
+	| { readonly text: string }
+) & { readonly usage?: LlmUsageCounts };
+
+const parseScriptedUsage = (value: unknown): LlmUsageCounts | undefined => {
+	if (value === null || typeof value !== 'object') {
+		return undefined;
+	}
+
+	const { inputTokens, outputTokens } = value as Record<string, unknown>;
+
+	return typeof inputTokens === 'number' && typeof outputTokens === 'number'
+		? { inputTokens, outputTokens }
+		: undefined;
+};
+
+const usageField = (value: unknown): { readonly usage?: LlmUsageCounts } => {
+	const usage = parseScriptedUsage(value);
+
+	return usage !== undefined ? { usage } : {};
+};
 
 export const parseScriptedTurns = (
 	value: unknown,
@@ -39,12 +65,12 @@ export const parseScriptedTurns = (
 						? { arguments: call.arguments }
 						: {}),
 				}));
-			turns.push({ toolCalls });
+			turns.push({ toolCalls, ...usageField(record.usage) });
 			continue;
 		}
 
 		if (typeof record.text === 'string') {
-			turns.push({ text: record.text });
+			turns.push({ text: record.text, ...usageField(record.usage) });
 		}
 	}
 
@@ -65,10 +91,13 @@ export const createScriptedFactory = (
 		index += 1;
 
 		return (async function* () {
+			const usage = turn.usage ?? DEFAULT_SCRIPTED_USAGE;
+
 			if ('toolCalls' in turn) {
 				yield {
 					kind: 'done' as const,
 					text: '',
+					usage,
 					tool_calls: turn.toolCalls.map((call, callIndex) => ({
 						id: `script_${index}_${callIndex}`,
 						name: call.name,
@@ -85,7 +114,7 @@ export const createScriptedFactory = (
 				yield { kind: 'draft' as const, text: turn.text };
 			}
 
-			yield { kind: 'done' as const, text: turn.text };
+			yield { kind: 'done' as const, text: turn.text, usage };
 		})();
 	};
 };

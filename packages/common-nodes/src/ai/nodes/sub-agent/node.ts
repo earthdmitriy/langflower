@@ -5,14 +5,23 @@ import type {
 } from '../../features/chat-completion-stream.js';
 import {
 	defineLlmNode,
+	isLlmUsageRecord,
 	isSteerControlPayload,
 	toLlmRecoveryPortValue,
+	toLlmUsagePortValue,
+	type LlmUsageRecord,
 } from '@langflower/node-sdk/llm';
 import {
 	TOOL_HANDLE_WIRE_TYPE,
+	type NodeStateHook,
+	type NodeStateJson,
 	type ToolHandle,
 	type ToolHandlerContext,
 } from '@langflower/node-sdk';
+import {
+	readUsageOnlyState,
+	usageLogToJson,
+} from '../../features/llm-session/usage-state.js';
 import { randomUUID } from 'node:crypto';
 import {
 	catchError,
@@ -465,6 +474,35 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 			readonly turn: InvokeTurn;
 		}>();
 		let latestContext: SubAgentContext | undefined;
+		// The only state this node keeps: its history is a tool call on the
+		// parent transcript. Usage persists as it arrives, even if a run stops.
+		let usageLog: readonly LlmUsageRecord[] = [];
+		const persisted$ = new Subject<NodeStateJson>();
+		const recordUsage = (record: LlmUsageRecord): void => {
+			usageLog = [...usageLog, toLlmUsagePortValue(record)];
+			persisted$.next({ usage: usageLogToJson(usageLog) });
+		};
+		const state: NodeStateHook = {
+			persist$: persisted$.asObservable(),
+			restore: (incoming) => {
+				if (incoming === null) {
+					usageLog = [];
+					return { ok: true };
+				}
+
+				const stored = readUsageOnlyState(incoming);
+				if (stored === undefined) {
+					return {
+						ok: false,
+						message:
+							'Node state must be { usage: LlmUsageRecord[] }',
+					};
+				}
+
+				usageLog = stored;
+				return { ok: true };
+			},
+		};
 		let history: readonly ChatCompletionMessage[] = [];
 		let invokeTail: Promise<void> = Promise.resolve();
 
@@ -523,6 +561,9 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 				const inner$ = runSubAgentTurn(context, turn, history).pipe(
 					tap((chunk) => {
 						history = reduceInvokeHistory(history, chunk);
+						if (chunk.kind === 'usage' && isLlmUsageRecord(chunk)) {
+							recordUsage(chunk);
+						}
 					}),
 				);
 				if (timeoutMs <= 0) {
@@ -651,6 +692,13 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 				return toLlmRecoveryPortValue(notice);
 			}),
 		);
+		const usage$ = cycle$.pipeValue(
+			demuxByKind('usage', (chunk) =>
+				toLlmUsagePortValue(
+					chunk as Extract<SubAgentChunk, { kind: 'usage' }>,
+				),
+			),
+		);
 		const response$ = cycle$.pipeValue(
 			demuxByKind(
 				'response',
@@ -689,7 +737,9 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 			inventoryOutputs: {
 				toolLog$,
 				recovery$,
+				usage$,
 			},
+			state,
 		};
 	},
 });

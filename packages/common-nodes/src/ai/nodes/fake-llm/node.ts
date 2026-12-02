@@ -23,6 +23,7 @@ import { DISABLED_COMPACTION_CONFIG } from '../../features/openai/normalize-comp
 import type { ToolHandle } from '@langflower/node-sdk';
 import {
 	createScriptedFactory,
+	DEFAULT_SCRIPTED_USAGE,
 	parseScriptedTurns,
 	type ScriptedTurn,
 } from '../../features/scripted-chat-completion-stream.js';
@@ -163,6 +164,12 @@ const runFakeImitateCycle = (
 					text,
 				}) satisfies FakeLlmChunk,
 		),
+		{
+			kind: 'usage' as const,
+			provider: bundle.providerId.length > 0 ? bundle.providerId : 'fake',
+			model: bundle.model.length > 0 ? bundle.model : 'fake',
+			...DEFAULT_SCRIPTED_USAGE,
+		} satisfies FakeLlmChunk,
 		{
 			kind: 'response' as const,
 			text: buildResponse(bundle.prompt, bundle.feedback),

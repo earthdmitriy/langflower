@@ -179,7 +179,10 @@ describe('common-openai-llm', () => {
 		const previewEvent = await previewPromise;
 		sub.unsubscribe();
 
-		const ports = chunks.map((chunk) => chunk.portId);
+		// `usage` is its own lane, not part of the reasoning → draft → response order.
+		const ports = chunks
+			.map((chunk) => chunk.portId)
+			.filter((portId) => portId !== 'usage');
 		const firstDraft = ports.indexOf('draftResponse');
 		const firstResponse = ports.indexOf('response');
 
@@ -199,6 +202,16 @@ describe('common-openai-llm', () => {
 			.map((chunk) => String(chunk.value))
 			.join('');
 		expect(reasoningText).toBe('Plan a haiku');
+
+		// The mocked stream reported no usage: the record says so, with nulls.
+		const usageValues = chunks
+			.filter((chunk) => chunk.portId === 'usage')
+			.map((chunk) => chunk.value);
+		expect(usageValues).toHaveLength(1);
+		expect(usageValues[0]).toMatchObject({
+			inputTokens: null,
+			outputTokens: null,
+		});
 
 		const draftText = chunks
 			.filter((chunk) => chunk.portId === 'draftResponse')

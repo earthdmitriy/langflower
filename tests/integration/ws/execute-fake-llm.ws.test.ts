@@ -72,7 +72,10 @@ describe('execute fake-llm (WS bridge)', () => {
 		expect(output[3].value).toMatch(/^Final:/);
 		expect(String(output[3].value)).toContain('Write a haiku');
 
-		const ports = chunks.map((chunk) => chunk.portId);
+		// `usage` is its own lane, not part of the reasoning → draft → response order.
+		const ports = chunks
+			.map((chunk) => chunk.portId)
+			.filter((portId) => portId !== 'usage');
 		const firstDraft = ports.indexOf('draftResponse');
 		const firstResponse = ports.indexOf('response');
 
@@ -93,6 +96,13 @@ describe('execute fake-llm (WS bridge)', () => {
 			.map((chunk) => String(chunk.value))
 			.join('');
 		expect(reasoningText).toContain('Write a haiku');
+
+		const usage = chunks.filter((chunk) => chunk.portId === 'usage');
+		expect(usage).toHaveLength(1);
+		expect(usage[0]?.value).toMatchObject({
+			inputTokens: 10,
+			outputTokens: 5,
+		});
 
 		await interruptRunner(client);
 	});

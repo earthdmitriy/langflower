@@ -180,7 +180,10 @@ describe('common-fake-llm', () => {
 		const previewEvent = await previewPromise;
 		sub.unsubscribe();
 
-		const ports = chunks.map((chunk) => chunk.portId);
+		// `usage` is its own lane, not part of the reasoning → draft → response order.
+		const ports = chunks
+			.map((chunk) => chunk.portId)
+			.filter((portId) => portId !== 'usage');
 		const firstDraft = ports.indexOf('draftResponse');
 		const firstResponse = ports.indexOf('response');
 
@@ -195,6 +198,18 @@ describe('common-fake-llm', () => {
 				.every((p) => p === 'draftResponse'),
 		).toBe(true);
 		expect(ports.filter((p) => p === 'response')).toEqual(['response']);
+		expect(
+			chunks
+				.filter((chunk) => chunk.portId === 'usage')
+				.map((chunk) => chunk.value),
+		).toEqual([
+			{
+				provider: 'fake',
+				model: 'fake',
+				inputTokens: 10,
+				outputTokens: 5,
+			},
+		]);
 
 		const reasoningText = chunks
 			.filter((chunk) => chunk.portId === 'reasoning')

@@ -9,6 +9,10 @@ import {
 	classifyContextLengthError,
 	ContextLengthExceededError,
 } from './context-length-error.js';
+import {
+	isStreamOptionsRejection,
+	mapCompletionUsage,
+} from './map-completion-usage.js';
 import type { OpenAiProviderCredentials } from './openai-credentials.js';
 import {
 	toOpenAiMessages,
@@ -185,12 +189,19 @@ export const createChatCompletionStream = (deps: {
 
 		let stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
 
-		try {
-			stream = (await client.chat.completions.create(
+		const openStream = async (
+			includeUsage: boolean,
+		): Promise<
+			AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>
+		> =>
+			(await client.chat.completions.create(
 				{
 					model,
 					messages,
 					stream: true,
+					...(includeUsage
+						? { stream_options: { include_usage: true } }
+						: {}),
 					...(tools !== undefined ? { tools } : {}),
 					...(args.frequency_penalty !== undefined
 						? { frequency_penalty: args.frequency_penalty }
@@ -206,6 +217,19 @@ export const createChatCompletionStream = (deps: {
 					signal: args.signal as AbortSignal | undefined,
 				},
 			)) as AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
+
+		try {
+			try {
+				stream = await openStream(true);
+			} catch (error) {
+				// Some local servers reject `stream_options`. Ask once more
+				// without it; the completion then reports no usage.
+				if (!isStreamOptionsRejection(error)) {
+					throw error;
+				}
+
+				stream = await openStream(false);
+			}
 		} catch (error) {
 			const contextError = classifyContextLengthError(error);
 
@@ -219,9 +243,15 @@ export const createChatCompletionStream = (deps: {
 		async function* iterate(): AsyncGenerator<ChatCompletionStreamChunk> {
 			let fullText = '';
 			let lastFinishReason: ChatCompletionFinishReason | undefined;
+			let providerUsage: OpenAI.CompletionUsage | null | undefined;
 			const toolAcc = new Map<number, ToolCallAccumulator>();
 
 			for await (const chunk of stream) {
+				// The usage chunk arrives last, with an empty `choices`.
+				if (chunk.usage !== null && chunk.usage !== undefined) {
+					providerUsage = chunk.usage;
+				}
+
 				const choice = chunk.choices[0];
 				if (choice?.finish_reason !== undefined) {
 					lastFinishReason = mapFinishReason(choice.finish_reason);
@@ -262,6 +292,7 @@ export const createChatCompletionStream = (deps: {
 				kind: 'done',
 				text: fullText,
 				finishReason: lastFinishReason ?? 'unknown',
+				usage: mapCompletionUsage(providerUsage),
 				...(tool_calls.length > 0 ? { tool_calls } : {}),
 			};
 		}

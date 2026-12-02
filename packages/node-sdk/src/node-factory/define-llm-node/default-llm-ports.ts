@@ -15,6 +15,8 @@ import {
 } from './steer-control.js';
 import type { LlmRecoveryNotice } from './recovery-notice.js';
 import { RECOVERY_PORT_ID } from './recovery-notice.js';
+import type { LlmUsageRecord } from './usage-record.js';
+import { USAGE_PORT_ID } from './usage-record.js';
 
 /** Port ids that every LLM-class node must expose (inventory + observability). */
 export const LLM_INVENTORY_INPUT_PORT_IDS = [
@@ -23,6 +25,15 @@ export const LLM_INVENTORY_INPUT_PORT_IDS = [
 ] as const;
 
 export const LLM_INVENTORY_OUTPUT_PORT_IDS = ['toolLog', 'recovery'] as const;
+
+/**
+ * Output ids an author may not declare. `usage` is optional: a node that does
+ * not pass `usage$` has no such port and reports no consumption.
+ */
+export const LLM_RESERVED_OUTPUT_PORT_IDS = [
+	...LLM_INVENTORY_OUTPUT_PORT_IDS,
+	USAGE_PORT_ID,
+] as const;
 
 /**
  * `toolLog` port value. A string is the text line. When a tool call staged
@@ -52,6 +63,12 @@ export type LlmInventoryOutputStreams = {
 	>;
 	readonly recovery$: StatefulObservable<
 		LlmRecoveryNotice,
+		unknown,
+		PortMeta | undefined
+	>;
+	/** One record per provider completion. Omit and the node has no `usage` port. */
+	readonly usage$?: StatefulObservable<
+		LlmUsageRecord,
 		unknown,
 		PortMeta | undefined
 	>;
@@ -96,7 +113,8 @@ export const defaultLlmInventoryInputs = (
 };
 
 /**
- * Configure the shared LLM inventory outputs (`toolLog`, `recovery`).
+ * Configure the shared LLM inventory outputs (`toolLog`, `recovery`, and
+ * `usage` when the node supplies it).
  */
 export const defaultLlmInventoryOutputs = (
 	configure: typeof configureOutput,
@@ -114,4 +132,15 @@ export const defaultLlmInventoryOutputs = (
 		hidden: true,
 		feed: { role: 'recovery', streaming: true },
 	}),
+	...(streams.usage$ !== undefined
+		? [
+				configure(USAGE_PORT_ID, streams.usage$, {
+					description:
+						'Token consumption of each model call: provider, model, input and output tokens. Counts are null when the provider reports none.',
+					wireType: 'any',
+					// Not in the work log: eval reads these from the session file.
+					feed: { role: 'none' },
+				}),
+			]
+		: []),
 ];

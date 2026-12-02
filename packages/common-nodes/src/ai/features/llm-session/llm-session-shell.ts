@@ -14,11 +14,16 @@ import {
 	type ChatCompletionUserTurn,
 } from '../chat-completion-stream.js';
 import {
+	foldLlmUsage,
+	isLlmUsageRecord,
 	toLlmRecoveryPortValue,
+	toLlmUsagePortValue,
 	type LlmInventoryInputs,
 	type LlmRecoveryNotice,
+	type LlmUsageRecord,
 	type SteerControlPayload,
 } from '@langflower/node-sdk/llm';
+import { readUsageLog, usageLogToJson } from './usage-state.js';
 import type { PortMeta } from '@langflower/node-sdk';
 import { toolLogPortValue } from '../llm-loop/run-llm-loop.js';
 import {
@@ -164,6 +169,7 @@ type StandardLlmAgentChunk =
 			readonly files?: readonly HitlUploadedFile[];
 	  }
 	| ({ readonly kind: 'recoveryNotice' } & LlmRecoveryNotice)
+	| ({ readonly kind: 'usage' } & LlmUsageRecord)
 	| { readonly kind: 'response'; readonly text: string }
 	| {
 			readonly kind: 'historySync';
@@ -435,6 +441,11 @@ const demuxLlmAgentPorts = <Deps, Meta extends PortMeta | undefined>(
 			return toLlmRecoveryPortValue(notice);
 		}),
 	),
+	usage$: cycle$.pipeValue(
+		demuxByKind('usage', (chunk) =>
+			toLlmUsagePortValue(asKind<StandardLlmAgentChunk, 'usage'>(chunk)),
+		),
+	),
 	response$: cycle$.pipeValue(
 		demuxByKind(
 			'response',
@@ -619,8 +630,9 @@ const readChatMessage = (
 };
 
 /**
- * `{ history }` or `{ history, runId }`. Any other shape is refused. `runId` is
- * the run that committed the history; a state saved before it existed has none.
+ * `{ history }`, optionally with `runId` and `usage`. Any other shape is
+ * refused. `runId` is the run that committed the history; a state saved before
+ * it existed has none. `usage` is the consumption log; absent in older states.
  */
 const readPersistedHistory = (
 	value: NodeStateJson,
@@ -628,6 +640,7 @@ const readPersistedHistory = (
 	| {
 			readonly history: readonly ChatCompletionMessage[];
 			readonly runId?: string;
+			readonly usage: readonly LlmUsageRecord[];
 	  }
 	| undefined => {
 	if (!isJsonObject(value)) {
@@ -636,8 +649,11 @@ const readPersistedHistory = (
 
 	const keys = Object.keys(value);
 	const runId = value['runId'];
+	const usage = readUsageLog(value['usage']);
 	if (
-		!keys.every((key) => key === 'history' || key === 'runId') ||
+		!keys.every(
+			(key) => key === 'history' || key === 'runId' || key === 'usage',
+		) ||
 		!keys.includes('history') ||
 		(runId !== undefined && typeof runId !== 'string')
 	) {
@@ -660,8 +676,8 @@ const readPersistedHistory = (
 	}
 
 	return typeof runId === 'string'
-		? { history: messages, runId }
-		: { history: messages };
+		? { history: messages, runId, usage }
+		: { history: messages, usage };
 };
 
 const toolCallToJson = (call: {
@@ -717,9 +733,11 @@ const messageToJson = (message: ChatCompletionMessage): JsonObject => {
 const historyToState = (
 	history: readonly ChatCompletionMessage[],
 	runId: string | undefined,
+	usage: readonly LlmUsageRecord[],
 ): NodeStateJson => ({
 	history: history.map(messageToJson),
 	...(runId !== undefined ? { runId } : {}),
+	...(usage.length > 0 ? { usage: usageLogToJson(usage) } : {}),
 });
 
 /**
@@ -787,12 +805,34 @@ export const createLlmSessionCycle$ = <
 	/** The run that committed the restored history. */
 	let pendingRunId: string | undefined;
 	const persisted$ = new Subject<NodeStateJson>();
+	/** Every completion this node made in the session, across runs. Append-only. */
+	let usageLog: readonly LlmUsageRecord[] = [];
+	/** The last history a turn committed; usage persists beside it mid-turn. */
+	let committed:
+		| {
+				readonly history: readonly ChatCompletionMessage[];
+				readonly runId: string | undefined;
+		  }
+		| undefined;
 
 	const commitHistory = (
 		history: readonly ChatCompletionMessage[],
 		runId: string | undefined,
 	): void => {
-		persisted$.next(historyToState(history, runId));
+		committed = { history, runId };
+		persisted$.next(historyToState(history, runId, usageLog));
+	};
+
+	// Persisted as it arrives, not at turn end: a stopped run was still billed.
+	const recordUsage = (record: LlmUsageRecord): void => {
+		usageLog = [...usageLog, toLlmUsagePortValue(record)];
+		persisted$.next(
+			historyToState(
+				committed?.history ?? [],
+				committed?.runId,
+				usageLog,
+			),
+		);
 	};
 
 	const freshSession = (
@@ -856,6 +896,8 @@ export const createLlmSessionCycle$ = <
 		pendingRunId = undefined;
 		if (incoming === null) {
 			pendingHistory = undefined;
+			usageLog = [];
+			committed = undefined;
 			return { ok: true };
 		}
 
@@ -868,8 +910,18 @@ export const createLlmSessionCycle$ = <
 			};
 		}
 
+		usageLog = persisted.usage;
+		// A usage-only state carries no transcript; the node starts fresh.
+		if (persisted.history.length === 0) {
+			pendingHistory = undefined;
+			committed = undefined;
+			state = undefined;
+			return { ok: true };
+		}
+
 		pendingHistory = persisted.history;
 		pendingRunId = persisted.runId;
+		committed = { history: persisted.history, runId: persisted.runId };
 		// Drop the live cycle so the next creation is the
 		// `state === undefined` branch and consumes this transcript.
 		// A later prep change still builds a fresh session.
@@ -908,6 +960,9 @@ export const createLlmSessionCycle$ = <
 			}
 
 			if (context.resetSessionOnInput === true && !isBlankTurn(raw)) {
+				// The transcript restarts; what it cost stays, folded to totals so a
+				// node called in a loop does not grow the log without bound.
+				usageLog = foldLlmUsage(usageLog);
 				session = freshSession(prep, primeTurn0);
 				commitHistory(session.history, context.toolCtx?.runId);
 			}
@@ -923,6 +978,13 @@ export const createLlmSessionCycle$ = <
 			).pipe(
 				map((next) => {
 					state = next;
+					if (
+						next.emitted?.kind === 'usage' &&
+						isLlmUsageRecord(next.emitted)
+					) {
+						recordUsage(next.emitted);
+					}
+
 					return next;
 				}),
 				tap({
@@ -1088,8 +1150,14 @@ export const bindLlmAgentSession = <
 	);
 
 	// 4. demux
-	const { reasoning$, draftResponse$, toolLog$, recovery$, response$ } =
-		demuxLlmAgentPorts(cycle$);
+	const {
+		reasoning$,
+		draftResponse$,
+		toolLog$,
+		recovery$,
+		usage$,
+		response$,
+	} = demuxLlmAgentPorts(cycle$);
 
 	// 5. outputs
 	return {
@@ -1111,7 +1179,7 @@ export const bindLlmAgentSession = <
 				feed: { role: 'result' },
 			}),
 		],
-		inventoryOutputs: { toolLog$, recovery$ },
+		inventoryOutputs: { toolLog$, recovery$, usage$ },
 		state,
 	};
 };

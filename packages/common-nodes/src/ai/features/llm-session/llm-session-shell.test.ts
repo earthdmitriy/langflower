@@ -218,6 +218,13 @@ type AgentContext = {
 };
 
 type TurnChunk =
+	| {
+			readonly kind: 'usage';
+			readonly provider: string;
+			readonly model: string;
+			readonly inputTokens: number | null;
+			readonly outputTokens: number | null;
+	  }
 	| { readonly kind: 'response'; readonly text: string }
 	| { readonly kind: 'toolLog'; readonly text: string }
 	| {
@@ -833,6 +840,237 @@ describe('createLlmSessionCycle$ node state', () => {
 		expect(subAgentNode.uiSchema.map((item) => item.field)).not.toContain(
 			'resetSessionOnInput',
 		);
-		expect(subAgentNode.getInstance().state).toBeUndefined();
+		// Sub-Agent keeps no transcript: its only state is the usage log.
+		const subAgentState = subAgentNode.getInstance().state;
+		expect(subAgentState?.restore({ usage: [] })).toEqual({ ok: true });
+		expect(subAgentState?.restore({ history: [] })).toMatchObject({
+			ok: false,
+		});
+	});
+});
+
+describe('createLlmSessionCycle$ usage log', () => {
+	const usageChunk = (
+		inputTokens: number | null,
+		outputTokens: number | null,
+	) =>
+		({
+			kind: 'usage',
+			provider: 'p',
+			model: 'm',
+			inputTokens,
+			outputTokens,
+		}) as const;
+	const record = (
+		inputTokens: number | null,
+		outputTokens: number | null,
+	) => ({
+		provider: 'p',
+		model: 'm',
+		inputTokens,
+		outputTokens,
+	});
+
+	it('persists usage as it arrives, before the turn commits', () => {
+		const gate = new Subject<TurnChunk>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'original' },
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () => gate.asObservable(),
+		});
+
+		gate.next(usageChunk(7, 3));
+
+		// No history has committed yet: the state carries an empty transcript.
+		expect(cycle.persisted).toEqual([
+			{ history: [], usage: [record(7, 3)] },
+		]);
+		cycle.stop();
+	});
+
+	it('keeps the usage of a turn that never completes', () => {
+		const gate = new Subject<TurnChunk>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'original' },
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () => gate.asObservable(),
+		});
+
+		gate.next(usageChunk(1, 1));
+		cycle.cycleSub.unsubscribe();
+
+		expect(cycle.persisted).toHaveLength(1);
+		cycle.persistSub.unsubscribe();
+	});
+
+	it('appends one record per completion and saves them with the committed history', () => {
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'original' },
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () =>
+				of(usageChunk(10, 2), usageChunk(null, null), {
+					kind: 'response' as const,
+					text: 't0',
+				}),
+		});
+
+		const last = cycle.persisted[cycle.persisted.length - 1];
+		expect(last).toEqual({
+			history: [
+				{ role: 'system', content: 'sys' },
+				{ role: 'user', content: 'original' },
+				{ role: 'assistant', content: 't0' },
+			],
+			usage: [record(10, 2), record(null, null)],
+		});
+		cycle.stop();
+	});
+
+	it('restores the stored log and appends to it', () => {
+		const gate = new Subject<TurnChunk>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'new' },
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () => gate.asObservable(),
+			beforeStart: (hook) => {
+				expect(
+					hook.restore({
+						history: [{ role: 'system', content: 'FROZEN' }],
+						usage: [record(4, 4)],
+					}),
+				).toEqual({ ok: true });
+			},
+		});
+
+		gate.next(usageChunk(5, 5));
+
+		expect(cycle.persisted[0]).toEqual({
+			history: [{ role: 'system', content: 'FROZEN' }],
+			usage: [record(4, 4), record(5, 5)],
+		});
+		cycle.stop();
+	});
+
+	it('drops a malformed log and still restores the history', () => {
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'new' },
+			prelude: (context) => agentPrelude(context.prompt),
+			beforeStart: (hook) => {
+				expect(
+					hook.restore({
+						history: [{ role: 'system', content: 'FROZEN' }],
+						usage: [{ provider: 'p', model: 'm', inputTokens: -1 }],
+					}),
+				).toEqual({ ok: true });
+			},
+		});
+
+		expect(cycle.seen[0]?.history[0]).toEqual({
+			role: 'system',
+			content: 'FROZEN',
+		});
+		expect(JSON.stringify(cycle.persisted)).not.toContain('"usage"');
+		cycle.stop();
+	});
+
+	it('restore(null) clears the log', () => {
+		const gate = new Subject<TurnChunk>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'new' },
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () => gate.asObservable(),
+			beforeStart: (hook) => {
+				hook.restore({
+					history: [{ role: 'system', content: 'FROZEN' }],
+					usage: [record(4, 4)],
+				});
+				hook.restore(null);
+			},
+		});
+
+		gate.next(usageChunk(1, 2));
+
+		expect(cycle.persisted[0]).toEqual({
+			history: [],
+			usage: [record(1, 2)],
+		});
+		cycle.stop();
+	});
+
+	it('treats a usage-only state as a fresh transcript and keeps the log', () => {
+		const gate = new Subject<TurnChunk>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'new' },
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () => gate.asObservable(),
+			beforeStart: (hook) => {
+				expect(
+					hook.restore({ history: [], usage: [record(4, 4)] }),
+				).toEqual({ ok: true });
+			},
+		});
+
+		expect(cycle.seen[0]?.history).toEqual(agentPrelude('new'));
+		gate.next(usageChunk(1, 1));
+		expect(cycle.persisted[0]).toEqual({
+			history: [],
+			usage: [record(4, 4), record(1, 1)],
+		});
+		cycle.stop();
+	});
+
+	it('resetSessionOnInput drops the transcript and folds the log to totals', () => {
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: {
+				maxFeedbackTurns: 0,
+				prompt: 'original',
+				resetSessionOnInput: true,
+			},
+			prelude: (context) => agentPrelude(context.prompt),
+			beforeStart: (hook) => {
+				hook.restore({
+					history: [{ role: 'system', content: 'FROZEN' }],
+					usage: [record(4, 4), record(1, 1)],
+				});
+			},
+		});
+
+		cycle.turns$.next('   ');
+		expect(cycle.persisted).toHaveLength(1);
+
+		cycle.turns$.next('fresh input');
+
+		expect(cycle.persisted).toContainEqual({
+			history: agentPrelude('original'),
+			usage: [{ ...record(5, 5), completions: 2 }],
+		});
+		cycle.stop();
+	});
+
+	it('resetSessionOnInput off keeps every record', () => {
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: { maxFeedbackTurns: 0, prompt: 'original' },
+			prelude: (context) => agentPrelude(context.prompt),
+			beforeStart: (hook) => {
+				hook.restore({
+					history: [{ role: 'system', content: 'FROZEN' }],
+					usage: [record(4, 4), record(1, 1)],
+				});
+			},
+		});
+
+		cycle.turns$.next('fresh input');
+
+		expect(JSON.stringify(cycle.persisted)).not.toContain('completions');
+		cycle.stop();
 	});
 });

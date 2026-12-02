@@ -1,4 +1,5 @@
 import type { HitlUploadedFile } from '@langflower/node-sdk';
+import type { LlmUsageCounts } from '@langflower/node-sdk/llm';
 import type { ReasoningEffortValue } from './openai/normalize-reasoning-effort.js';
 
 /**
@@ -72,6 +73,8 @@ export type ChatCompletionStreamChunk =
 			readonly text: string;
 			readonly tool_calls?: readonly ChatCompletionToolCall[];
 			readonly finishReason?: ChatCompletionFinishReason;
+			/** Absent only for hand-written test factories. */
+			readonly usage?: LlmUsageCounts;
 	  };
 
 export type CreateChatCompletionStreamArgs = {

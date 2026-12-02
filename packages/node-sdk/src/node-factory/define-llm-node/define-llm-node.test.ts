@@ -183,3 +183,82 @@ describe('defineLlmNode', () => {
 		expect(instance.state).toBe(hooks[1]);
 	});
 });
+
+describe('defineLlmNode usage port', () => {
+	const build = (withUsage: boolean) =>
+		defineLlmNode({
+			type: withUsage ? 'test-llm-usage' : 'test-llm-no-usage',
+			displayName: 'Test LLM usage',
+			category: 'AI',
+			uiSchema: [] as const,
+			bind(_ctx, { makeInput, configureOutput }, _inventory) {
+				const prompt = makeInput<string>('userPrompt', {
+					name: 'userPrompt',
+					wireType: 'string',
+					defaultValue: '',
+				});
+				const stream$ = idle$();
+
+				return {
+					inputs: [prompt],
+					outputs: [
+						configureOutput('response', stream$, {
+							wireType: 'string',
+						}),
+					],
+					inventoryOutputs: {
+						toolLog$: stream$,
+						recovery$: stream$,
+						...(withUsage ? { usage$: stream$ } : {}),
+					},
+				};
+			},
+		});
+
+	it('adds a visible usage output that stays out of the work log when usage$ is passed', () => {
+		const meta = build(true).outputsConfigs.find(
+			(config) => config.portId === 'usage',
+		);
+
+		expect(meta).toBeDefined();
+		expect(meta?.hidden).toBeUndefined();
+		expect(meta?.feed?.role).toBe('none');
+	});
+
+	it('has no usage output when usage$ is omitted', () => {
+		const ids = build(false).outputsConfigs.map((config) =>
+			String(config.portId),
+		);
+
+		expect(ids).not.toContain('usage');
+		expect(ids).toContain('toolLog');
+		expect(ids).toContain('recovery');
+	});
+
+	it('refuses an author-declared usage output', () => {
+		expect(() =>
+			defineLlmNode({
+				type: 'test-llm-dup-usage',
+				displayName: 'Dup usage',
+				category: 'AI',
+				uiSchema: [] as const,
+				bind(_ctx, { configureOutput }, _inventory) {
+					const stream$ = idle$();
+
+					return {
+						inputs: [],
+						outputs: [
+							configureOutput('usage', stream$, {
+								wireType: 'any',
+							}),
+						],
+						inventoryOutputs: {
+							toolLog$: stream$,
+							recovery$: stream$,
+						},
+					};
+				},
+			}),
+		).toThrow(/usage/);
+	});
+});

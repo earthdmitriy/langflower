@@ -18,7 +18,7 @@ import {
 	defaultLlmInventoryInputs,
 	defaultLlmInventoryOutputs,
 	LLM_INVENTORY_INPUT_PORT_IDS,
-	LLM_INVENTORY_OUTPUT_PORT_IDS,
+	LLM_RESERVED_OUTPUT_PORT_IDS,
 	type LlmInventoryInputs,
 	type LlmInventoryOutputStreams,
 } from './default-llm-ports.js';
@@ -66,7 +66,7 @@ const assertNoInventoryInputs = (inputs: readonly InputConfig[]): void => {
 };
 
 const assertNoInventoryOutputs = (outputs: readonly OutputConfig[]): void => {
-	const inventoryIds = new Set<string>(LLM_INVENTORY_OUTPUT_PORT_IDS);
+	const inventoryIds = new Set<string>(LLM_RESERVED_OUTPUT_PORT_IDS);
 	const duplicates = outputs
 		.map(portIdOf)
 		.filter((portId) => inventoryIds.has(portId));
@@ -159,3 +159,13 @@ export {
 	type LlmRecoveryNoticeCode,
 	type LlmRecoveryRetryReason,
 } from './recovery-notice.js';
+
+export {
+	USAGE_PORT_ID,
+	UNKNOWN_LLM_USAGE,
+	foldLlmUsage,
+	isLlmUsageRecord,
+	toLlmUsagePortValue,
+	type LlmUsageCounts,
+	type LlmUsageRecord,
+} from './usage-record.js';

@@ -80,8 +80,12 @@ Project product data for Langflower lives under **`.langflower/`**.
   OpenAI, Fake, Review, and Critique persist `{ history }` through the
   state hook (`persist$` + `restore` on the bind result, stored under the
   node id in `nodeStates`). Repeat persists `{ nextIndex, done, count }`
-  after each slot that has already left the node. Sub-Agent has no hook:
-  its result is a tool call on the parent agent's transcript. A custom
+  after each slot that has already left the node. Sub-Agent keeps no
+  transcript (its result is a tool call on the parent agent's transcript);
+  its hook persists only `{ usage }`. Every LLM node logs one token-usage
+  record per model call (`usage` output, hidden from the feed) into the
+  session file; counts are `null` when the provider reports none. Reset
+  session on input keeps that spend but folds it to one total per model. A custom
   node uses the same hook: emit the full JSON value, accept `null` or
   that JSON in `restore`. No session bound means nothing is written.
   **Reset session on input** is a node parameter (default off), not the

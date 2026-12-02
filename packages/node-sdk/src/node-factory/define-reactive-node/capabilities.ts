@@ -1,5 +1,6 @@
 import type { ToolHandle } from '../define-tool-registrations/tool-handle.js';
 import type { HitlUploadedFile } from './hitl-config.js';
+import type { LlmUsageCounts } from '../define-llm-node/usage-record.js';
 
 export const NODE_CAPABILITY_IDS = [
 	'chat',
@@ -182,6 +183,8 @@ type CapabilityChatChunk =
 			readonly tool_calls?: readonly CapabilityChatToolCall[];
 			readonly finishReason?:
 				'stop' | 'length' | 'tool_calls' | 'content_filter' | 'unknown';
+			/** What the provider reported for this completion. */
+			readonly usage?: LlmUsageCounts;
 	  };
 
 export type CapabilityEmbed = (args: {

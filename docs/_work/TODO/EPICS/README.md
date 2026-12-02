@@ -13,7 +13,8 @@ The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
 Unscheduled: [External harness CLI](external-harness-cli.md),
-[Eval kit](eval-kit.md),
+[Eval kit](eval-kit.md) with its prerequisite
+[LLM usage port](llm-usage-port.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
 [Dynamic agent swarm](dynamic-agent-swarm.md),
 [Dynamic pipelines](dynamic-pipelines.md). Epics 51 (multimodal), 52 (loop

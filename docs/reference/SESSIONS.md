@@ -217,8 +217,18 @@ hook from `bind`:
 OpenAI, Fake, Review, and Critique persist `{ history }` when a turn
 completes. Repeat persists `{ nextIndex, done, count }` after each slot
 that has already left the node, and the next Run continues the remainder.
-Sub-Agent has no hook: its result is a tool call on the parent agent's
-transcript.
+Sub-Agent keeps no transcript (its result is a tool call on the parent
+agent's transcript), so its hook persists `{ usage }` only.
+
+Those four nodes also persist `usage`, an append-only log with one record per
+model completion: `{ provider, model, inputTokens, outputTokens,
+cachedInputTokens?, reasoningTokens?, completions? }`. The log is written as
+each record arrives, so a stopped run keeps what it spent. Counts are `null`
+when the provider reported none; they are never estimated. Eval reads this log
+from the session file. `Reset session on input` keeps the spend but folds the
+log to one total per provider + model (`completions` counts the calls folded
+in), so a node called in a loop stays small. `restore(null)` clears it. See
+[LLM_NODES § Usage](LLM_NODES.md#usage-port).
 `Reset session on input` is an Inspector parameter on those four nodes
 (default off). It drops that node’s stored transcript on the next run when
 a new turn input arrives. It is not the session Reset button.

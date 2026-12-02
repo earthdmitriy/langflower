@@ -1,4 +1,7 @@
-import type { SteerControlPayload } from '@langflower/node-sdk/llm';
+import type {
+	LlmUsageCounts,
+	SteerControlPayload,
+} from '@langflower/node-sdk/llm';
 import { isSteerControlPause } from '@langflower/node-sdk/llm';
 import {
 	catchError,
@@ -41,6 +44,7 @@ export type ProviderStreamFact =
 			readonly text: string;
 			readonly toolCalls?: readonly ChatCompletionToolCall[];
 			readonly finishReason?: ChatCompletionFinishReason;
+			readonly usage?: LlmUsageCounts;
 	  }
 	| { readonly kind: 'provider.paused' }
 	| { readonly kind: 'provider.idle'; readonly idleMs: number }
@@ -80,6 +84,7 @@ const toProviderStreamFact = (
 				...(chunk.finishReason !== undefined
 					? { finishReason: chunk.finishReason }
 					: {}),
+				...(chunk.usage !== undefined ? { usage: chunk.usage } : {}),
 			};
 	}
 };

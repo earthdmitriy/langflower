@@ -2,8 +2,10 @@ import type { HitlUploadedFile, ToolHandle } from '@langflower/node-sdk';
 import {
 	isSteerControlContinue,
 	isSteerControlPause,
+	UNKNOWN_LLM_USAGE,
 	type LlmRecoveryNotice,
 	type LlmRecoveryRetryReason,
+	type LlmUsageRecord,
 	type SteerControlPayload,
 	type ToolLogFeedValue,
 } from '@langflower/node-sdk/llm';
@@ -88,6 +90,7 @@ export type SharedLlmLoopChunk =
 			readonly files?: readonly HitlUploadedFile[];
 	  }
 	| ({ readonly kind: 'recoveryNotice' } & LlmRecoveryNotice)
+	| ({ readonly kind: 'usage' } & LlmUsageRecord)
 	| {
 			readonly kind: 'historySync';
 			readonly messages: readonly ChatCompletionMessage[];
@@ -725,36 +728,55 @@ const providerFactPackets = <Chunk>(
 			});
 		case 'provider.failed':
 			return recoveryPackets(frame.state, fact.failure, options);
-		case 'provider.done': {
-			if (isOutputTruncation(fact)) {
-				const incomplete =
-					(fact.toolCalls?.length ?? 0) > 0 &&
-					isIncompleteToolCallJson(fact.toolCalls ?? []);
-				const reason =
-					fact.finishReason === 'length'
-						? 'Provider finished with finish_reason=length (output truncated).'
-						: 'Provider finished with incomplete tool-call JSON (output truncated).';
-				const detail = incomplete
-					? `${reason} Incomplete tool arguments will not be executed.`
-					: reason;
-				return truncationRecoveryPackets(frame.state, options, detail);
-			}
-
-			const calls = narrowToHandover(
-				fact.toolCalls ?? [],
-				handoverAvailable(options),
+		case 'provider.done':
+			// Every completion is billed, including a truncated one.
+			return concat(
+				of(usagePacket<Chunk>(fact, options)),
+				completionPackets(frame, fact, options),
 			);
-			const decision = options.policy.decideCompletion({
-				state: frame.state,
-				text:
-					fact.text.length > 0
-						? fact.text
-						: frame.state.partial.draft,
-				toolCalls: calls,
-			});
-			return decisionPackets(frame.state, decision);
-		}
 	}
+};
+
+const usagePacket = <Chunk>(
+	fact: Extract<ProviderStreamFact, { readonly kind: 'provider.done' }>,
+	options: RunLlmLoopOptions<Chunk>,
+): LlmLoopPacket<Chunk> =>
+	emit<Chunk>({
+		kind: 'usage',
+		provider: options.providerId,
+		model: options.model,
+		...(fact.usage ?? UNKNOWN_LLM_USAGE),
+	});
+
+const completionPackets = <Chunk>(
+	frame: ProviderFrame,
+	fact: Extract<ProviderStreamFact, { readonly kind: 'provider.done' }>,
+	options: RunLlmLoopOptions<Chunk>,
+): Observable<LlmLoopPacket<Chunk>> => {
+	if (isOutputTruncation(fact)) {
+		const incomplete =
+			(fact.toolCalls?.length ?? 0) > 0 &&
+			isIncompleteToolCallJson(fact.toolCalls ?? []);
+		const reason =
+			fact.finishReason === 'length'
+				? 'Provider finished with finish_reason=length (output truncated).'
+				: 'Provider finished with incomplete tool-call JSON (output truncated).';
+		const detail = incomplete
+			? `${reason} Incomplete tool arguments will not be executed.`
+			: reason;
+		return truncationRecoveryPackets(frame.state, options, detail);
+	}
+
+	const calls = narrowToHandover(
+		fact.toolCalls ?? [],
+		handoverAvailable(options),
+	);
+	const decision = options.policy.decideCompletion({
+		state: frame.state,
+		text: fact.text.length > 0 ? fact.text : frame.state.partial.draft,
+		toolCalls: calls,
+	});
+	return decisionPackets(frame.state, decision);
 };
 
 const decisionPackets = <Chunk>(

@@ -1,5 +1,5 @@
 import { contextSymbol } from '@langflower/node-sdk';
-import type { ToolHandle } from '@langflower/node-sdk';
+import type { NodeStateJson, ToolHandle } from '@langflower/node-sdk';
 import type {
 	CreateChatCompletionStream,
 	CreateChatCompletionStreamArgs,
@@ -145,6 +145,54 @@ describe('common-sub-agent', () => {
 		);
 		expect(text).toContain('Research line A\nand keep newlines');
 		expect(text).toContain('[skill:explore]');
+	});
+
+	it('persists each completion of an invoke as { usage } and nothing else', async () => {
+		const reporting: CreateChatCompletionStream = async () =>
+			(async function* () {
+				yield {
+					kind: 'done' as const,
+					text: 'ok',
+					usage: { inputTokens: 7, outputTokens: 2 },
+				};
+			})();
+		const runtime = new RuntimeFacade({ log: false });
+		const sub = subAgentNode.getInstance();
+		const persisted: NodeStateJson[] = [];
+		sub.state?.persist$.subscribe((value) => {
+			persisted.push(value);
+		});
+
+		runtime.editor.addNode({
+			nodeId: 'explorer',
+			inputs: sub.inputs,
+			outputs: sub.outputs,
+			bypassPorts: sub.bypassPorts,
+		});
+
+		const toolsPromise = waitTools(runtime, 'explorer');
+		runtime.runner.start({
+			explorer: subAgentContext('explorer', {}, reporting),
+		});
+
+		const handle = (await toolsPromise)[0]!;
+		await handle.invoke(
+			{ task: 'do it' },
+			{ projectDir: '/tmp', runId: 'test' },
+		);
+
+		expect(persisted).toEqual([
+			{
+				usage: [
+					{
+						provider: 'mock',
+						model: 'mock',
+						inputTokens: 7,
+						outputTokens: 2,
+					},
+				],
+			},
+		]);
 	});
 
 	it('omits skillId from schema when Inspector skills are empty', async () => {
