@@ -130,3 +130,109 @@ describe('createHitlTriggeredNodes$', () => {
 		subscription.unsubscribe();
 	});
 });
+
+const gateDef = (closeOnOutput: boolean): PaletteNodeDefinition =>
+	({
+		...agentDef,
+		type: 'agent',
+		inputsConfigs: [
+			{ dir: 'in', portId: 'prompt', wireType: 'string' },
+			{
+				dir: 'in',
+				portId: 'reply',
+				wireType: 'string',
+				hidden: true,
+				hitl: { title: 'Steer', kind: 'textarea', closeOnOutput },
+			},
+		],
+	}) as unknown as PaletteNodeDefinition;
+
+const okOut = (): PortTelemetry => [
+	'out',
+	nodeId,
+	'ok',
+	{ value: true },
+	0,
+	[],
+	null,
+];
+
+const watchFold = (definition: PaletteNodeDefinition) => {
+	const inputReceived$ = new Subject<InputPortTelemetry>();
+	const outputEmitted$ = new Subject<OutputPortTelemetry>();
+	const executionFeedSnapshot$ =
+		new Subject<ExecutionFeedSnapshotPayload | null>();
+	const workflowSnapshot$ = new Subject<WorkflowCurrentSnapshotPayload>();
+	const paletteSnapshot$ = new Subject<{
+		readonly nodes: readonly PaletteNodeDefinition[];
+	}>();
+	const ids: ReadonlySet<string>[] = [];
+	const subscription = createHitlTriggeredNodes$({
+		workflowSnapshot$,
+		paletteSnapshot$,
+		executionFeedSnapshot$,
+		inputReceived$,
+		outputEmitted$,
+		runnerStarted$: new Subject<RunId>(),
+		runnerStartNodeStarted$: new Subject<RunId>(),
+		runnerDone$: new Subject<unknown>(),
+		runnerInterrupted$: new Subject<unknown>(),
+		hitlOpenLocal$: new Subject<string>(),
+		hitlResolveLocal$: new Subject<string>(),
+	}).subscribe((value) => {
+		ids.push(value);
+	});
+	workflowSnapshot$.next(workflowSnapshot());
+	paletteSnapshot$.next({ nodes: [definition] });
+	return {
+		inputReceived$,
+		outputEmitted$,
+		executionFeedSnapshot$,
+		latest: () => [...ids.at(-1)!],
+		subscription,
+	};
+};
+
+describe('createHitlTriggeredNodes$ closeOnOutput', () => {
+	it('closes the await when the gate emits a value by itself', () => {
+		const fold = watchFold(gateDef(true));
+		fold.executionFeedSnapshot$.next(null);
+
+		fold.inputReceived$.next(promptIn('run') as InputPortTelemetry);
+		expect(fold.latest()).toEqual([nodeId]);
+
+		fold.outputEmitted$.next(okOut() as OutputPortTelemetry);
+		expect(fold.latest()).toEqual([]);
+
+		fold.inputReceived$.next(promptIn('again') as InputPortTelemetry);
+		expect(fold.latest()).toEqual([nodeId]);
+
+		fold.subscription.unsubscribe();
+	});
+
+	it('keeps the await open on output without closeOnOutput', () => {
+		const fold = watchFold(gateDef(false));
+		fold.executionFeedSnapshot$.next(null);
+
+		fold.inputReceived$.next(promptIn('run') as InputPortTelemetry);
+		fold.outputEmitted$.next(okOut() as OutputPortTelemetry);
+		expect(fold.latest()).toEqual([nodeId]);
+
+		fold.subscription.unsubscribe();
+	});
+
+	it('hydrates a finished gate as closed and a running gate as open', () => {
+		const finished = watchFold(gateDef(true));
+		finished.executionFeedSnapshot$.next({
+			...hitlFeedSnapshot(),
+			events: [promptIn('run'), okOut()],
+		});
+		expect(finished.latest()).toEqual([]);
+		finished.subscription.unsubscribe();
+
+		const running = watchFold(gateDef(true));
+		running.executionFeedSnapshot$.next(hitlFeedSnapshot());
+		expect(running.latest()).toEqual([nodeId]);
+		running.subscription.unsubscribe();
+	});
+});

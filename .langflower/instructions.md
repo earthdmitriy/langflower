@@ -36,7 +36,9 @@ contract.
 - `my-nodes/git-diff-tool.ts` — `defineToolRegistrations`; emits `git_diff`
   ToolHandle for agent `tools` ports (on demand).
 - `my-nodes/review-gate.ts` — `defineReactiveNode`; runs `npm run test`,
-  emits on **`ok`** or **`fail`** independently.
+  emits on **`ok`** or **`fail`** independently. While the tests run the
+  composer shows **Steer**: an instruction sent there kills the run and
+  goes out on `fail` (hidden `steer` HITL input, `closeOnOutput`).
 
 `git-diff` / `git-diff-tool` use `child_process` until a shell Cap exists on
 `ExecutionContext`.

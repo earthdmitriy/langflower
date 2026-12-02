@@ -104,6 +104,20 @@ export const hitlReplyReceived = (
 };
 
 /**
+ * True when a value emitted on any output of the node closes its await:
+ * one of its gate HITL controls sets `closeOnOutput` (work that can
+ * finish without a human reply, e.g. Steer on a test gate).
+ */
+export const hitlClosesOnOutput = (
+	definition: PaletteNodeDefinition,
+): boolean =>
+	definition.inputsConfigs.some(
+		(entry) =>
+			entry.portId !== STEER_CONTROL_PORT_ID &&
+			entry.hitl?.closeOnOutput === true,
+	);
+
+/**
  * Soft Pause / Steer fold on inventory `steerControl` (ADR-032).
  * `pause` opens awaiting; `steer` / `resume` close; other values ignored.
  */

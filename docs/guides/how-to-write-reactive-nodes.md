@@ -455,6 +455,14 @@ defaultValue: 1,
 Attach `hitl: { … }` on the reply input. Patterns:
 `packages/common-nodes/src/hitl/*/node.ts`.
 
+The composer opens a node's HITL controls when a wired non-HITL input
+arrives, and closes them when a reply lands on a HITL input. Set
+`closeOnOutput: true` on the control when the node can also finish without
+a reply. A value on any of its outputs then closes the controls too. Example:
+the skeleton `my-nodes/review-gate.ts` exposes a hidden `steer` textarea while
+`npm run test` runs. Steer kills the run and emits the text on `fail`;
+otherwise the test result closes the box.
+
 ---
 
 ## 4. Combining inputs and running work

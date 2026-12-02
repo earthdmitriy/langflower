@@ -141,6 +141,11 @@ the node — copying the custom-node pack does not break it. Host `git` via
 
 - Exclusive ports: pass → emit on `ok`, silent `fail`; fail → emit on
   `fail`, silent `ok`.
+- Long-running gates may offer **Steer**: a hidden HITL textarea input with
+  `closeOnOutput: true`, raced against the run (`race` + `take(1)` inside
+  `switchMap`). Steer kills the run and emits its text on `fail`. Make the
+  run an `Observable` whose teardown kills the process tree. Seed
+  `review-gate.ts` is the pattern.
 - Two honest `ok` shapes — pick from the graph, do not mix them:
     - **Pulse** — seed `review-gate.ts` emits `boolean` `true`
       (`wireType: 'boolean'`). Downstream only needs “passed”.

@@ -69,7 +69,7 @@ Use **`defineReactiveNode`** when you need exclusive multi-output branches
 | ------------------ | ------------------------- | ----------------------------------------- |
 | `git-diff.ts`      | `defineNode`              | One output (`diff`) — default author path |
 | `git-diff-tool.ts` | `defineToolRegistrations` | `tools` pack with on-demand `git_diff`    |
-| `review-gate.ts`   | `defineReactiveNode`      | Independent `ok` / `fail` branches        |
+| `review-gate.ts`   | `defineReactiveNode`      | Independent `ok` / `fail` branches, Steer |
 
 ### `defineNode` (simple)
 
@@ -211,6 +211,21 @@ output does not belong there. Filter it to failures before emit:
 
 A length cap on the raw log is not a filter. The kept text is still
 mostly noise and bloats the next agent turn.
+
+### Steer: skip long work from the composer
+
+A gate that runs for minutes (tests, a build) can let the human skip it
+when the change is obviously wrong. Seed `review-gate.ts` does this:
+
+- a hidden `steer` input with `hitl: { kind: 'textarea', closeOnOutput: true, … }`.
+  `trigger` arriving opens the composer box. `closeOnOutput` closes it when
+  the gate emits by itself.
+- per trigger, `race(runTests$, steer.value$.pipe(take(1)))` inside
+  `switchMap`. The loser is unsubscribed, so Steer kills the run and its
+  text goes out on `fail`, the port that feeds the agent.
+- the test run is an `Observable` whose teardown kills the process tree
+  (`taskkill /T /F` on Windows; process-group kill elsewhere). Steer, a
+  new trigger, and Stop all end it.
 
 ## Why TypeScript
 

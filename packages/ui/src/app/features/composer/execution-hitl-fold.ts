@@ -31,6 +31,7 @@ import {
 	STEER_CONTROL_PORT_ID,
 } from '@langflower/node-sdk/llm';
 import {
+	hitlClosesOnOutput,
 	hitlReplyReceived,
 	nonHitlInputReceived,
 	steerControlHitlTransition,
@@ -55,6 +56,10 @@ type HitlFoldEvent =
 			readonly portId: string;
 			readonly value: unknown;
 			readonly feedRole: RuntimeFeedRole | undefined;
+			/** The frame carried a value (not a loading / pending frame). */
+			readonly hasValue: boolean;
+			readonly palette: ReadonlyMap<string, PaletteNodeDefinition>;
+			readonly nodeTypes: ReadonlyMap<string, string>;
 	  }
 	| { readonly type: 'open'; readonly nodeId: string }
 	| { readonly type: 'resolve'; readonly nodeId: string }
@@ -108,6 +113,8 @@ const applySteerTransition = (
  * multi-turn loop can re-open on the next wired value). ADR-032: `steerControl`
  * pause opens / steer|resume closes (payload-aware). Recovery `suspended`
  * notices on the `recovery` port also open Steer (same await as Pause).
+ * A value on any output of a node whose gate control sets `closeOnOutput`
+ * closes it (the work finished without a human reply).
  */
 const computeHitlFromEvents = (
 	events: ExecutionFeedSnapshotPayload['events'],
@@ -127,6 +134,15 @@ const computeHitlFromEvents = (
 				isLlmRecoverySuspended(response.value)
 			) {
 				triggered.add(String(nodeId));
+				continue;
+			}
+			const outDef = definitionForNode(
+				paletteByType,
+				nodeTypeById,
+				nodeId,
+			);
+			if (outDef !== undefined && hitlClosesOnOutput(outDef)) {
+				triggered.delete(String(nodeId));
 			}
 			continue;
 		}
@@ -255,6 +271,25 @@ const foldAwaitingHitl = (
 				lastFeedRunId: state.lastFeedRunId,
 			};
 		}
+		const outDef = definitionForNode(
+			event.palette,
+			event.nodeTypes,
+			event.nodeId,
+		);
+		if (
+			event.hasValue &&
+			state.ids.has(event.nodeId) &&
+			outDef !== undefined &&
+			hitlClosesOnOutput(outDef)
+		) {
+			return {
+				ids: applySteerTransition(state.ids, event.nodeId, 'close'),
+				runId: state.runId,
+				live: true,
+				lastEvents: state.lastEvents,
+				lastFeedRunId: state.lastFeedRunId,
+			};
+		}
 		return state;
 	}
 
@@ -335,14 +370,21 @@ export const createHitlTriggeredNodes$ = (deps: {
 		),
 	);
 
-	const output$ = deps.outputEmitted$.pipe(
-		map((event): HitlFoldEvent => ({
-			type: 'output',
-			nodeId: String(event[1]),
-			portId: event[2],
-			value: 'value' in event[3] ? event[3].value : undefined,
-			feedRole: frameFeedRole(event),
-		})),
+	const output$ = catalog$.pipe(
+		switchMap(({ palette, nodeTypes }) =>
+			deps.outputEmitted$.pipe(
+				map((event): HitlFoldEvent => ({
+					type: 'output',
+					nodeId: String(event[1]),
+					portId: event[2],
+					hasValue: 'value' in event[3],
+					value: 'value' in event[3] ? event[3].value : undefined,
+					feedRole: frameFeedRole(event),
+					palette,
+					nodeTypes,
+				})),
+			),
+		),
 	);
 
 	const open$ = deps.hitlOpenLocal$.pipe(

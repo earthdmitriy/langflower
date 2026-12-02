@@ -482,7 +482,10 @@ When the user asks to “create a project wiki”, “build a knowledge base”,
   Wrap named scripts from the project root or a monorepo workspace
   `package.json` as `ToolHandle`s (`npm run <script>`, allowlisted literal,
   no hangers) so the agent uses tools instead of bash. Seed `review-gate`
-  wraps `npm run test` this way.
+  wraps `npm run test` this way. While its tests run the composer shows
+  **Steer**: the human can skip the tests and send an instruction, which
+  kills the run and goes out on `fail` to the agent. The box closes by
+  itself when the tests finish (`closeOnOutput` on the HITL control).
   Exclusive `ok` / `fail` gates are **`defineReactiveNode`**. Seed
   `review-gate` uses a boolean **pulse** on `ok`. If the next stage needs
   the original payload, `ok` **passthroughs `trigger`** (`inferTypeFrom`)
