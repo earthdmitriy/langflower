@@ -20,7 +20,7 @@ type LiveGraphAction =
 	| { readonly type: 'addEdges'; readonly edges: readonly RuntimeEdge[] }
 	| { readonly type: 'deleteEdges'; readonly edgeIds: readonly string[] };
 
-const upsertNodes = (
+export const upsertNodes = (
 	nodes: readonly WorkflowNodePersisted[],
 	updates: readonly WorkflowNodePersisted[],
 ): readonly WorkflowNodePersisted[] => {

@@ -616,6 +616,7 @@ describe('common-openai-llm', () => {
 			'model',
 			'reasoningEffort',
 			'skillId',
+			'muteStreaming',
 			'includeAgentsMd',
 			'includeReadme',
 			'includeEnvironment',
@@ -657,7 +658,7 @@ describe('common-openai-llm', () => {
 		);
 		expect(maxIterations).toMatchObject({
 			label: 'Tool-loop max iterations per feedback turn (0 = unlimited)',
-			default: 100,
+			default: 0,
 			min: 0,
 			max: Number.MAX_SAFE_INTEGER,
 			step: 1,

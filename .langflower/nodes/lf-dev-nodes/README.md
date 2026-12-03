@@ -9,10 +9,10 @@ downstream on `ok`, or Preview / agent on `fail`.
 
 ## Node
 
-| Type             | Role                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------ |
-| `lf-dev-tools`   | `defineToolRegistrations` — `npm_*` scripts + `run_targeted_tests`                                     |
-| `lf-review-gate` | `defineReactiveNode` — format (always) → typecheck → test; `ok` passthroughs `trigger`; `fail` is text |
+| Type             | Role                                                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `lf-dev-tools`   | `defineToolRegistrations` — `npm_*` scripts + `run_targeted_tests`                                                                     |
+| `lf-review-gate` | `defineReactiveNode` — format (always) → typecheck → test; `ok` passthroughs `trigger`; `fail` is text; `progress` streams live output |
 
 Hang / wipe scripts (`start`, `dev`, `test:watch`, `clean*`) are omitted.
 `format` and `lint:fix` rewrite the working tree. **LF Review Gate** always

@@ -55,8 +55,8 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You answer questions about this project using the project_search tool (markdown chunks with embeddings). Always call project_search first. Cite file path and heading from the hits. If hits are weak or the index is empty, say so — do not invent. On HITL feedback, search again if needed and revise."

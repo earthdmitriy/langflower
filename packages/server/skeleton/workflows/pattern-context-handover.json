@@ -52,7 +52,7 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 12,
+					"maxIterations": 0,
 					"includeSkillList": true,
 					"toolPermissions": {
 						"read": "allow",

@@ -202,6 +202,16 @@ describe('flattenFeedRows', () => {
 		expect((rows[1] as FeedItemRow).item.value).toBe('thinking');
 	});
 
+	it('finishes a progress log on a value the log does not show', () => {
+		const silent = event(true, { presentation: 'silent' }, 'ok', 'gate');
+		const rowsAfter = (presentation: 'progress' | 'reasoning') =>
+			rowsOf([event('line', { presentation }, 'log', 'gate'), silent]);
+
+		expect(rowsAfter('progress')).toEqual(['# gate', 'line']);
+		expect(rowsAfter('reasoning')).toEqual(['# gate working', 'line']);
+		expect(rowsOf([silent])).toEqual([]);
+	});
+
 	it('omits the last draft segment when a result is present', () => {
 		let state = emptyFeedProjection();
 		state = appendFeedFrame(

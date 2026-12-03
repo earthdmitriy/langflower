@@ -2,15 +2,10 @@ import { defineLlmNode } from '@langflower/node-sdk/llm';
 import { llmCompactionUiSchema } from '../../features/ui-schema/llm-compaction-ui-schema.js';
 import { llmRecoveryUiSchema } from '../../features/ui-schema/llm-recovery-ui-schema.js';
 import {
-	llmMaxIterationsUiField,
 	llmPanelUiSchema,
 	llmResetSessionOnInputUiField,
 } from '../../features/ui-schema/llm-panel-ui-schema.js';
 import { insertReasoningEffortAfterModel } from '../../features/ui-schema/llm-reasoning-effort-ui-schema.js';
-import {
-	DEFAULT_PATH_CHOICE_MAX_ITERATIONS,
-	PATH_CHOICE_MAX_ITERATIONS_CAP,
-} from '../../features/prompt/normalize-max-iterations.js';
 import {
 	REVIEW_ACCEPT_TOOL,
 	REVIEW_FEEDBACK_TOOL,
@@ -61,13 +56,7 @@ Attack the work against the original assignment. **Accept** when it is good enou
 Wire the assignment on the first input and the packet to critique on the second. Needs a model that can call tools.
 `.trim(),
 	uiSchema: [
-		...insertReasoningEffortAfterModel(
-			llmPanelUiSchema.filter((item) => item.field !== 'maxIterations'),
-		),
-		llmMaxIterationsUiField(
-			DEFAULT_PATH_CHOICE_MAX_ITERATIONS,
-			PATH_CHOICE_MAX_ITERATIONS_CAP,
-		),
+		...insertReasoningEffortAfterModel(llmPanelUiSchema),
 		...llmCompactionUiSchema,
 		...llmRecoveryUiSchema,
 		llmResetSessionOnInputUiField,

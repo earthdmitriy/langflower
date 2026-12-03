@@ -44,6 +44,66 @@ const subAgent = paletteDefinition('common-sub-agent', subAgentPorts, {
 /** Same ports without the opt-in — must continue the caller's visit. */
 const plainDelegate = paletteDefinition('pack/plain', subAgentPorts);
 
+describe('ExecutionFeedService muted agents', () => {
+	it('shows only the answer of a muted agent, from the next frame on', async () => {
+		const harness = createExecutionFeedHarness();
+		harness.seedCatalog({ a: 'agent', b: 'agent' }, [agent]);
+		const think = (node: string) =>
+			harness.raw.runnerPort$.next(
+				outputEvent(node, 'reasoning', 'thinking'),
+			);
+		const visits = () => harness.latestNodes().map((node) => node.nodeId);
+		const setMuted = (muteStreaming: boolean) =>
+			harness.raw.updateNodes$.next([
+				{
+					id: 'b',
+					type: 'agent',
+					params: { muteStreaming },
+					inputs: {},
+					ui: { position: { x: 0, y: 0 }, label: 'b' },
+				},
+			]);
+
+		setMuted(true);
+		think('a');
+		think('b');
+		harness.raw.runnerPort$.next(outputEvent('b', 'tool', '→ read({})'));
+		think('a');
+		expect(visits()).toEqual(['a']);
+
+		harness.raw.runnerPort$.next(outputEvent('b', 'result', 'answer'));
+		expect(visits()).toEqual(['a', 'b']);
+
+		const reasoningOfB = async () =>
+			(await readItems(harness.latestNodes()[1]!, 'reasoning')).map(
+				(item) => item.value,
+			);
+		expect(await reasoningOfB()).toEqual([]);
+		setMuted(false);
+		think('b');
+		expect(await reasoningOfB()).toEqual(['thinking']);
+	});
+
+	it('still shows errors and recovery notices', () => {
+		const harness = createExecutionFeedHarness();
+		harness.seedCatalog({ b: 'agent' }, [agent]);
+		harness.raw.updateNodes$.next([
+			{
+				id: 'b',
+				type: 'agent',
+				params: { muteStreaming: true },
+				inputs: {},
+				ui: { position: { x: 0, y: 0 }, label: 'b' },
+			},
+		]);
+
+		harness.raw.runnerPort$.next(
+			outputEvent('b', 'reasoning', 'boom', { state: 'error' }),
+		);
+		expect(harness.latestNodes()).toHaveLength(1);
+	});
+});
+
 describe('ExecutionFeedService visit reuse', () => {
 	it('appends consecutive non-streaming frames while the visit remains last', async () => {
 		const harness = createExecutionFeedHarness();

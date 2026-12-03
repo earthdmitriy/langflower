@@ -36,8 +36,8 @@
 				"params": {
 					"rolePreset": "plan",
 					"includeAgentsMd": false,
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Planner.\nWrite a concise implementation plan for the user's goal.\nWhen feedback arrives from Red Team or the approval gate, revise the plan — do not ignore it.\nDo not implement the change."
@@ -54,7 +54,7 @@
 				"id": "red-team",
 				"type": "common-critique",
 				"params": {
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are an independent red-team — not the Planner's co-author.\nAttack scope, missing tests, unsafe assumptions, and overclaim.\nCall feedback with 2–4 specific findings when the plan is not ready.\nCall accept only when further attack is non-blocking."

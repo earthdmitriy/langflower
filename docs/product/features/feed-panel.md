@@ -104,11 +104,17 @@ See [`packages/ui/src/app/features/feed-folding/README.md`](../../../packages/ui
   compaction, `⚠ …`) stay a generic muted collapsible. `interactionId`
   pairing remains for explicit `tool-request` / `tool-response` frames
   when supplied.
+- **Muted agent** — every LLM node has **Mute streaming in the work log**
+  (`muteStreaming`, off by default). Its reasoning, drafts and tool calls then
+  neither show nor open a card; its answer, errors, recovery notices and
+  questions still do. It can be switched during a run and applies from the
+  next frame (history follows after a reload).
 - **`result` / user / permission / recovery / error** — keep individual
   semantic rows. **Do not** use `result` for multi-emit progress logs
   (ingest, crawl, …): each emit becomes a conversation bubble. Those ports
   use `{ role: 'progress', streaming: true }` — same growing fold as
-  reasoning, caption **PROGRESS**. See
+  reasoning, caption **PROGRESS**. The node's next value on a hidden port
+  (`ok`, `finish`) ends the log. See
   [HOW_TO_WRITE_REACTIVE_NODES](../../guides/how-to-write-reactive-nodes.md) §5.
 
 ### Streaming technical roles (`reasoning`, `progress`, `draft`, `tool` / `shell`, MCP, `recovery`)

@@ -736,6 +736,7 @@ describe('common-fake-llm', () => {
 			'providerId',
 			'model',
 			'skillId',
+			'muteStreaming',
 			'includeAgentsMd',
 			'includeReadme',
 			'includeEnvironment',
@@ -795,7 +796,7 @@ describe('common-fake-llm', () => {
 			fakeLlmNode.uiSchema.find((item) => item.field === 'maxIterations'),
 		).toMatchObject({
 			label: 'Tool-loop max iterations per feedback turn (0 = unlimited)',
-			default: 100,
+			default: 0,
 			min: 0,
 			max: Number.MAX_SAFE_INTEGER,
 			step: 1,

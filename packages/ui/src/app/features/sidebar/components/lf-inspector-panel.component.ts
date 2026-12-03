@@ -11,6 +11,7 @@ import type {
 	UISchemaConstItem,
 	UISchemaGroup,
 } from '@langflower/node-sdk/create-typed-ui-schema';
+import { MUTE_STREAMING_PARAM } from '@langflower/node-sdk/llm';
 import { formatWireType, type NodeId } from '@langflower/runtime';
 import type {
 	LangflowerConfig,
@@ -477,7 +478,8 @@ const buildPanelRows = (
 								[config]="row.config"
 								[value]="row.value"
 								[disabled]="
-									row.disabled === true || isRunning()
+									row.disabled === true ||
+									isFieldLocked(row.field)
 								"
 								[expandLabel]="row.label"
 								(valueChange)="onFieldChange(row.field, $event)"
@@ -784,10 +786,15 @@ export class LfInspectorPanelComponent {
 		});
 	}
 
+	/** A run locks the settings, except the one that only mutes the log. */
+	isFieldLocked(field: string): boolean {
+		return field !== MUTE_STREAMING_PARAM && this.execution.isRunning();
+	}
+
 	onFieldChange(field: string, value: unknown): void {
 		const node = this.selectedNode();
 
-		if (node === null || this.execution.isRunning()) {
+		if (node === null || this.isFieldLocked(field)) {
 			return;
 		}
 

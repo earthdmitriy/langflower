@@ -110,7 +110,7 @@ The prefix the new context sees before the brief:
 | Rule               | Behaviour                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------ |
 | Handovers per turn | 3. A turn is one loop run (one `userPrompt` or `feedback` value)                                       |
-| Iterations         | Not reset. `maxIterations` still ends a turn, so a handover loop is bounded twice                      |
+| Iterations         | Not reset. A `maxIterations` limit, when set, still ends the turn                                      |
 | Pause and Steer    | Pause aborts the stream before the round ends, so a handover that finishes streaming later never lands |
 | State and resume   | `historySync` makes the session history, and the saved `{ history, runId }`, the short one             |
 | Compaction         | Independent. Compaction also emits `historySync`; both can happen in one run                           |

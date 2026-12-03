@@ -30,11 +30,16 @@ Unknown `skillId` → error string, not a hang.
 Bake-off / model compare = **N Sub-Agent nodes** on the canvas, each with its
 own `providerId` / `model` / `contextSize` — no separate body LLM.
 
+**Subagent description** (`description`, multiline) says what this specialist
+is good for. It opens the handle's description, so the parent agent picks a
+specialist by it: "Has a vision model. Use it to view images by path."
+A new node starts with a general-purpose text to edit.
+
 ## Inspector
 
 | Param                               | UI                                                                            | Notes                                                                              |
 | ----------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `name` / `description` / `skillIds` | text / multiselect                                                            | Handle `name` is `{name}(subagent)`; `toolId` is the slug (`Explorer_subagent`)    |
+| `name` / `description` / `skillIds` | text / multiline / multiselect                                                | Handle `name` is `{name}(subagent)`; `toolId` is the slug (`Explorer_subagent`)    |
 | LLM panel                           | provider / model / role / skill / Include root AGENTS.md / tools / iterations | Same as OpenAI LLM                                                                 |
 | `reasoningEffort`                   | select                                                                        | Same as OpenAI LLM. Empty omits `reasoning_effort`.                                |
 | Compaction                          | `contextSize` / `compactOnError`                                              | Same as OpenAI LLM (`compactOnError` defaults to `true`)                           |
@@ -75,7 +80,8 @@ packs / MCP ──tools──► Sub-Agent.tools   # nested inventory
 Handle: `{ toolId, name, description, inputSchema: { task, skillId? }, invoke }`.
 `name` is `{Inspector name}(subagent)` (e.g. `Writer(subagent)`); `toolId` is
 the slug (`Writer_subagent`) so OpenAI-compatible function names stay valid.
-Description states this is a canvas Sub-Agent, not a regular tool.
+Description is the author's text, then that this is a canvas Sub-Agent, not a
+regular tool.
 The first feed frame from this node closes the caller visit.
 `invoke({ task, skillId? })` → non-empty string (success or
 `Error: …`).

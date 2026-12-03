@@ -141,6 +141,40 @@ const answersVisit = (meta: FeedEventFromSource['meta']): boolean =>
 	meta.presentation === 'ask-user-reply' ||
 	(meta.presentation === 'hitl-user' && meta.origin === 'hitl-reply');
 
+/** Close the visit the node has, wherever it is; never opens one. */
+const closeLatestVisit = (
+	state: FeedProjection,
+	event: FeedEventFromSource,
+): FeedProjection => {
+	const visit = latestVisitOf(state, event.runId, event.nodeId);
+	const openVisits = new Map(state.openVisits);
+	openVisits.delete(nodeKey(event.runId, event.nodeId));
+	return {
+		...state,
+		visits: state.visits.map((entry) =>
+			entry === visit ? { ...entry, isClosed: true } : entry,
+		),
+		openVisits,
+		nextSeq: state.nextSeq + 1,
+	};
+};
+
+/** The last thing this node showed is a progress log it is still streaming. */
+const isStreamingProgress = (
+	state: FeedProjection,
+	event: FeedEventFromSource,
+): boolean => {
+	const segment = lastSegmentOf(
+		state,
+		state.openVisits.get(nodeKey(event.runId, event.nodeId)),
+	);
+	return (
+		segment !== undefined &&
+		state.itemsByPort.get(portItemsKey(segment.segmentId))?.at(-1)?.meta
+			.presentation === 'progress'
+	);
+};
+
 /**
  * Append one normalized feed frame into pre-computed projection state.
  * Snapshots rebuild by replaying this same function over the event sequence.
@@ -152,7 +186,8 @@ const answersVisit = (meta: FeedEventFromSource['meta']): boolean =>
  * updates of a tool call it shows, and the person's answer to its question. So nodes working in parallel do not
  * write above each other, and interleaved tokens do not open a card each.
  * Close frames mark the visit closed; streaming frames leave it open. A blank
- * result only closes: it shows nothing and opens no visit.
+ * result only closes: it shows nothing and opens no visit. So does a value on
+ * a hidden port after a progress log: the job the log was about is done.
  * A result that lands in a new visit supersedes the draft it was streamed as.
  * A `common-sub-agent` frame stamps `closesPreviousVisit` and closes the
  * timeline tail when it is a different node (parent while-open).
@@ -164,6 +199,12 @@ export const appendFeedFrame = (
 	state: FeedProjection,
 	event: FeedEventFromSource,
 ): FeedProjection => {
+	if (event.meta.presentation === 'silent') {
+		return isStreamingProgress(state, event)
+			? closeLatestVisit(state, event)
+			: state;
+	}
+
 	const seq = state.nextSeq;
 	const frame = { ...event, seq };
 
@@ -182,18 +223,7 @@ export const appendFeedFrame = (
 
 	const key = nodeKey(event.runId, event.nodeId);
 	if (isBlankResult(event)) {
-		// Closes the visit the node has, wherever it is; never opens one.
-		const visit = latestVisitOf(state, event.runId, event.nodeId);
-		const openVisits = new Map(state.openVisits);
-		openVisits.delete(key);
-		return {
-			...state,
-			visits: state.visits.map((entry) =>
-				entry === visit ? { ...entry, isClosed: true } : entry,
-			),
-			openVisits,
-			nextSeq: seq + 1,
-		};
+		return closeLatestVisit(state, event);
 	}
 
 	const current = state.openVisits.get(key);

@@ -36,7 +36,7 @@
 				"params": {
 					"rolePreset": "explorer",
 					"includeAgentsMd": false,
-					"maxIterations": 6,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 0
 				},
 				"inputs": {
@@ -56,7 +56,7 @@
 				"params": {
 					"rolePreset": "explorer",
 					"includeAgentsMd": false,
-					"maxIterations": 6,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 0
 				},
 				"inputs": {
@@ -76,7 +76,7 @@
 				"params": {
 					"rolePreset": "explorer",
 					"includeAgentsMd": false,
-					"maxIterations": 6,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 0
 				},
 				"inputs": {
@@ -128,8 +128,8 @@
 				"params": {
 					"rolePreset": "custom",
 					"includeAgentsMd": false,
-					"maxIterations": 6,
-					"maxFeedbackTurns": 2
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Synthesizer. The userPrompt is concatenated research notes from independent branches.\nWrite a short reconciled brief. Call out conflicts instead of hiding them.\nWhen review feedback arrives, revise the brief."

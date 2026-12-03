@@ -1,3 +1,8 @@
+import type {
+	WorkflowCurrentSnapshotPayload,
+	WorkflowNodePersisted,
+} from '@langflower/shared/types/langflower-workflow';
+import { upsertNodes } from '../../services/execution-live-graph-fold';
 import {
 	STEER_CONTROL_PORT_ID,
 	isLlmRecoveryNotice,
@@ -289,6 +294,16 @@ const frameMeta = (event: PortTelemetry): PortFrameMeta | 'none' => {
 	);
 };
 
+/**
+ * Reasoning, drafts and tool calls of a muted agent. Its answer, errors and
+ * recovery notices still show.
+ */
+const isMutedFrame = (event: PortTelemetry, catalog: FeedCatalog): boolean =>
+	catalog.mutedNodeIds?.has(event[1]) === true &&
+	frameIsStreaming(event) &&
+	frameFeedRole(event) !== 'recovery' &&
+	!('error' in event[3]);
+
 const normalizePortFrame = (
 	event: PortTelemetry,
 	runId: RunId,
@@ -401,9 +416,15 @@ const normalizePortFrame = (
 		};
 	}
 
+	if (isMutedFrame(event, catalog)) {
+		return null;
+	}
+
 	const meta = frameMeta(event);
 	if (meta === 'none') {
-		return null;
+		return portDir === 'out' && !frameIsStreaming(event)
+			? { ...base, meta: { presentation: 'silent' } }
+			: null;
 	}
 	return { ...base, meta };
 };
@@ -596,11 +617,37 @@ const foldComposer = (
 	return appendEntry(state, reply, { askUserById });
 };
 
+const withUpdatedNodes = (
+	snapshot: WorkflowCurrentSnapshotPayload,
+	nodes: readonly WorkflowNodePersisted[],
+): WorkflowCurrentSnapshotPayload => {
+	const { activeWorkflow } = snapshot;
+	return activeWorkflow === null
+		? snapshot
+		: {
+				...snapshot,
+				activeWorkflow: {
+					...activeWorkflow,
+					graph: {
+						...activeWorkflow.graph,
+						nodes: upsertNodes(activeWorkflow.graph.nodes, nodes),
+					},
+				},
+			};
+};
+
 const composeFeedProjection = (
 	sources: FeedBridgeSources,
 ): Observable<FeedProjection> => {
 	const catalog$ = combineLatest([
-		sources.workflowSnapshot$,
+		sources.workflowSnapshot$.pipe(
+			switchMap((snapshot) =>
+				sources.updateNodes$.pipe(
+					scan(withUpdatedNodes, snapshot),
+					startWith(snapshot),
+				),
+			),
+		),
 		combineLatest([
 			sources.paletteSnapshot$,
 			sources.customPaletteSnapshot$,

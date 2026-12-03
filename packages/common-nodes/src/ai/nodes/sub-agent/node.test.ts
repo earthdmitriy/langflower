@@ -99,6 +99,13 @@ describe('common-sub-agent', () => {
 				(item) => item.field === 'compactOnError',
 			),
 		).toMatchObject({ default: true });
+		expect(
+			subAgentNode.uiSchema.find((item) => item.field === 'description'),
+		).toMatchObject({
+			type: 'text-multiline',
+			label: 'Subagent description',
+			default: expect.stringContaining('General-purpose specialist'),
+		});
 	});
 
 	it('announces Inspector skills on the tools handle and invoke runs chat', async () => {
@@ -126,7 +133,8 @@ describe('common-sub-agent', () => {
 		expect(handle.description).toContain('Sub-Agent');
 		expect(handle.description).toContain('not a regular tool');
 		expect(handle.description).toContain('explore');
-		expect(handle.description).toContain('researches');
+		// The author's description leads: the caller picks a specialist by it.
+		expect(handle.description).toMatch(/^researches\n\n/);
 		const schema = handle.inputSchema as {
 			readonly properties?: {
 				readonly skillId?: { readonly enum?: readonly string[] };

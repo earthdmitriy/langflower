@@ -114,26 +114,27 @@ const formatSpawnUserContent = (task: string, skillId: string): string => {
 	return `[skill:${skillId}]\n${task}`;
 };
 
+/** Starting point for the author; also what an unset param means. */
+const DEFAULT_DESCRIPTION =
+	'General-purpose specialist. Use it for a self-contained task, such as research, analysis or a scoped change, that would otherwise fill your own context.';
+
 const buildSpecialistDescription = (
 	name: string,
 	description: string,
 	skillIds: readonly string[],
 ): string => {
-	const parts = [
+	const usage = [
 		`${name} is a canvas Sub-Agent — a separate specialist agent, not a regular tool (not files, shell, or MCP).`,
 		'Call this tool to delegate a task; the specialist runs its own model and tools and returns a text result.',
 		'Do not try to do this specialist work yourself when this tool is the right owner.',
-	];
-	if (description.trim().length > 0) {
-		parts.push(description.trim());
-	}
+		...(skillIds.length > 0 ? [`Skills: ${skillIds.join(', ')}.`] : []),
+		'Required argument: task — the assignment for this Sub-Agent.',
+	].join(' ');
 
-	if (skillIds.length > 0) {
-		parts.push(`Skills: ${skillIds.join(', ')}.`);
-	}
-
-	parts.push('Required argument: task — the assignment for this Sub-Agent.');
-	return parts.join(' ');
+	// What it is good for comes first: the caller picks a specialist by it.
+	return [description.trim(), usage]
+		.filter((part) => part.length > 0)
+		.join('\n\n');
 };
 
 const buildSpecialistInputSchema = (skillIds: readonly string[]): object => {
@@ -444,7 +445,7 @@ export const subAgentNode = defineLlmNode({
 	description: `
 A specialist agent on the canvas. Wire it into a parent agent's **tools** so the parent can delegate a task.
 
-The specialist streams in its own work-log card. Set name, role, and skills on this node.
+The specialist streams in its own work-log card. Set its name and skills, and describe what it is good for: the parent agent reads that to choose a specialist.
 `.trim(),
 	// Own work-log card: the first frame closes the caller's visit.
 	feedVisitBoundary: true,
@@ -457,9 +458,9 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 		},
 		{
 			field: 'description',
-			type: 'string',
-			label: 'Description',
-			default: '',
+			type: 'text-multiline',
+			label: 'Subagent description',
+			default: DEFAULT_DESCRIPTION,
 		},
 		{
 			field: 'skillIds',
@@ -539,7 +540,7 @@ The specialist streams in its own work-log card. Set name, role, and skills on t
 				);
 				const name = String(ec.params.name ?? 'Sub-Agent').trim();
 				const inspectorDescription = String(
-					ec.params.description ?? '',
+					ec.params.description ?? DEFAULT_DESCRIPTION,
 				);
 
 				return {

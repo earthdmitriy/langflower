@@ -113,7 +113,7 @@
 					"rolePreset": "coder",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 8,
+					"maxIterations": 0,
 					"toolPermissions": {
 						"read": "allow",
 						"glob": "allow",

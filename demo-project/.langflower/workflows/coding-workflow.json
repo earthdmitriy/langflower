@@ -36,8 +36,8 @@
 				"params": {
 					"rolePreset": "plan",
 					"includeAgentsMd": false,
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Planner for a coding change.\nExplore the repo with harness tools (read/glob/grep).\nEmit a concise draft plan on response for red-team critique.\nWhen feedback arrives from Red Team or the plan gate, revise the plan — do not ignore it.\nDo not implement the change."
@@ -54,7 +54,7 @@
 				"id": "red-team",
 				"type": "common-critique",
 				"params": {
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are an independent red-team — not the Planner's co-author.\nAttack scope, missing tests, unsafe assumptions, and overclaim.\nCall feedback with 2–4 specific findings when the plan is not ready.\nCall accept only when further attack is non-blocking."
@@ -86,8 +86,8 @@
 				"params": {
 					"rolePreset": "coder",
 					"includeAgentsMd": false,
-					"maxIterations": 10,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You receive an accepted plan. Implement with harness tools. Prefer minimal edits.\nWhen QA, Code review, or Result review send feedback, revise — do not ignore it."
@@ -104,7 +104,7 @@
 				"id": "qa",
 				"type": "common-review",
 				"params": {
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"task": "Tests must pass.",
@@ -122,7 +122,7 @@
 				"id": "review",
 				"type": "common-review",
 				"params": {
-					"maxIterations": 5
+					"maxIterations": 0
 				},
 				"inputs": {
 					"task": "The change matches the goal and the plan the coder was given.",

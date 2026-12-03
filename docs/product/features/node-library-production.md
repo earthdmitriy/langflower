@@ -39,8 +39,8 @@ Replaces the retired batch `common-llm` node. Plain chat: `common-agent` with
 | `model`            | select       | per provider            |                                      |
 | `temperature`      | number       | preset-specific         |                                      |
 | `maxTokens`        | number       | 4096                    |                                      |
-| `maxIterations`    | number       | preset-specific         | tool-call loop cap                   |
-| `maxFeedbackTurns` | number       | `50` (`0` = unlimited)  | Soft↔Hard revise storm cap (epic 08) |
+| `maxIterations`    | number       | `0` (unlimited)         | tool-call loop cap                   |
+| `maxFeedbackTurns` | number       | `0` (unlimited)         | Soft↔Hard revise storm cap (epic 08) |
 | `structuredOutput` | json         | —                       | optional JSON Schema                 |
 | `enabledTools`     | tool-id-list | —                       | custom agent only                    |
 
@@ -70,12 +70,12 @@ Presets, permissions, and wired tools: see [§8.11](./node-library.md).
 | Out       | `feedback`      | string        | revision notes on **feedback** (not a node error)    |
 | Out       | `toolLog`       | string        | control-tool lines + inventory logs                  |
 
-| Param           | Type   | Default | Notes                                             |
-| --------------- | ------ | ------- | ------------------------------------------------- |
-| `providerId`    | select | —       | OpenAI-compatible provider                        |
-| `model`         | select | —       | per provider                                      |
-| `skillId`       | select | —       | optional skill markdown                           |
-| `maxIterations` | number | 5       | caps non-compliant completions before fail-closed |
+| Param           | Type   | Default | Notes                                          |
+| --------------- | ------ | ------- | ---------------------------------------------- |
+| `providerId`    | select | —       | OpenAI-compatible provider                     |
+| `model`         | select | —       | per provider                                   |
+| `skillId`       | select | —       | optional skill markdown                        |
+| `maxIterations` | number | 0       | caps completions per verdict (`0` = unlimited) |
 
 Wire `feedback` → agent `feedback` for Agent → Review → Fail → Agent loops.
 Control tools stay `accept` / `feedback` (port-routed). Inventory / MCP /

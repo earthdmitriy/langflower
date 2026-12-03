@@ -33,8 +33,8 @@
 				"params": {
 					"rolePreset": "plan",
 					"includeAgentsMd": false,
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Planner.\nWrite a concise implementation plan for the user's goal.\nWhen plan Review sends feedback, revise the plan — do not ignore it.\nDo not implement the change."
@@ -48,7 +48,7 @@
 				"id": "plan-review",
 				"type": "common-review",
 				"params": {
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the plan Assert / Review — not the Planner's co-author.\nAccept only if the plan has a clear goal, concrete steps, and named risks.\nCall feedback with specific gaps otherwise. Do not implement."
@@ -64,8 +64,8 @@
 				"params": {
 					"rolePreset": "coder",
 					"includeAgentsMd": false,
-					"maxIterations": 10,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You receive an accepted plan. Implement with harness tools. Prefer minimal edits.\nWhen Project Tests or Review send feedback, revise — do not ignore it."
@@ -93,7 +93,7 @@
 				"id": "review",
 				"type": "common-review",
 				"params": {
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are principles / plan-fit Review after tests accepted.\nCall accept only if the change matches the accepted plan and is non-blocking.\nCall feedback with concrete revision notes otherwise."

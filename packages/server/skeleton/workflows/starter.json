@@ -49,8 +49,8 @@
 					"skillId": "langflower-helper",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4,
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0,
 					"toolPermissions": {
 						"read": "allow",
 						"glob": "allow",
@@ -87,7 +87,7 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 16,
+					"maxIterations": 0,
 					"contextSize": 32768,
 					"compactOnError": false,
 					"toolPermissions": {

@@ -44,11 +44,10 @@ accept or reject each final answer. The agent side of the relation is in
 
 The whole agent panel (role preset, skill, session context, tool permissions,
 MCP servers, limits, compaction, recovery), plus the oversight settings below.
-Two starting values differ: a new Foreman may `read`, `glob`, `grep` and
-`ask_user` and nothing else, and its feedback turns are unlimited. Only
-`Reset session on input` is absent: it would forget the briefing. A node saved
-without a permission table follows its role preset, which for `custom` allows
-every tool.
+One starting value differs: a new Foreman may `read`, `glob`, `grep` and
+`ask_user` and nothing else. Only `Reset session on input` is absent: it would
+forget the briefing. A node saved without a permission table follows its role
+preset, which for `custom` allows every tool.
 
 | Field                 | Default | Notes                                                   |
 | --------------------- | ------- | ------------------------------------------------------- |

@@ -94,6 +94,23 @@ describe('lf-review-gate', () => {
 		harness.dispose();
 	});
 
+	it('streams each step and its output on progress', async () => {
+		mockSpawn.mockImplementation(() => emitSpawn(0, 'step output\n'));
+		const harness = createNodeHarness(lfReviewGate, {
+			projectDir: '/proj',
+		});
+		const progress = harness.collect<string>('progress');
+		const ok = harness.next<unknown>('ok');
+		harness.send('trigger', { run: 1 });
+		await ok;
+		expect(progress.values.join('')).toBe(
+			['format', 'typecheck', 'test']
+				.map((script) => `$ npm run ${script}\nstep output\n`)
+				.join(''),
+		);
+		harness.dispose();
+	});
+
 	it('passthroughs trigger on ok when all three steps pass', async () => {
 		mockSpawn.mockImplementation(() => emitSpawn(0, 'ok\n'));
 		const harness = createNodeHarness(lfReviewGate, {

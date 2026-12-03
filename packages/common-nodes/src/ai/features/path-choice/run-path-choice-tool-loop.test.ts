@@ -271,6 +271,27 @@ describe('runPathChoiceToolLoop', () => {
 		).rejects.toThrow(/without accept or feedback/i);
 	});
 
+	it('fails closed on five replies in a row without a tool call when unlimited', async () => {
+		const factory = vi.fn(async (_args: CreateChatCompletionStreamArgs) =>
+			(async function* () {
+				yield { kind: 'done' as const, text: 'looks good' };
+			})(),
+		);
+
+		await expect(
+			firstValueFrom(
+				runPathChoiceToolLoop({
+					factory,
+					providerId: 'mock',
+					model: 'mock/fast',
+					messages: [{ role: 'user', content: 'task' }],
+					maxIterations: 0,
+				}).pipe(toArray()),
+			),
+		).rejects.toThrow(/without accept or feedback/i);
+		expect(factory).toHaveBeenCalledTimes(5);
+	});
+
 	it('inventory tool calls run without reminder; then accept finishes', async () => {
 		const handler = vi.fn(async () =>
 			JSON.stringify({ ok: true, excerpt: 'file body' }),

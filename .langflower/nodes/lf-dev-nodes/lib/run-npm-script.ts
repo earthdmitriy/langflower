@@ -250,6 +250,7 @@ const runNpmSpawn = (
 	script: NpmScriptName,
 	projectDir: string,
 	timeoutMs: number,
+	onOutput?: (text: string) => void,
 ): Promise<CaptureResult> =>
 	new Promise((resolve) => {
 		const signal = AbortSignal.timeout(timeoutMs);
@@ -275,9 +276,11 @@ const runNpmSpawn = (
 
 		child.stdout?.on('data', (chunk: Buffer | string) => {
 			stdout = appendCaptured(stdout, chunk);
+			onOutput?.(String(chunk));
 		});
 		child.stderr?.on('data', (chunk: Buffer | string) => {
 			stderr = appendCaptured(stderr, chunk);
+			onOutput?.(String(chunk));
 		});
 		child.on('error', (error: Error) => {
 			if (error.name === 'AbortError' || signal.aborted) {
@@ -318,13 +321,15 @@ export type AllowlistedNpmResult = {
 	readonly text: string;
 };
 
+/** `onOutput` gets the raw output while the script runs (work log progress). */
 export const runAllowlistedNpmResult = async (
 	script: NpmScriptName,
 	projectDir: string,
+	onOutput?: (text: string) => void,
 ): Promise<AllowlistedNpmResult> => {
 	const root = requireProjectDir(projectDir);
 	const tool = SCRIPT_BY_NAME[script];
-	const captured = await runNpmSpawn(script, root, tool.timeoutMs);
+	const captured = await runNpmSpawn(script, root, tool.timeoutMs, onOutput);
 	const ok = captured.exitCode === 0 && captured.timedOut === false;
 	return {
 		ok,

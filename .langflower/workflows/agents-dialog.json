@@ -35,8 +35,8 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 6,
-					"maxFeedbackTurns": 3
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Proposer. Draft a clear short claim or answer for the user's topic. When feedback arrives from Critique or Review, revise — do not ignore it."
@@ -55,7 +55,7 @@
 				"params": {
 					"providerId": "",
 					"model": "",
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "Call tool `feedback` or `accept` — never reply in plain text.\nYou are an independent Critique. Attack contradictions, overclaim, and missing evidence. Call accept only when the packet is defensible."

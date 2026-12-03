@@ -41,6 +41,12 @@ export const LLM_RESERVED_OUTPUT_PORT_IDS = [
 	USAGE_PORT_ID,
 ] as const;
 
+/**
+ * Inspector toggle of every LLM node: its streaming ports stay out of the
+ * work log. Display only; the ports emit as usual.
+ */
+export const MUTE_STREAMING_PARAM = 'muteStreaming' as const;
+
 /** Where one tool call is: arguments streaming, executing, or finished. */
 export type ToolLogStatus = 'generating' | 'running' | 'done';
 

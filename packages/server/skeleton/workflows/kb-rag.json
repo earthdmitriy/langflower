@@ -79,8 +79,8 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4,
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0,
 					"toolPermissions": {
 						"read": "allow",
 						"glob": "allow",

@@ -14,7 +14,10 @@ import type {
 	RunnerPermissionAskPayload,
 	RunnerPermissionReplyPayload,
 } from '@langflower/shared/types/langflower-config';
-import type { WorkflowCurrentSnapshotPayload } from '@langflower/shared/types/langflower-workflow';
+import type {
+	WorkflowCurrentSnapshotPayload,
+	WorkflowNodePersisted,
+} from '@langflower/shared/types/langflower-workflow';
 import type { Observable } from 'rxjs';
 
 type FeedPresentation =
@@ -36,7 +39,9 @@ type FeedPresentation =
 	| 'result'
 	| 'recovery'
 	| 'shell'
-	| 'error';
+	| 'error'
+	/** A value on a port the work log does not show. Never becomes an item. */
+	| 'silent';
 
 type FeedVisitBoundary = 'continue' | 'close';
 
@@ -226,6 +231,8 @@ export type FeedBridgeSources = {
 	readonly askUserAsk$: Observable<RunnerAskUserAskPayload>;
 	readonly askUserAccepted$: Observable<RunnerAskUserReplyPayload>;
 	readonly workflowSnapshot$: Observable<WorkflowCurrentSnapshotPayload>;
+	/** Node edits since the workflow snapshot (a setting changed mid-run). */
+	readonly updateNodes$: Observable<readonly WorkflowNodePersisted[]>;
 	readonly paletteSnapshot$: Observable<PaletteConfigPayload>;
 	readonly customPaletteSnapshot$: Observable<CustomPaletteSnapshotPayload>;
 };

@@ -123,6 +123,10 @@ describe('LfInspectorPanelComponent run lock', () => {
 		fixture.componentInstance.onToolPermissionChange('grep', 'deny');
 
 		expect(spy).not.toHaveBeenCalled();
+
+		// Muting only changes what the work log shows.
+		fixture.componentInstance.onFieldChange('muteStreaming', true);
+		expect(spy).toHaveBeenCalledOnce();
 	});
 });
 

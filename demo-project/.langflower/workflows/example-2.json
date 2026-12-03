@@ -19,8 +19,8 @@
 				"params": {
 					"rolePreset": "custom",
 					"includeAgentsMd": false,
-					"maxIterations": 100,
-					"maxFeedbackTurns": 50,
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0,
 					"contextSize": 200000,
 					"compactOnError": false,
 					"streamIdleTimeoutMs": 90000,

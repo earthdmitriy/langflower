@@ -35,7 +35,7 @@
 					"rolePreset": "plan",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 8,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 4
 				},
 				"inputs": {
@@ -81,7 +81,7 @@
 						"bash": "deny",
 						"ask_user": "deny"
 					},
-					"maxIterations": 6,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 0
 				},
 				"inputs": {
@@ -128,7 +128,7 @@
 					"rolePreset": "coder",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 10,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 3
 				},
 				"inputs": {
@@ -161,7 +161,7 @@
 						"bash": "ask",
 						"ask_user": "deny"
 					},
-					"maxIterations": 8,
+					"maxIterations": 0,
 					"maxFeedbackTurns": 0
 				},
 				"inputs": {
@@ -181,7 +181,7 @@
 				"params": {
 					"providerId": "",
 					"model": "",
-					"maxIterations": 5
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are principles / plan-fit Review after QA.\nCall accept only if the change matches the accepted plan criteria and is non-blocking.\nCall feedback with concrete revision notes otherwise."

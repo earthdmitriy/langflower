@@ -205,21 +205,21 @@ Explorer are **`rolePreset`** values on `common-openai-llm` /
 `common-fake-llm` (epic 04). One implementation: LLM + internal tool-call
 loop + role tool allowlist + permission posture overlay.
 
-| Port / param                 | Type                  | Notes                                            |
-| ---------------------------- | --------------------- | ------------------------------------------------ |
-| In `systemPrompt`            | string                | optional; else preset system text                |
-| In `userPrompt`              | string                | required                                         |
-| In `feedback`                | string                | wire-only (feedback edge)                        |
-| In `tools`                   | tool-registration     | **multi** — optional extra registrations         |
-| Param `rolePreset`           | select                | `custom` \| `plan` \| `coder` \| `explorer`      |
-| Param `toolPermissions`      | tool-permission-table | deny/ask/allow per tool; preset materializes     |
-| Param `maxIterations`        | number                | default 100 (per feedback turn; no hard ceiling) |
-| Param `maxFeedbackTurns`     | number                | default 50; `0` = unlimited Soft↔Hard revise cap |
-| Param `providerId` / `model` | select                | from `langflower.jsonc`                          |
-| Out `reasoning`              | stream string         | optional; live chunks + final value for wiring   |
-| Out `draftResponse`          | stream string         | partial assistant text while the agent runs      |
-| Out `response`               | string                | final text                                       |
-| Out `toolLog`                | json                  | `[{ tool, input, output, error? }]`              |
+| Port / param                 | Type                  | Notes                                          |
+| ---------------------------- | --------------------- | ---------------------------------------------- |
+| In `systemPrompt`            | string                | optional; else preset system text              |
+| In `userPrompt`              | string                | required                                       |
+| In `feedback`                | string                | wire-only (feedback edge)                      |
+| In `tools`                   | tool-registration     | **multi** — optional extra registrations       |
+| Param `rolePreset`           | select                | `custom` \| `plan` \| `coder` \| `explorer`    |
+| Param `toolPermissions`      | tool-permission-table | deny/ask/allow per tool; preset materializes   |
+| Param `maxIterations`        | number                | default 0 = unlimited (per feedback turn)      |
+| Param `maxFeedbackTurns`     | number                | default 0 = unlimited; Soft↔Hard revise cap    |
+| Param `providerId` / `model` | select                | from `langflower.jsonc`                        |
+| Out `reasoning`              | stream string         | optional; live chunks + final value for wiring |
+| Out `draftResponse`          | stream string         | partial assistant text while the agent runs    |
+| Out `response`               | string                | final text                                     |
+| Out `toolLog`                | json                  | `[{ tool, input, output, error? }]`            |
 
 #### Built-in role profiles
 

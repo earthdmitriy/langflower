@@ -102,7 +102,8 @@ export type HitlInputConfig = {
 	readonly promptFrom?: string;
 	/**
 	 * Close the node's composer await when the node emits a value on any
-	 * output, not only when a human reply lands on a HITL input. Use it for
+	 * output (streaming progress does not count), not only when a human
+	 * reply lands on a HITL input. Use it for
 	 * an optional escape hatch on work that can finish by itself, e.g. Steer
 	 * on a gate that runs `npm run test`. Gates that only answer after a
 	 * human reply do not need it.

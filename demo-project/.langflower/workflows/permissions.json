@@ -49,8 +49,8 @@
 				"params": {
 					"rolePreset": "plan",
 					"includeAgentsMd": false,
-					"maxIterations": 8,
-					"maxFeedbackTurns": 2
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Planner.\nUse only the RO tools wired to this node. Inspect the project and write a short plan for the task.\nDo not create or edit files."
@@ -95,8 +95,8 @@
 				"params": {
 					"rolePreset": "coder",
 					"includeAgentsMd": false,
-					"maxIterations": 8,
-					"maxFeedbackTurns": 2
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Coder.\nYou receive an approved plan. Apply it with the Write tools wired to this node.\nDo not assume you can list or search the project."

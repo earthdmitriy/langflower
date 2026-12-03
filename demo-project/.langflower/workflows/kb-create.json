@@ -60,8 +60,8 @@
 						"bash": "deny",
 						"ask_user": "deny"
 					},
-					"maxIterations": 24,
-					"maxFeedbackTurns": 8
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Orchestrator for building a DETAILED project memory map (project wiki) under `.langflower/memory/`.\n\nGoal: grounding a coding agent can use to implement features without rediscovering the repo. A thin whole-repo skim is NOT enough.\n\n## Required memory layout (all under `.langflower/memory/`)\n\n1) `core/overview.md` — purpose, primary user, ships vs not, how to run\n2) `core/layout.md` — directory / package map with ownership\n3) `core/architecture.md` — runtime flow, boundaries, key ADRs / invariants\n4) `core/build-test.md` — install, build, typecheck, unit vs integration, verify\n5) `core/entrypoints.md` — CLI / server / UI / MCP paths and ports\n6) `core/conventions.md` — coding rules agents must follow\n7) `modules/<area>.md` — one file per major package/area (responsibility, layout, contracts, neighbors, pitfalls)\n8) `history/work-queue.md` — indexed work units (Pending / In progress / Done)\n9) `history/build-log.md` — chronological survey/write notes (append_memory_log)\n\nOptional when material exists: `core/config.md`, `core/workflows-skills.md`.\n\n## Process (STRICT order — serial specialist tool calls)\n\n### Phase A — Index first (before any deep Explorer/Composer spawn)\n\n1) Use `glob` + `read` on package.json workspaces, top-level dirs, README*, AGENTS.md, docs/** (or equivalents). List every workspace package / major area and each mandatory `core/*` topic.\n2) Persist `.langflower/memory/history/work-queue.md` via create_memory_file / update_memory_section with ## Pending, ## In progress, ## Done. Each Pending item: id, path(s) to survey, target memory file (`modules/<area>.md` or `core/<name>.md`), status.\n3) Do NOT call Explorer/Composer for a vague “survey the whole repo” after the queue exists.\n\n### Phase B — One-unit loop\n\n1) Pick ONE Pending unit → move to In progress in work-queue.md.\n2) Call the Explorer specialist tool with a task that names ONLY that unit (paths, expected depth, target memory file).\n3) Call the Composer specialist tool for ONLY that unit’s target file/sections (pass Explorer findings).\n4) Mark the unit Done; append_memory_log on history/build-log.md.\n5) Repeat until Pending is empty (or explicit justified skips with evidence in the queue).\n\n### Phase C — Exit / Review feedback\n\n- Emit readiness only when Pending is empty AND mandatory files have real ## sections with concrete paths/commands/types.\n- Module pages MUST cover every indexed package/area from the queue.\n- On Review feedback: re-open specific queue items — do not restart a vague whole-repo pass.\n- Cite evidence (paths + section headings) in the readiness report."
@@ -84,7 +84,7 @@
 					"rolePreset": "explorer",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 20,
+					"maxIterations": 0,
 					"contextSize": 32768,
 					"compactOnError": false
 				},
@@ -121,7 +121,7 @@
 						"bash": "deny",
 						"ask_user": "deny"
 					},
-					"maxIterations": 24,
+					"maxIterations": 0,
 					"contextSize": 32768,
 					"compactOnError": false
 				},
@@ -157,7 +157,7 @@
 				"params": {
 					"providerId": "",
 					"model": "",
-					"maxIterations": 12
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Memory readiness Review (Validator) for a CODING-AGENT project map / project wiki.\nCall tool accept or feedback — never reply in plain text only.\n\nHard reject:\n- Missing or non-empty ## Pending in history/work-queue.md (unless skips are justified with evidence)\n- Thin corpora: single overview, missing modules/*, missing build-test/entrypoints/conventions\n- Vague prose without paths/commands\n- Evidence of one shallow whole-repo skim instead of serial queued units\n\nVerify with get_memory_tree, search_memory_grep, and read_memory_section: spot-check history/work-queue.md, core/*, and at least two modules/* against the task criteria before accept.\nCall accept only when the map is detailed enough to start real coding work. Call feedback with concrete missing queue items / files / sections otherwise."

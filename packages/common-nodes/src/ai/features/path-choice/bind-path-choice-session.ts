@@ -32,11 +32,6 @@ import {
 	createForemanAttachments,
 	foremanIdentityOf,
 } from '../foreman-link/attach-foreman.js';
-import {
-	DEFAULT_PATH_CHOICE_MAX_ITERATIONS,
-	PATH_CHOICE_MAX_ITERATIONS_CAP,
-	normalizeMaxIterations,
-} from '../prompt/normalize-max-iterations.js';
 import { LLM_PORT_DESCRIPTIONS } from '../llm-session/llm-port-descriptions.js';
 import { toolLogPortValue } from '../llm-loop/run-llm-loop.js';
 import {
@@ -160,7 +155,7 @@ const runPathChoiceTurn = (
  *
  * Order:
  * 1. make primary / turn / systemPrompt inputs
- * 2. assemble inventory context$ (path-choice maxIterations + forced system)
+ * 2. assemble inventory context$ (+ forced system)
  * 3. ADR-016 cycle$ (`primeTurn0: false`; turn driver = second input)
  * 4. demux chunk ports including accept → response and feedback
  * 5. configure outputs
@@ -222,10 +217,6 @@ export const bindPathChoiceSession = (
 			return {
 				...withForeman(forced, foremanIdentityOf(foremanValue)),
 				factory: ec.chat,
-				maxIterations: normalizeMaxIterations(ec.params.maxIterations, {
-					fallback: DEFAULT_PATH_CHOICE_MAX_ITERATIONS,
-					maxCap: PATH_CHOICE_MAX_ITERATIONS_CAP,
-				}),
 				steerControl$: merge(
 					steerControl.value$.pipe(filter(isSteerControlPayload)),
 					foremanControl(foremanValue, ec),

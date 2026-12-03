@@ -36,8 +36,8 @@
 					"skillId": "langflower-node-writer",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 8,
-					"maxFeedbackTurns": 4
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You help the user write Langflower custom nodes. Follow the langflower-node-writer skill and ADR-030 pack layout. Prefer defineNode; use defineReactiveNode only when exclusive branches are required."

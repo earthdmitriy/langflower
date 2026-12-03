@@ -344,7 +344,7 @@ delivers the value.
 The UI derives “awaiting HITL” from port metadata plus `'in'` port-signal
 history: a qualifying non-HITL input opens the interaction,
 and a value received on a HITL input closes it. When a gate HITL control sets
-`closeOnOutput: true`, a value on any output of that node also closes it. This
+`closeOnOutput: true`, a value on any non-streaming output of that node also closes it. This
 is for an optional escape hatch on work that can finish by itself. The seed
 Review Gate (npm test) uses it for Steer while the tests run. This state can be
 rebuilt from `executionFeed.snapshot`.

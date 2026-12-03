@@ -94,7 +94,7 @@ so the user can cold-start the cluster. They show in the editor's bottom
 **composer** (the work-log timeline above stays a pure execution history) and
 hide again as soon as the user sends an answer (or the matching HITL-port
 delivery is seen). A node whose control sets `closeOnOutput` also hides
-them when it emits by itself. Example: the seed **Review Gate (npm test)**
+them when it emits a result by itself; streamed progress does not. Example: the seed **Review Gate (npm test)**
 offers Steer while the tests run. Steer skips the tests and sends the
 instruction to the agent; a finished test run closes the box.
 

@@ -52,7 +52,7 @@
 					"rolePreset": "coder",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 12
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Coder. Do the task with your tools, then answer with what you changed. State only what you did."

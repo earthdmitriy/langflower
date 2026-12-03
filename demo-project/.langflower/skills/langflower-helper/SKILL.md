@@ -403,7 +403,9 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   specialist tool (`Writer(subagent)` / `toolId` `Writer_subagent`) with a
   `task`
   (optional `skillId` from the Inspector Skills enum). That call closes the
-  parent work-log visit; the specialist streams as its own card. That
+  parent work-log visit; the specialist streams as its own card. (Too many
+  cards from parallel agents: turn on **Mute streaming in the work log** in
+  an agent's Inspector; its answers and errors still show.) That
   pass is the **handover** pattern and it is Available. **Fan-out and
   fan-in** on nodes already on the canvas are Available (a drawn split
   and a merge back, including static fan-out and Loop map-collect). Default
@@ -501,7 +503,9 @@ When the user asks to “create a project wiki”, “build a knowledge base”,
   Wrap named scripts from the project root or a monorepo workspace
   `package.json` as `ToolHandle`s (`npm run <script>`, allowlisted literal,
   no hangers) so the agent uses tools instead of bash. Seed `review-gate`
-  wraps `npm run test` this way. While its tests run the composer shows
+  wraps `npm run test` this way. It streams the test output to the work log
+  (`progress` output, `feed: { role: 'progress', streaming: true }`); every
+  long-running custom node should. While its tests run the composer shows
   **Steer**: the human can skip the tests and send an instruction, which
   kills the run and goes out on `fail` to the agent. The box closes by
   itself when the tests finish (`closeOnOutput` on the HITL control).

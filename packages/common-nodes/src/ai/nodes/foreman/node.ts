@@ -286,13 +286,11 @@ Typical uses:
 `.trim(),
 	uiSchema: [
 		...insertReasoningEffortAfterModel(
-			// The whole agent panel; only two starting values differ.
+			// The whole agent panel; only the tool permissions start differently.
 			llmPanelUiSchema.map((item) =>
 				item.field === 'toolPermissions'
 					? { ...item, default: FOREMAN_TOOL_PERMISSIONS }
-					: item.field === 'maxFeedbackTurns'
-						? { ...item, default: 0 }
-						: item,
+					: item,
 			),
 		),
 		{
@@ -442,11 +440,6 @@ Typical uses:
 						},
 						foremanIdentityOf(foremanValue),
 					),
-					// Every observation is a feedback turn: unlimited unless set.
-					maxFeedbackTurns:
-						ec.params.maxFeedbackTurns === undefined
-							? 0
-							: base.maxFeedbackTurns,
 					steerControl$: merge(
 						steerControl.value$.pipe(filter(isSteerControlPayload)),
 						foremanControl(foremanValue, ec),

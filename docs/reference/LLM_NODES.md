@@ -32,7 +32,7 @@ node map, gated inside `harness.invoke`.
 **Epic 03 (`docs/_archive/DONE/EPICS/03-review-node.md`)** adds a dedicated **`common-review`**
 node: forced control tools `accept` / `feedback` **port-route** to output ports
 (external layer — not feed `permission.ask`). Free-form text without a tool call
-gets a harness reminder; non-compliance fails closed after `maxIterations`
+gets a harness reminder; non-compliance fails closed after 5 in a row or `maxIterations`
 (`0` = unlimited).
 
 **Epic 04 (`docs/_archive/DONE/EPICS/04-role-tool-profiles.md`)** makes Plan / Coder / Explorer
@@ -111,6 +111,8 @@ When true, the server reads `<projectDir>/AGENTS.md` at the same seed moment as
 skills and attaches `agentsMarkdown` on the private run-host bag. Missing or
 unreadable files yield an empty body (no crash). The file body is **never**
 sent on the bridge catalog.
+
+`muteStreaming` (off) keeps a node's live output [out of the work log](../product/features/feed-panel.md).
 
 ### Session-start context toggles
 
@@ -353,15 +355,11 @@ Multiple LLM nodes on the canvas = multiple roles side by side, each with its
 own `params` (`rolePreset`, `providerId`, `model`, `skillId`, …).
 
 Shared panel floor lives in `packages/common-nodes/src/ai/features/ui-schema/llm-panel-ui-schema.ts`
-(`llmPanelUiSchema`, `llmMaxIterationsUiField`). Nodes may expand after the
+(`llmPanelUiSchema`). Nodes may expand after the
 floor (Fake `tokenDelayMs`, Sub-Agent identity, compaction/recovery) but must
-not omit floor fields. Review/Critique replace only the `maxIterations` field
-defaults (path-choice 5 / unlimited). Number params declare `min` / `max` /
-`step` so Inspector reuses canvas inline number constraints. `maxIterations`:
-`0` = unlimited (default 100 agents / 5 path-choice); Inspector has no hard
-product ceiling (`Number.MAX_SAFE_INTEGER`). Counted **per feedback turn**
-(each turn resets the tool-loop budget). `maxFeedbackTurns` default 50 for new
-agent nodes (`0` = unlimited).
+not omit floor fields. Number params declare `min` / `max` / `step` so
+Inspector reuses canvas inline number constraints. `maxIterations` (counted
+**per feedback turn**) and `maxFeedbackTurns` default to `0` = unlimited.
 
 At run time each cycle builds:
 
@@ -603,18 +601,17 @@ Adversarial sibling: `common-critique` (`packages/common-nodes/src/ai/nodes/crit
 are `ToolHandle[]` from `@langflower/tools/build-mcp-handle`.
 
 Both share the `llmPanelUiSchema` floor (role / tools / MCP / AGENTS.md /
-feedback caps) and expand with path-choice `maxIterations` defaults plus
-compaction/recovery. Forced-tool preamble stays Review/Critique-private;
+feedback caps) and expand with compaction/recovery. Forced-tool preamble stays Review/Critique-private;
 control tools **choose the next graph path**.
 
-| Concern       | Behaviour                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| Path choice   | `accept` → `response` (passthrough of `result`); `feedback` → `feedback` (revision notes)           |
-| Control tools | Node-private `accept` / `feedback` (strong descriptions); **must not leak** to other LLM nodes      |
-| Free-form     | No control tool → reminder user message, retry; fail-closed after `maxIterations` (`0` = unlimited) |
-| Model         | Requires native tool / function calling; prose or markdown `tool_code` does not route               |
-| Inventory     | Same `defineLlmNode` ports as OpenAI/Fake when wired; control tools are never inventory entries     |
-| Layer         | **External** (MECHANICS C1/C2/C3/C9) — not feed `permission.ask`                                    |
+| Concern       | Behaviour                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| Path choice   | `accept` → `response` (passthrough of `result`); `feedback` → `feedback` (revision notes)       |
+| Control tools | Node-private `accept` / `feedback` (strong descriptions); **must not leak** to other LLM nodes  |
+| Free-form     | No control tool → reminder user message, retry; fail-closed after 5 in a row or `maxIterations` |
+| Model         | Requires native tool / function calling; prose or markdown `tool_code` does not route           |
+| Inventory     | Same `defineLlmNode` ports as OpenAI/Fake when wired; control tools are never inventory entries |
+| Layer         | **External** (MECHANICS C1/C2/C3/C9) — not feed `permission.ask`                                |
 
 **When to use Review vs `common-openai-llm`:**
 
@@ -625,7 +622,7 @@ control tools **choose the next graph path**.
 - `maxFeedbackTurns` caps revise storms; it is **not** the agreement signal.
 
 Inputs: `task`, `result`, optional `systemPrompt`, plus shared inventory ports.
-Params: `providerId`, `model`, `skillId`, `maxIterations` (default 5;
+Params: `providerId`, `model`, `skillId`, `maxIterations` (default
 `0` = unlimited). Inspector number fields share canvas inline `min` / `max` /
 `step` constraints via uiSchema.
 

@@ -42,7 +42,13 @@ export type UISchemaConstItem = {
 };
 
 export type DataTypeToTsType<D extends string> = D extends
-	'string' | 'url' | 'file-path' | 'select' | 'phase' | 'llm-message'
+	| 'string'
+	| 'text-multiline'
+	| 'url'
+	| 'file-path'
+	| 'select'
+	| 'phase'
+	| 'llm-message'
 	? string
 	: D extends 'number'
 		? number

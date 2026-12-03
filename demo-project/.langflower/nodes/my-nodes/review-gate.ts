@@ -1,17 +1,37 @@
 import { defineReactiveNode } from '@langflower/node-sdk';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 import {
-	EMPTY,
+	bufferTime,
+	filter,
 	map,
+	merge,
 	mergeMap,
 	Observable,
-	of,
-	race,
+	startWith,
 	switchMap,
 	take,
+	takeWhile,
 } from 'rxjs';
 
-type TestRun = { readonly exitCode: number; readonly stderr: string };
+const TEST_COMMAND = 'npm run test';
+
+/** Progress goes to the work log in batches, so a chatty run stays cheap. */
+const PROGRESS_EVERY_MS = 500;
+const PROGRESS_MAX_CHARS = 4_000;
+
+type RunEvent =
+	| { readonly kind: 'output'; readonly text: string }
+	| {
+			readonly kind: 'exit';
+			readonly exitCode: number;
+			readonly stderr: string;
+	  };
+
+type GateEvent =
+	| { readonly kind: 'progress'; readonly text: string }
+	| { readonly kind: 'ok' }
+	| { readonly kind: 'fail'; readonly detail: string };
 
 /**
  * `shell: true` spawns a shell, so `child.kill()` would stop only the
@@ -36,12 +56,13 @@ const killProcessTree = (child: ChildProcess): void => {
 };
 
 /**
- * Runs `npm run test` once. Unsubscribing before it exits (Steer, a new
- * trigger, or Stop) kills the process tree.
+ * Runs `npm run test` once: its output as it is printed, then the exit.
+ * Unsubscribing before it exits (Steer, a new trigger, or Stop) kills the
+ * process tree.
  */
-const runNpmTest = (projectDir: string): Observable<TestRun> =>
-	new Observable<TestRun>((subscriber) => {
-		const child = spawn('npm run test', {
+const runNpmTest = (projectDir: string): Observable<RunEvent> =>
+	new Observable<RunEvent>((subscriber) => {
+		const child = spawn(TEST_COMMAND, {
 			cwd: projectDir,
 			shell: true,
 			windowsHide: true,
@@ -50,11 +71,14 @@ const runNpmTest = (projectDir: string): Observable<TestRun> =>
 		let stderr = '';
 		let exited = false;
 
-		child.stderr?.on('data', (chunk: Buffer | string) => {
-			stderr += String(chunk);
-			if (stderr.length > 8_000) {
-				stderr = stderr.slice(0, 8_000);
-			}
+		child.stdout.setEncoding('utf8');
+		child.stderr.setEncoding('utf8');
+		child.stdout.on('data', (text: string) => {
+			subscriber.next({ kind: 'output', text });
+		});
+		child.stderr.on('data', (text: string) => {
+			stderr = (stderr + text).slice(0, 8_000);
+			subscriber.next({ kind: 'output', text });
 		});
 		child.on('error', (error) => {
 			exited = true;
@@ -62,7 +86,7 @@ const runNpmTest = (projectDir: string): Observable<TestRun> =>
 		});
 		child.on('close', (code) => {
 			exited = true;
-			subscriber.next({ exitCode: code ?? 1, stderr });
+			subscriber.next({ kind: 'exit', exitCode: code ?? 1, stderr });
 			subscriber.complete();
 		});
 
@@ -73,23 +97,41 @@ const runNpmTest = (projectDir: string): Observable<TestRun> =>
 		};
 	});
 
-type GateResult =
-	{ readonly ok: true } | { readonly ok: false; readonly detail: string };
+const verdict = (exitCode: number, stderr: string): GateEvent =>
+	exitCode === 0
+		? { kind: 'ok' }
+		: {
+				kind: 'fail',
+				detail:
+					stderr.trim() ||
+					`${TEST_COMMAND} failed (exit ${String(exitCode)})`,
+			};
 
-const testResult = (run: TestRun): GateResult => {
-	if (run.exitCode === 0) {
-		return { ok: true };
-	}
-	const detail =
-		run.stderr.trim().length > 0
-			? run.stderr.trim()
-			: `npm run test failed (exit ${String(run.exitCode)})`;
-	return { ok: false, detail };
+/** One batch of run events: its output as one progress chunk, then the exit. */
+const toGateEvents = (batch: readonly RunEvent[]): readonly GateEvent[] => {
+	const text = stripVTControlCharacters(
+		batch
+			.map((event) => (event.kind === 'output' ? event.text : ''))
+			.join(''),
+	).slice(-PROGRESS_MAX_CHARS);
+
+	return [
+		...(text.length > 0 ? [{ kind: 'progress' as const, text }] : []),
+		...batch.flatMap((event) =>
+			event.kind === 'exit'
+				? [verdict(event.exitCode, event.stderr)]
+				: [],
+		),
+	];
 };
 
 /**
  * Hard QA gate: runs `npm run test` in `ctx.projectDir`.
  * Pass → emit on `ok`. Fail → emit on `fail` (independent ports).
+ *
+ * `progress` streams the test output to the work log while the run lasts.
+ * Without it the human sees nothing for minutes. It is for the human only:
+ * do not wire it to an agent.
  *
  * While the tests run, the composer shows a **Steer** box for this node.
  * When the change is obviously wrong, the human writes an instruction
@@ -138,33 +180,44 @@ export default defineReactiveNode({
 		});
 
 		// One gate pass per trigger. A new trigger cancels a stale run.
-		const result$ = combineInputs([trigger, ctx], ([_trigger, ec]) => ({
+		const event$ = combineInputs([trigger, ctx], ([_trigger, ec]) => ({
 			projectDir: String(ec.projectDir ?? ''),
 		})).pipeValue(
-			switchMap(({ projectDir }): Observable<GateResult> => {
+			switchMap(({ projectDir }): Observable<GateEvent> => {
 				if (projectDir.length === 0) {
 					throw new Error('Review Gate requires ctx.projectDir.');
 				}
-				// Whichever comes first wins; `race` unsubscribes the loser,
-				// so Steer kills the running tests.
-				return race(
-					runNpmTest(projectDir).pipe(map(testResult)),
-					steer.value$.pipe(
-						take(1),
-						map((text): GateResult => ({
-							ok: false,
-							detail: text,
-						})),
-					),
+				const tests$ = runNpmTest(projectDir).pipe(
+					bufferTime(PROGRESS_EVERY_MS),
+					mergeMap(toGateEvents),
+					startWith<GateEvent>({
+						kind: 'progress',
+						text: `$ ${TEST_COMMAND}\n`,
+					}),
+				);
+				const steer$ = steer.value$.pipe(
+					take(1),
+					map((detail): GateEvent => ({ kind: 'fail', detail })),
+				);
+				// The first verdict ends both, so Steer kills the running
+				// tests. (`race` would let the first progress line win.)
+				return merge(tests$, steer$).pipe(
+					takeWhile((event) => event.kind === 'progress', true),
 				);
 			}),
 		);
 
-		const ok$ = result$.pipeValue(
-			mergeMap((result) => (result.ok ? of(true) : EMPTY)),
+		const progress$ = event$.pipeValue(
+			filter((event) => event.kind === 'progress'),
+			map((event) => event.text),
 		);
-		const fail$ = result$.pipeValue(
-			mergeMap((result) => (result.ok ? EMPTY : of(result.detail))),
+		const ok$ = event$.pipeValue(
+			filter((event) => event.kind === 'ok'),
+			map(() => true),
+		);
+		const fail$ = event$.pipeValue(
+			filter((event) => event.kind === 'fail'),
+			map((event) => event.detail),
 		);
 
 		return {
@@ -178,6 +231,11 @@ export default defineReactiveNode({
 					wireType: 'string',
 					description:
 						'Emits failure detail when `npm run test` exits non-zero, or the Steer instruction.',
+				}),
+				configureOutput('progress', progress$, {
+					wireType: 'string',
+					description: 'Live test output for the work log.',
+					feed: { role: 'progress', streaming: true },
 				}),
 			],
 		};

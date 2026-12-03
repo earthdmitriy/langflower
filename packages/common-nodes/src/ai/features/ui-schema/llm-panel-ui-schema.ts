@@ -1,9 +1,6 @@
 import type { UISchemaGroup } from '@langflower/node-sdk/create-typed-ui-schema';
+import { MUTE_STREAMING_PARAM } from '@langflower/node-sdk/llm';
 import { LLM_ROLE_PRESET_OPTIONS } from '../llm-role-preset.js';
-import {
-	AGENT_MAX_ITERATIONS_CAP,
-	DEFAULT_AGENT_MAX_ITERATIONS,
-} from '../prompt/normalize-max-iterations.js';
 
 // Expanded groups sit above collapsed ones (order 10–20 vs 30+).
 const llmToolsGroup = {
@@ -56,18 +53,6 @@ export const llmResetSessionOnInputUiField = {
 	default: false,
 } as const;
 
-export const llmMaxIterationsUiField = (defaultValue: number, maxCap: number) =>
-	({
-		field: 'maxIterations',
-		group: llmLimitsGroup,
-		type: 'number',
-		label: 'Tool-loop max iterations per feedback turn (0 = unlimited)',
-		default: defaultValue,
-		min: 0,
-		max: maxCap,
-		step: 1,
-	}) as const;
-
 /**
  * Shared Inspector panel floor for all LLM-family nodes (OpenAI, Fake,
  * Sub-Agent, Review, Critique). Nodes may expand after this list; they must
@@ -82,6 +67,12 @@ export const llmPanelUiSchema = [
 		options: LLM_ROLE_PRESET_OPTIONS,
 	},
 	...llmProviderModelSkillUiSchema,
+	{
+		field: MUTE_STREAMING_PARAM,
+		type: 'boolean',
+		label: 'Mute streaming in the work log',
+		default: false,
+	},
 	{
 		field: 'includeAgentsMd',
 		group: llmSessionContextGroup,
@@ -131,18 +122,24 @@ export const llmPanelUiSchema = [
 		label: 'Enabled MCP',
 		optionsSource: 'langflower.mcpServers',
 	},
-	llmMaxIterationsUiField(
-		DEFAULT_AGENT_MAX_ITERATIONS,
-		AGENT_MAX_ITERATIONS_CAP,
-	),
+	{
+		field: 'maxIterations',
+		group: llmLimitsGroup,
+		type: 'number',
+		label: 'Tool-loop max iterations per feedback turn (0 = unlimited)',
+		default: 0,
+		min: 0,
+		max: Number.MAX_SAFE_INTEGER,
+		step: 1,
+	},
 	{
 		field: 'maxFeedbackTurns',
 		group: llmLimitsGroup,
 		type: 'number',
 		label: 'Max feedback turns (0 = unlimited)',
-		default: 50,
+		default: 0,
 		min: 0,
-		max: AGENT_MAX_ITERATIONS_CAP,
+		max: Number.MAX_SAFE_INTEGER,
 		step: 1,
 	},
 ] as const;

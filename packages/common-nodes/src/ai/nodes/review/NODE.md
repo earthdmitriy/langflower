@@ -24,7 +24,7 @@ choice** via **node-private** control tools:
 2. Tool call payloads route to output ports: `accept` → `response` (passthrough
    of input `result`), `feedback` → `feedback` (revision notes).
 3. Free-form / missing control tool → node appends a reminder user message and
-   retries until `maxIterations`, then fail-closed.
+   retries; fails closed after 5 such replies in a row or `maxIterations`.
 
 **Requires a model with native tool / function calling.** Path choice reads
 OpenAI-style `tool_calls` only; prose or markdown `tool_code` fences do not
@@ -65,7 +65,7 @@ the accept/feedback fork, not a yes/no stub. Sub-Agent specialists wire into
 | `model`           | select  | —        | per selected provider                               |
 | `reasoningEffort` | select  | empty    | Chat Completions `reasoning_effort`; empty omits it |
 | `skillId`         | select  | —        | optional skill markdown                             |
-| `maxIterations`   | number  | `5`      | caps non-compliant completions (`0` = unlimited)    |
+| `maxIterations`   | number  | `0`      | caps completions per verdict (`0` = unlimited)      |
 | `contextSize`     | number  | `200000` | approx input token budget; shared OpenAI compaction |
 | `compactOnError`  | boolean | `true`   | retry once after context-length create error        |
 

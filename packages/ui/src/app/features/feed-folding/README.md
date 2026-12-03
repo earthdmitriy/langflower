@@ -249,6 +249,7 @@ const { nodeFeed$, feedRows$ } = foldExecutionFeed({
 	askUserAsk$,
 	askUserAccepted$,
 	workflowSnapshot$,
+	updateNodes$,
 	paletteSnapshot$,
 	customPaletteSnapshot$,
 });

@@ -134,6 +134,7 @@ export const defineLlmNode = <
 export {
 	LLM_INVENTORY_INPUT_PORT_IDS,
 	LLM_INVENTORY_OUTPUT_PORT_IDS,
+	MUTE_STREAMING_PARAM,
 	type LlmInventoryInputs,
 	type LlmInventoryOutputStreams,
 	isToolLogEntry,

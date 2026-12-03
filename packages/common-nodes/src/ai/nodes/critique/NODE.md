@@ -23,7 +23,8 @@ Review (`accept` / `feedback` via `ai/features/path-choice/`), different LLM fra
 2. Second input is the **packet to attack** (e.g. proposer draft).
 3. `accept` → `response` (passthrough of `packet`) means «agreed enough to stop».
 4. `feedback` → revision findings for the upstream author.
-5. Free-form / missing control tool → reminder, retry, then fail-closed.
+5. Free-form / missing control tool → reminder, retry; fails closed after 5
+   such replies in a row or `maxIterations`.
 
 **Requires a model with native tool / function calling.**
 
@@ -59,6 +60,6 @@ Built with `defineLlmNode` from `@langflower/node-sdk`.
 | `model`           | select  | —        | per selected provider                               |
 | `reasoningEffort` | select  | empty    | Chat Completions `reasoning_effort`; empty omits it |
 | `skillId`         | select  | —        | optional skill markdown                             |
-| `maxIterations`   | number  | `5`      | caps non-compliant completions (`0` = unlimited)    |
+| `maxIterations`   | number  | `0`      | caps completions per verdict (`0` = unlimited)      |
 | `contextSize`     | number  | `200000` | approx input token budget; shared OpenAI compaction |
 | `compactOnError`  | boolean | `true`   | retry once after context-length create error        |

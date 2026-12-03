@@ -32,9 +32,10 @@ import {
 	seedWorkflowFromDisk,
 } from './langflower-ws-client.js';
 
-/** `npm run test` in the project: records its pid and never exits. */
+/** `npm run test` in the project: records its pid, prints, never exits. */
 const HANG_SCRIPT = `const fs = require('node:fs');
 fs.appendFileSync('pids.txt', process.pid + '\\n');
+console.log('suite-a is running');
 setInterval(() => {}, 1000);
 setTimeout(() => process.exit(1), 120000);
 `;
@@ -214,14 +215,21 @@ describe('skeleton Review Gate (npm test) Steer (WS bridge)', () => {
 		await removeTempProject(projectDir);
 	});
 
-	it('Steer kills the running tests and sends the text on fail', async () => {
+	it('streams test output; Steer kills the run and sends the text on fail', async () => {
 		await seedWorkflowFromDisk(client, projectDir, gateWorkflow());
 
+		const progress = waitForRunnerOutput(client, {
+			nodeId: 'gate-1',
+			portId: 'progress',
+			predicate: (value) => String(value).includes('suite-a is running'),
+		});
 		await sendHitlInput(client, {
 			nodeId: 'pulse-1',
 			portId: 'go',
 			payload: 'go',
 		});
+		// Test output reaches the work log while the tests still run.
+		await progress;
 		expect(
 			await waitUntil(
 				async () => (await readPids(projectDir)).length > 0,

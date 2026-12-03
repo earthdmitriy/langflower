@@ -40,7 +40,8 @@ contract.
 - `my-nodes/review-gate.ts` — `defineReactiveNode`; runs `npm run test`,
   emits on **`ok`** or **`fail`** independently. `fail` text that feeds
   an agent must be filtered to failures (failing names, diffs, formatter
-  errors), not the raw test or formatter log. While the tests run the
+  errors), not the raw test or formatter log. `progress` streams the test
+  output to the work log. While the tests run the
   composer shows **Steer**: an instruction sent there kills the run and
   goes out on `fail` (hidden `steer` HITL input, `closeOnOutput`).
 

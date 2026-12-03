@@ -1,5 +1,6 @@
 import { isSessionUploadMime } from '@langflower/node-sdk';
 import {
+	MUTE_STREAMING_PARAM,
 	isSteerControlContinue,
 	isSteerControlPause,
 } from '@langflower/node-sdk/llm';
@@ -79,6 +80,8 @@ export type FeedCatalog = {
 	readonly paletteByType: ReadonlyMap<string, PaletteNodeDefinition>;
 	readonly nodeTypeById: ReadonlyMap<string, string>;
 	readonly workflowId?: string | null;
+	/** LLM nodes whose streaming output stays out of the work log. */
+	readonly mutedNodeIds?: ReadonlySet<string>;
 };
 
 export const feedCatalogFromSnaps = (
@@ -92,6 +95,11 @@ export const feedCatalogFromSnaps = (
 		paletteByType: catalog,
 		nodeTypeById,
 		workflowId: workflow.activeWorkflow?.workflowId ?? null,
+		mutedNodeIds: new Set(
+			(workflow.activeWorkflow?.graph.nodes ?? [])
+				.filter((node) => node.params[MUTE_STREAMING_PARAM] === true)
+				.map((node) => node.id),
+		),
 	};
 };
 

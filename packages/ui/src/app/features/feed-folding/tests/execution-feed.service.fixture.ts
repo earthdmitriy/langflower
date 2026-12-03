@@ -19,7 +19,10 @@ import type {
 	RunnerPermissionAskPayload,
 	RunnerPermissionReplyPayload,
 } from '@langflower/shared/types/langflower-config';
-import type { WorkflowCurrentSnapshotPayload } from '@langflower/shared/types/langflower-workflow';
+import type {
+	WorkflowCurrentSnapshotPayload,
+	WorkflowNodePersisted,
+} from '@langflower/shared/types/langflower-workflow';
 import { firstValueFrom, Subject } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { emptyCustomPaletteSnapshot } from '../../../services/execution-catalog';
@@ -232,6 +235,7 @@ type ExecutionFeedRaw = {
 	readonly workflowSnapshot$: Subject<WorkflowCurrentSnapshotPayload>;
 	readonly paletteSnapshot$: Subject<PaletteConfigPayload>;
 	readonly customPaletteSnapshot$: Subject<CustomPaletteSnapshotPayload>;
+	readonly updateNodes$: Subject<readonly WorkflowNodePersisted[]>;
 	readonly runnerPort$: Subject<RuntimeRunnerEvent>;
 	readonly runnerStarted$: Subject<RunId>;
 	readonly permissionAsk$: Subject<RunnerPermissionAskPayload>;
@@ -267,6 +271,7 @@ export const createExecutionFeedHarness = (): ExecutionFeedHarness => {
 	const raw: ExecutionFeedRaw = {
 		executionFeedSnapshot$: new Subject(),
 		workflowSnapshot$: new Subject(),
+		updateNodes$: new Subject(),
 		paletteSnapshot$: new Subject(),
 		customPaletteSnapshot$: new Subject(),
 		runnerPort$,
@@ -278,6 +283,7 @@ export const createExecutionFeedHarness = (): ExecutionFeedHarness => {
 	};
 	const bridge = {
 		raw: {
+			'editor.updateNodes': raw.updateNodes$,
 			'runner.port': runnerPort$,
 			'runner.started': runnerStarted$,
 			'runner.permission.ask': raw.permissionAsk$,

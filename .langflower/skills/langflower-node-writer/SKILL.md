@@ -141,11 +141,25 @@ the node — copying the custom-node pack does not break it. Host `git` via
 
 - Exclusive ports: pass → emit on `ok`, silent `fail`; fail → emit on
   `fail`, silent `ok`.
+- **Stream progress.** Builds and tests take minutes; a gate that stays
+  silent until the verdict looks hung. Any node that runs longer than a few
+  seconds needs a `progress` output with
+  `feed: { role: 'progress', streaming: true }`:
+    - Emit the command line first (`startWith`), then output as it is
+      printed. Collecting stdout and emitting it at the end is not progress.
+    - Chunks concatenate: end lines with `\n`, strip ANSI codes, batch with
+      `bufferTime` so a chatty run does not flood the work log.
+    - Several steps (format, typecheck, test): emit a line when each starts.
+    - It is for the human. Never wire `progress` to an agent; `fail` still
+      carries failures only.
+    - Seed `review-gate.ts`: one stream of `progress` / `ok` / `fail` events,
+      one `filter` + `map` per output.
 - Long-running gates may offer **Steer**: a hidden HITL textarea input with
-  `closeOnOutput: true`, raced against the run (`race` + `take(1)` inside
-  `switchMap`). Steer kills the run and emits its text on `fail`. Make the
-  run an `Observable` whose teardown kills the process tree. Seed
-  `review-gate.ts` is the pattern.
+  `closeOnOutput: true`, merged with the run inside `switchMap`; `takeWhile`
+  ends both on the first verdict. (Not `race`: the first progress line would
+  win.) Steer kills the run and emits its text on `fail`. Make the run an
+  `Observable` whose teardown kills the process tree. Seed `review-gate.ts`
+  is the pattern.
 - Two honest `ok` shapes — pick from the graph, do not mix them:
     - **Pulse** — seed `review-gate.ts` emits `boolean` `true`
       (`wireType: 'boolean'`). Downstream only needs “passed”.

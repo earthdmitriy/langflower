@@ -458,7 +458,8 @@ Attach `hitl: { … }` on the reply input. Patterns:
 The composer opens a node's HITL controls when a wired non-HITL input
 arrives, and closes them when a reply lands on a HITL input. Set
 `closeOnOutput: true` on the control when the node can also finish without
-a reply. A value on any of its outputs then closes the controls too. Example:
+a reply. A value on any of its outputs then closes the controls too, except on
+a streaming output: progress means the work is still going. Example:
 the skeleton `my-nodes/review-gate.ts` exposes a hidden `steer` textarea while
 `npm run test` runs. Steer kills the run and emits the text on `fail`;
 otherwise the test result closes the box.
@@ -601,6 +602,8 @@ configureOutput('progress', progress$, {
 | `{ role: 'result' }`                    | Bright bubble per emit; omitting `streaming` also **closes the visit** each time.   |
 | `{ role: 'result', streaming: true }`   | Still bubbles (`result` is not a growing role); one visit, many conversation rows.  |
 | `{ role: 'progress', streaming: true }` | One technical stream; caption PROGRESS; chunks concatenate (suffix `\n` for lines). |
+
+A value on a port without a feed role (`ok`, `finish`) ends the progress card.
 
 **Progress line text:** put a zero-padded `(n/total)` **first**, then the
 path/name, then the rest (heading, status). Do **not** put the counter

@@ -24,7 +24,10 @@ import {
 	definitionForNode,
 	nodeTypeByIdFromWorkflow,
 } from '../../services/execution-catalog';
-import { frameFeedRole } from '../../services/frame-feed-meta';
+import {
+	frameFeedRole,
+	frameIsStreaming,
+} from '../../services/frame-feed-meta';
 import {
 	isLlmRecoveryNotice,
 	isLlmRecoverySuspended,
@@ -57,6 +60,7 @@ type HitlFoldEvent =
 			readonly portId: string;
 			readonly value: unknown;
 			readonly feedRole: RuntimeFeedRole | undefined;
+			readonly isStreaming: boolean;
 			/** The frame carried a value (not a loading / pending frame). */
 			readonly hasValue: boolean;
 			readonly palette: ReadonlyMap<string, PaletteNodeDefinition>;
@@ -205,7 +209,8 @@ const foldAgentOutput = (
  * pause opens / steer|resume closes (payload-aware). Recovery `suspended`
  * notices on the `recovery` port also open Steer (same await as Pause).
  * A value on any output of a node whose gate control sets `closeOnOutput`
- * closes it (the work finished without a human reply).
+ * closes it (the work finished without a human reply). Streaming outputs do
+ * not count: progress means the work is still going.
  */
 const computeHitlFromEvents = (
 	events: ExecutionFeedSnapshotPayload['events'],
@@ -231,7 +236,9 @@ const computeHitlFromEvents = (
 				value: response.value,
 				hasValue: true,
 				closesOnOutput:
-					outDef !== undefined && hitlClosesOnOutput(outDef),
+					!frameIsStreaming(event) &&
+					outDef !== undefined &&
+					hitlClosesOnOutput(outDef),
 			});
 			continue;
 		}
@@ -349,7 +356,10 @@ const foldAwaitingHitl = (
 			role: event.feedRole,
 			value: event.value,
 			hasValue: event.hasValue,
-			closesOnOutput: outDef !== undefined && hitlClosesOnOutput(outDef),
+			closesOnOutput:
+				!event.isStreaming &&
+				outDef !== undefined &&
+				hitlClosesOnOutput(outDef),
 		});
 		// An output that changes nothing leaves the fold as it was.
 		return next.ids === state.ids && next.foremanHeld === state.foremanHeld
@@ -426,6 +436,7 @@ export const createHitlTriggeredNodes$ = (deps: {
 					hasValue: 'value' in event[3],
 					value: 'value' in event[3] ? event[3].value : undefined,
 					feedRole: frameFeedRole(event),
+					isStreaming: frameIsStreaming(event),
 					palette,
 					nodeTypes,
 				})),

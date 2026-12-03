@@ -24,6 +24,7 @@ export class ExecutionFeedService {
 		askUserAsk$: this.bridge.raw['runner.askUser.ask'] ?? EMPTY,
 		askUserAccepted$: this.bridge.raw['runner.askUser.accepted'] ?? EMPTY,
 		workflowSnapshot$: this.bridge.cached['workflow.current.snapshot'],
+		updateNodes$: this.bridge.raw['editor.updateNodes'] ?? EMPTY,
 		paletteSnapshot$: this.bridge.cached['palette.snapshot'],
 		customPaletteSnapshot$: this.bridge.cached['customPalette.snapshot'],
 	});

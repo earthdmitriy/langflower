@@ -46,7 +46,7 @@ const reviewNodeContext = (
 	);
 
 describe('common-review', () => {
-	it('shares llmPanelUiSchema floor with path-choice maxIterations', () => {
+	it('shares the llmPanelUiSchema floor', () => {
 		expect(reviewNode.type).toBe('common-review');
 		const fields = reviewNode.uiSchema.map((item) => item.field);
 		expect(fields).toEqual(
@@ -73,7 +73,7 @@ describe('common-review', () => {
 			reviewNode.uiSchema.find((item) => item.field === 'maxIterations'),
 		).toMatchObject({
 			label: 'Tool-loop max iterations per feedback turn (0 = unlimited)',
-			default: 5,
+			default: 0,
 			min: 0,
 			max: Number.MAX_SAFE_INTEGER,
 			step: 1,

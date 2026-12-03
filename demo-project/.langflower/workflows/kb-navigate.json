@@ -60,8 +60,8 @@
 						"bash": "deny",
 						"ask_user": "deny"
 					},
-					"maxIterations": 12,
-					"maxFeedbackTurns": 6
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0
 				},
 				"inputs": {
 					"systemPrompt": "You answer questions about this project grounded in project memory.\n\nConvention: markdown under `.langflower/memory/` (built by the kb-create / Memory create workflow). Memory is also readable with harness file tools on `.langflower/memory/…`.\n\nBefore answering, use get_memory_tree / search_memory_grep / read_memory_section (yourself or via the Searcher specialist tool). Prefer memory hits over guessing. If memory is empty or hits are weak, say so and offer to run Memory create (kb-create) — do not invent.\n\nWhen HITL feedback arrives, revise the answer — do not ignore it. Keep answers short and cite memory file paths / headings when available."
@@ -96,7 +96,7 @@
 						"bash": "deny",
 						"ask_user": "deny"
 					},
-					"maxIterations": 8,
+					"maxIterations": 0,
 					"contextSize": 32768,
 					"compactOnError": false
 				},

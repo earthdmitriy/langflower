@@ -212,6 +212,22 @@ output does not belong there. Filter it to failures before emit:
 A length cap on the raw log is not a filter. The kept text is still
 mostly noise and bloats the next agent turn.
 
+### Progress: show long work in the work log
+
+Tests and builds take minutes. Without live output the work log is empty
+and the gate looks hung. Give the node a `progress` output:
+
+```ts
+configureOutput('progress', progress$, {
+	wireType: 'string',
+	feed: { role: 'progress', streaming: true },
+});
+```
+
+Emit the command first, then its output as it is printed (chunks
+concatenate, so keep the `\n`). Seed `review-gate.ts` batches the output
+with `bufferTime`. `progress` is for the human; do not wire it to an agent.
+
 ### Steer: skip long work from the composer
 
 A gate that runs for minutes (tests, a build) can let the human skip it
@@ -220,9 +236,9 @@ when the change is obviously wrong. Seed `review-gate.ts` does this:
 - a hidden `steer` input with `hitl: { kind: 'textarea', closeOnOutput: true, … }`.
   `trigger` arriving opens the composer box. `closeOnOutput` closes it when
   the gate emits by itself.
-- per trigger, `race(runTests$, steer.value$.pipe(take(1)))` inside
-  `switchMap`. The loser is unsubscribed, so Steer kills the run and its
-  text goes out on `fail`, the port that feeds the agent.
+- per trigger, `merge(tests$, steer$)` inside `switchMap`, ended by
+  `takeWhile` on the first verdict. Steer kills the run and its text goes
+  out on `fail`, the port that feeds the agent.
 - the test run is an `Observable` whose teardown kills the process tree
   (`taskkill /T /F` on Windows; process-group kill elsewhere). Steer, a
   new trigger, and Stop all end it.

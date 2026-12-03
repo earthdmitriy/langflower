@@ -41,7 +41,7 @@ const critiqueNodeContext = (
 	);
 
 describe('common-critique', () => {
-	it('shares llmPanelUiSchema floor with path-choice maxIterations', () => {
+	it('shares the llmPanelUiSchema floor', () => {
 		expect(critiqueNode.type).toBe('common-critique');
 		const fields = critiqueNode.uiSchema.map((item) => item.field);
 		expect(fields).toEqual(
@@ -72,7 +72,7 @@ describe('common-critique', () => {
 			),
 		).toMatchObject({
 			label: 'Tool-loop max iterations per feedback turn (0 = unlimited)',
-			default: 5,
+			default: 0,
 			min: 0,
 			max: Number.MAX_SAFE_INTEGER,
 			step: 1,

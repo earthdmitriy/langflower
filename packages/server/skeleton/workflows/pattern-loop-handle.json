@@ -52,7 +52,7 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 6
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Lead. For any task that needs research and a polished answer, call the Research pipeline tool with a complete task, then answer the user from its result. Do not do that work yourself."
@@ -88,7 +88,7 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 4
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Researcher. Given a task, write a short factual draft with the key points. Do not ask questions."
@@ -108,7 +108,7 @@
 					"rolePreset": "custom",
 					"providerId": "",
 					"model": "",
-					"maxIterations": 4
+					"maxIterations": 0
 				},
 				"inputs": {
 					"systemPrompt": "You are the Editor. Tighten the draft you receive into three clear bullets. Return only the bullets."

@@ -83,11 +83,7 @@ import type {
 	CapabilityChat,
 	PromptSessionContext,
 } from '@langflower/node-sdk';
-import {
-	AGENT_MAX_ITERATIONS_CAP,
-	DEFAULT_AGENT_MAX_ITERATIONS,
-	normalizeMaxIterations as normalizeMaxIterationsParam,
-} from '../prompt/normalize-max-iterations.js';
+import { normalizeLoopLimit } from '../prompt/normalize-loop-limit.js';
 import type { LlmRecoveryPolicy } from '../llm-loop/llm-loop-types.js';
 import { normalizeLlmRecoveryPolicy } from '../llm-loop/normalize-llm-recovery-policy.js';
 import {
@@ -247,17 +243,6 @@ const formatList = <T>(
 	labelOf: (item: T) => string,
 ): string => (items.length === 0 ? 'none' : items.map(labelOf).join(', '));
 
-/** 0 = unlimited; positive = max feedback turns after turn 0. */
-const normalizeMaxFeedbackTurns = (value: unknown): number => {
-	const n = typeof value === 'number' ? value : Number(value);
-
-	if (!Number.isFinite(n) || n < 1) {
-		return 0;
-	}
-
-	return Math.min(AGENT_MAX_ITERATIONS_CAP, Math.floor(n));
-};
-
 export const appendToolInventory = (
 	systemPrompt: string,
 	tools: readonly ToolHandle[],
@@ -379,11 +364,8 @@ export const assembleLlmAgentInventoryContext = (
 				allowedHosts: ec.allowedHosts,
 			},
 		),
-		maxIterations: normalizeMaxIterationsParam(ec.params.maxIterations, {
-			fallback: DEFAULT_AGENT_MAX_ITERATIONS,
-			maxCap: AGENT_MAX_ITERATIONS_CAP,
-		}),
-		maxFeedbackTurns: normalizeMaxFeedbackTurns(ec.params.maxFeedbackTurns),
+		maxIterations: normalizeLoopLimit(ec.params.maxIterations),
+		maxFeedbackTurns: normalizeLoopLimit(ec.params.maxFeedbackTurns),
 		// Panel params are next-run seeds (`ec.params`). This flag is read
 		// when the cycle context is assembled, not live mid-run.
 		resetSessionOnInput: ec.params.resetSessionOnInput === true,

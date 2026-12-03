@@ -15,6 +15,7 @@ import type { ReasoningEffortValue } from '../openai/normalize-reasoning-effort.
 import { DISABLED_COMPACTION_CONFIG } from '../openai/normalize-compaction-params.js';
 import {
 	DEFAULT_LLM_RECOVERY_POLICY,
+	type LlmFailure,
 	type LlmRecoveryPolicy,
 } from '../llm-loop/llm-loop-types.js';
 import {
@@ -36,6 +37,38 @@ export type ReviewLoopChunk =
 	| { readonly kind: 'reminder'; readonly text: string }
 	| { readonly kind: 'accept'; readonly notes: string }
 	| { readonly kind: 'feedback'; readonly notes: string };
+
+/** A model that keeps answering in prose will not start calling tools. */
+const MAX_REPLIES_WITHOUT_TOOLS = 5;
+
+/** Reminders at the end of the history with no tool call between them. */
+const trailingReminders = (
+	messages: readonly ChatCompletionMessage[],
+): number => {
+	const turns = messages.filter((message) => message.role !== 'assistant');
+	const others = [...turns]
+		.reverse()
+		.findIndex(
+			(message) =>
+				message.role !== 'user' ||
+				message.content !== REVIEW_TOOL_REMINDER,
+		);
+
+	return others === -1 ? turns.length : others;
+};
+
+const noVerdict = (
+	completions: number,
+): { readonly kind: 'fail'; readonly failure: LlmFailure } => ({
+	kind: 'fail',
+	failure: {
+		kind: 'protocol',
+		message:
+			`Review failed after ${completions} completions ` +
+			'without accept or feedback (forced tool use).',
+		recoverable: false,
+	},
+});
 
 const PATH_CHOICE_POLICY: LlmLoopPolicy<ReviewLoopChunk> = {
 	decideCompletion: ({ state, text, toolCalls }) => {
@@ -89,6 +122,10 @@ const PATH_CHOICE_POLICY: LlmLoopPolicy<ReviewLoopChunk> = {
 			return { kind: 'run-tools', calls: inventoryCalls };
 		}
 
+		if (trailingReminders(base) >= MAX_REPLIES_WITHOUT_TOOLS - 1) {
+			return noVerdict(MAX_REPLIES_WITHOUT_TOOLS);
+		}
+
 		const assistantContent =
 			text.trim().length > 0
 				? text
@@ -111,16 +148,7 @@ const PATH_CHOICE_POLICY: LlmLoopPolicy<ReviewLoopChunk> = {
 	},
 	toolNotAllowedText: (toolName) =>
 		`Tool «${toolName}» is not in the Review tools allowlist.`,
-	maxIterationsFailure: (maxIterations) => ({
-		kind: 'fail',
-		failure: {
-			kind: 'protocol',
-			message:
-				`Review failed after ${maxIterations} completions ` +
-				'without accept or feedback (forced tool use).',
-			recoverable: false,
-		},
-	}),
+	maxIterationsFailure: noVerdict,
 };
 
 export const runPathChoiceToolLoop = (args: {

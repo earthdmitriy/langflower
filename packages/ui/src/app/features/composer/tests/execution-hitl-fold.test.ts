@@ -210,6 +210,32 @@ describe('createHitlTriggeredNodes$ closeOnOutput', () => {
 		fold.subscription.unsubscribe();
 	});
 
+	it('stays open while the gate streams progress', () => {
+		const progress: PortTelemetry = [
+			'out',
+			nodeId,
+			'progress',
+			{ value: 'running' },
+			0,
+			[],
+			{ role: 'progress', streaming: true },
+		];
+		const live = watchFold(gateDef(true));
+		live.executionFeedSnapshot$.next(null);
+		live.inputReceived$.next(promptIn('run') as InputPortTelemetry);
+		live.outputEmitted$.next(progress as OutputPortTelemetry);
+		expect(live.latest()).toEqual([nodeId]);
+		live.subscription.unsubscribe();
+
+		const hydrated = watchFold(gateDef(true));
+		hydrated.executionFeedSnapshot$.next({
+			...hitlFeedSnapshot(),
+			events: [promptIn('run'), progress],
+		});
+		expect(hydrated.latest()).toEqual([nodeId]);
+		hydrated.subscription.unsubscribe();
+	});
+
 	it('keeps the await open on output without closeOnOutput', () => {
 		const fold = watchFold(gateDef(false));
 		fold.executionFeedSnapshot$.next(null);
