@@ -21,3 +21,4 @@ package).
 | [Configuration](configuration.md)          | Providers, models, keys, project settings |
 | [Extending Langflower](extending.md)       | MCP, skills, custom nodes (ToolHandle)    |
 | [How it works (builders)](how-it-works.md) | Short runtime picture for extenders       |
+| [Changelog](changelog.md)                  | What changed in each version              |

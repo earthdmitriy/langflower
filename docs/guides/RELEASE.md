@@ -41,6 +41,11 @@ Shared for every cut:
 1. **Bump version** in the root [`package.json`](../../package.json) (`version`
    field). Commit that bump (and only that) **before** packing.
 
+    Just before you publish, rename **Upcoming** in the
+    [changelog](../assets/public/changelog.md) to the version and date, and start
+    a new **Upcoming**. For a new minor version, also update the Changelog
+    section of the root [`README.md`](../../README.md). Commit that too.
+
 2. **Typecheck** (`pre-release` does **not** run it):
 
     ```bash

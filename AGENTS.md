@@ -69,6 +69,9 @@ Example query: "what happens to a Sub-Agent when its parent agent is paused".
 Feature docs describe **what** ships; technical docs and ADRs describe **how**.
 Do not plan against historical Stage labels.
 
+Add every user-visible change to **Upcoming** in the
+[changelog](docs/assets/public/changelog.md), without a version number.
+
 When you change **product facts** (use-case Status / Missing parts,
 bootstrap or skeleton seed contract, Stop / Pause / checkpoint / detach,
 Sub-Agent mechanics, custom-node language or sandbox claims, and similar),

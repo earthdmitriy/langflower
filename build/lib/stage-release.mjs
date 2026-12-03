@@ -56,6 +56,7 @@ export const README_REFERENCED_DOCS = [
 	'docs/assets/public/configuration.md',
 	'docs/assets/public/extending.md',
 	'docs/assets/public/how-it-works.md',
+	'docs/assets/public/changelog.md',
 ];
 
 /**

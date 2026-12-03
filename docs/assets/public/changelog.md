@@ -1,0 +1,220 @@
+---
+kind: asset
+owner: docs
+covers: []
+status: current
+---
+
+# Changelog
+
+What changed in each version of the `langflower` npm package. The
+[desktop launcher](#desktop-launcher) has its own versions, listed at the end.
+
+## Upcoming
+
+Not released yet.
+
+### Added
+
+- **Foreman** node: an agent that watches other agents, steers or pauses them,
+  and accepts or rejects each final answer. Sample: `pattern-foreman`.
+- **Loop handle** node: an agent calls a drawn chain of nodes as a tool and gets
+  its result back. Several handles on one agent work as a decision router.
+  Sample: `pattern-loop-handle`.
+- **Context handover**: an agent can start a fresh context with its own brief.
+  Off by default. Sample: `pattern-context-handover`.
+- **Skill** tool: an agent can load a skill on demand. Off by default.
+- **Steer** on the sample test gate: skip a running test and send an instruction
+  to the agent instead.
+- The sample test gate shows its test output in the work log while it runs.
+- **Mute streaming in the work log**, a setting on every LLM node.
+- The work log shows a tool call while the model is still writing its arguments,
+  and marks calls that failed.
+- `usage` output on every LLM node with the tokens spent per call.
+- **Arrange** button that lays out the canvas. Agents can use it as a tool too.
+- **Fit to viewport** button.
+- Tooltips on node ports.
+
+### Changed
+
+- Agent tool-loop and feedback limits are `0` (unlimited) by default. Saved
+  workflows keep their own values.
+- The Sub-Agent description is a multiline field with a default text.
+- The sample document search skips files ignored by Git.
+- `grep` skips the `.langflower` folder unless you search in it.
+- New work log activity always appears at the bottom.
+
+### Fixed
+
+- A Pause sent while a tool was running was lost.
+
+## 0.4.0 (2026-10-26)
+
+### Added
+
+- **Attachments**: add images, audio and PDF files to a chat turn, with
+  thumbnails and a preview.
+- A tool list with permissions in the agent's Inspector, including the tools
+  wired to it.
+- Context compaction and recovery settings in the Inspector.
+- A default chat model in the configuration.
+- `agents-dialog` sample workflow.
+
+### Changed
+
+- Chat Input, Chat Loop and Review Gate were reworked.
+- Ports that accept several types connect when they share at least one.
+- `kb-rag` sample workflow was updated.
+
+### Fixed
+
+- A reply to a waiting human gate recovers the run.
+
+## 0.3.0 (2026-10-16)
+
+### Added
+
+- **Sessions**: every run is saved in a session tab next to the workflow name
+  and can be continued after a restart.
+- Deleting a node reconnects the wires around it.
+
+## 0.2.2 (2026-10-06)
+
+### Added
+
+- Reasoning effort setting on agent nodes.
+- **Expand** on multiline fields, for editing long texts.
+
+### Fixed
+
+- Steering an agent after it ran out of retries.
+- A wired input could still be edited in the Inspector.
+
+## 0.2.1 (2026-09-30)
+
+### Fixed
+
+- New projects were created without their `.gitignore`.
+
+## 0.2.0 (2026-09-28)
+
+### Added
+
+- **Chat Loop** node.
+- **Hint** node: notes on the canvas.
+- `move` and `sleep` tools for agents.
+- A question form in the composer for `ask_user`.
+
+### Changed
+
+- Preview accepts a value of any type.
+- The starter workflow's skills were updated.
+- Large internal cleanup.
+
+### Fixed
+
+- Clear did not empty the work log until a reload.
+
+## 0.1.3 (2026-09-17)
+
+### Added
+
+- First version of the desktop launcher.
+
+## 0.1.2 (2026-09-15)
+
+### Added
+
+- `ask_user` tool: an agent can ask you a question during a run.
+- `spec-architect` skill, used for planning by default.
+
+### Changed
+
+- Memory tools keep plans separate from other notes.
+- Each tool call has its own entry in the work log.
+
+## 0.1.1 (2026-09-02)
+
+### Added
+
+- **Secret manager**: HTTP MCP servers and custom nodes can use stored keys.
+- **Tool invoke** and **Tool inspect** nodes for trying out external MCP servers.
+
+### Changed
+
+- Faster startup. Custom nodes are compiled only when they change.
+- Smoother scrolling in a long work log.
+
+### Fixed
+
+- Repeating data was sometimes taken for a stuck model.
+
+## 0.1.0 (2026-08-27)
+
+### Added
+
+- **Embeddings**: a default embedding model in the configuration, embedding
+  nodes, and sample workflows for search over your documents.
+- Multiline text and paced split nodes.
+- An option to hide the node palette.
+- Install scripts.
+
+### Changed
+
+- Chat Input shares its text with the composer and can save it in the workflow.
+- Clearer node descriptions.
+- The work log leaves out technical messages, and the canvas has a new look.
+
+## 0.0.10 (2026-08-18)
+
+### Changed
+
+- Tools, MCP servers and sub-agents connect to an agent in the same way.
+- Controls are disabled while a workflow runs.
+
+## 0.0.9 (2026-08-16)
+
+### Added
+
+- **Langflower Tools** node: agents can work with workflows and compile custom
+  nodes.
+- Custom nodes are reloaded after compilation without a restart.
+- Agents recover when a model stops responding or repeats itself.
+
+### Changed
+
+- The Repeat node emits the current index.
+- Smaller messages between the server and the editor.
+
+## 0.0.8 (2026-08-08)
+
+### Fixed
+
+- Saving an API key.
+
+## 0.0.7 (2026-08-06)
+
+### Changed
+
+- Better `grep` tool for agents.
+- Node status on the canvas was reworked.
+
+## 0.0.1 to 0.0.6 (2026-07-27 to 2026-08-05)
+
+First public versions: the workflow editor, agents with tools, human gates, the
+work log, custom nodes, settings and evaluation.
+
+## Desktop launcher
+
+### 0.2.1 (2026-09-30)
+
+- Fixed: the packed macOS launcher did not find its paths.
+- Fixed: signing on Apple silicon Macs.
+
+### 0.2.0 (2026-09-27)
+
+- macOS: the launcher is now an app, so Finder no longer opens a terminal.
+
+### 0.1.0 (2026-09-17)
+
+- First version.

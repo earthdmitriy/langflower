@@ -595,3 +595,16 @@ Use the tools you already have for editing, reviewing, committing, and navigatin
 ## In one sentence
 
 **Langflower turns an AI agent from a chat loop into a visible, inspectable workflow whose graph controls what happens next.**
+
+---
+
+# Changelog
+
+### 0.4.0
+
+- **Attachments**: add images, audio and PDF files to a chat turn.
+- Tool permissions, context compaction and recovery settings in the agent's Inspector.
+- A default chat model in the configuration.
+- Chat Input, Chat Loop and Review Gate were reworked.
+
+All versions and upcoming changes: [changelog.md](https://github.com/earthdmitriy/langflower/blob/master/docs/assets/public/changelog.md)
