@@ -175,7 +175,13 @@ Rules:
 
 1. Stream **in place** — no new card per chunk (except the intentional
    closed-draft → tool log → new-draft segment breaks, and the Sub-Agent
-   visit close above).
+   visit close above). **New activity goes to the bottom:** when another node
+   has written since (a Foreman, an agent working in parallel), the next step
+   of an agent closes its older visit and opens a new one below. Only what is
+   already in progress stays in the older visit: the text being streamed, the
+   result of a tool call shown there, and your answer to a question asked
+   there. A final answer that lands in a new visit replaces its streamed
+   draft above.
 2. Final / result is the only agent content that stays in the **important**
    layer by default.
 3. `feed.role: 'none'`, missing role, and empty `feed: {}` are omitted from

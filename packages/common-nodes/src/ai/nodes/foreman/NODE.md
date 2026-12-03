@@ -27,9 +27,9 @@ accept or reject each final answer. The agent side of the relation is in
 | Port           | Type        | Notes                                                                         |
 | -------------- | ----------- | ----------------------------------------------------------------------------- |
 | `systemPrompt` | string      | Oversight policy. Empty uses the default policy; the protocol is always first |
-| `tools`        | tool-handle | Optional extra tools; harness builtins are dropped except `ask_user`          |
+| `tools`        | tool-handle | Extra tools, as on any agent                                                  |
 | `steerControl` | hidden      | The operator can pause and steer the Foreman itself (ADR-032)                 |
-| `foreman`      | inventory   | A Foreman may itself be watched                                               |
+| `foreman`      | inventory   | Another Foreman may watch it; its turns are not held for a verdict            |
 
 ## Outputs
 
@@ -42,13 +42,20 @@ accept or reject each final answer. The agent side of the relation is in
 
 ## Config
 
+The whole agent panel (role preset, skill, session context, tool permissions,
+MCP servers, limits, compaction, recovery), plus the oversight settings below.
+Two starting values differ: a new Foreman may `read`, `glob`, `grep` and
+`ask_user` and nothing else, and its feedback turns are unlimited. Only
+`Reset session on input` is absent: it would forget the briefing. A node saved
+without a permission table follows its role preset, which for `custom` allows
+every tool.
+
 | Field                 | Default | Notes                                                   |
 | --------------------- | ------- | ------------------------------------------------------- |
 | `providerId`, `model` | —       | Required (unless `scriptedToolTurns` scripts it)        |
 | `intervalSec`         | 30      | Observation tick; config only, not changed during a run |
 | `maxArgChars`         | 200     | Tool arguments shown per call, then `…[truncated]`      |
 | `maxResponseChars`    | 4000    | Held answer shown, then `…[truncated]`                  |
-| `maxIterations`       | 100     | Tool-loop cap per observation turn                      |
 | `scriptedToolTurns`   | —       | Test / demo script, same format as Fake LLM             |
 
 ## Control tools
@@ -64,22 +71,31 @@ accept or reject each final answer. The agent side of the relation is in
 `target` is the agent's canvas title (case-insensitive), or its node id.
 Every refusal is a tool result starting with `Error:`.
 
+The turn ends on `wait()` or plain text, and by itself once `accept`, `send`
+or `resume` went through and nothing else waits for the Foreman: no agent it
+paused, no answer it was shown. The model is not called again just to end it.
+
 ## Observations
 
 - One user turn per observation, in a fixed format: a block per target
   with news — status line; System prompt and Initial prompt (first time
-  only); New inputs; Tool calls this turn (`(seen)` marks reported ones);
+  only); New inputs; Tool calls this turn (`(seen)` marks reported ones,
+  `failed` ones that did not succeed: `error`, `exit 1`, `not run`);
   Answer awaiting acceptance. Empty sections are left out.
 - Sent on the interval when there is news and the Foreman is idle; ticks
   coalesce while it works. A held answer is sent at once, or right after
   the current turn, and never dropped. A held answer left without a
   verdict gets one reminder turn.
-- The session keeps earlier observations (the Foreman remembers), not its
-  own control calls; the status line says who paused a target.
+- The session keeps earlier observations and the Foreman's own control
+  calls with their results, so it does not decide an answer twice. A target
+  going idle is not news by itself.
+- `response` ends every turn. It is blank when the Foreman had nothing to
+  say; the work log then shows no bubble.
 
 ## Prompts
 
-`features/foreman/foreman-prompts.ts`: the fixed protocol, the default
+`features/foreman/foreman-prompts.ts`: the fixed protocol (always before the
+agent's own system prompt), the default
 policy (replaced by a non-empty `systemPrompt`), and the verdict reminder.
 
 ## Not supported

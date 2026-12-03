@@ -34,6 +34,8 @@ export type AgentActivityEvent =
 			readonly args?: string;
 			/** Argument size so far while generating. */
 			readonly chars?: number;
+			/** Why a finished call did not succeed: `error`, `exit 1`, `not run`. */
+			readonly failed?: string;
 	  }
 	/** A final answer the agent holds until it is accepted. */
 	| { readonly kind: 'response'; readonly text: string }

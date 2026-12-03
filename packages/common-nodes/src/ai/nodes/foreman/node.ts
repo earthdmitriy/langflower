@@ -12,18 +12,23 @@ import {
 	defer,
 	filter,
 	map,
+	merge,
 	of,
 	switchMap,
+	tap,
 	type Observable,
 } from 'rxjs';
 import type {
 	ChatCompletionMessage,
 	CreateChatCompletionStream,
 } from '../../features/chat-completion-stream.js';
-import { buildForemanSystemPrompt } from '../../features/foreman/foreman-prompts.js';
+import {
+	foremanPolicyInput,
+	withForemanProtocol,
+} from '../../features/foreman/foreman-prompts.js';
 import {
 	createForemanControlTools,
-	FOREMAN_WAIT_TOOL,
+	isTurnSettled,
 } from '../../features/foreman/foreman-control-tools.js';
 import {
 	createForemanRun,
@@ -38,25 +43,31 @@ import {
 } from '../../features/llm-loop/run-llm-loop.js';
 import { LLM_PORT_DESCRIPTIONS } from '../../features/llm-session/llm-port-descriptions.js';
 import {
+	briefingEvents,
+	createForemanAttachments,
+	foremanIdentityOf,
+} from '../../features/foreman-link/attach-foreman.js';
+import {
+	appendToolInventory,
 	assembleLlmAgentInventoryContext,
 	createLlmSessionCycle$,
 	demuxByKind,
+	withForeman,
+	withTurnActivity,
 	type LlmAgentInventoryContext,
 } from '../../features/llm-session/llm-session-shell.js';
-import { HARNESS_BUILTIN_TOOL_IDS } from '../../features/llm-role-preset.js';
 import {
-	AGENT_MAX_ITERATIONS_CAP,
-	DEFAULT_AGENT_MAX_ITERATIONS,
-} from '../../features/prompt/normalize-max-iterations.js';
+	HARNESS_BUILTIN_TOOL_IDS,
+	LLM_CONTROL_TOOL_IDS,
+	parseLlmRolePreset,
+	type ToolPermissionsMap,
+} from '../../features/llm-role-preset.js';
 import {
 	createScriptedFactory,
 	parseScriptedTurns,
 } from '../../features/scripted-chat-completion-stream.js';
 import { llmCompactionUiSchema } from '../../features/ui-schema/llm-compaction-ui-schema.js';
-import {
-	llmMaxIterationsUiField,
-	llmPanelUiSchema,
-} from '../../features/ui-schema/llm-panel-ui-schema.js';
+import { llmPanelUiSchema } from '../../features/ui-schema/llm-panel-ui-schema.js';
 import { insertReasoningEffortAfterModel } from '../../features/ui-schema/llm-reasoning-effort-ui-schema.js';
 import { llmRecoveryUiSchema } from '../../features/ui-schema/llm-recovery-ui-schema.js';
 
@@ -90,32 +101,89 @@ const positiveNumber = (value: unknown, fallback: number): number => {
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-/** The Foreman keeps `ask_user` and wired tools; it does no project work. */
-const isForemanTool = (tool: ToolHandle): boolean =>
-	tool.toolId === 'ask_user' ||
-	!(HARNESS_BUILTIN_TOOL_IDS as readonly string[]).includes(tool.toolId);
+/**
+ * Starting permissions of a new Foreman: it can look, not change. The author
+ * can open any of them in the inspector, as on any agent.
+ */
+const FOREMAN_TOOL_PERMISSIONS: ToolPermissionsMap = {
+	...Object.fromEntries(
+		[...HARNESS_BUILTIN_TOOL_IDS, ...LLM_CONTROL_TOOL_IDS].map((id) => [
+			id,
+			'deny' as const,
+		]),
+	),
+	read: 'allow',
+	glob: 'allow',
+	grep: 'allow',
+	ask_user: 'allow',
+};
+
+/** The last tool round: what was called and what came back. */
+const lastToolRound = (
+	messages: readonly ChatCompletionMessage[],
+): {
+	readonly tools: readonly string[];
+	readonly results: readonly string[];
+} => {
+	const start = messages
+		.map((message) => message.role)
+		.lastIndexOf('assistant');
+	const calls = messages[start];
+	return {
+		tools:
+			calls?.role === 'assistant'
+				? (calls.tool_calls ?? []).map((call) => call.name)
+				: [],
+		results: messages
+			.slice(start + 1)
+			.flatMap((message) =>
+				message.role === 'tool' ? [message.content] : [],
+			),
+	};
+};
 
 /**
- * A turn ends on `wait()` or on plain text. Other control calls run in the
- * loop (their results tell the Foreman what happened) and the turn goes on.
+ * Ends the turn. `response` is always the last chunk, blank when the Foreman
+ * had nothing to say: it settles the ports and closes the work-log card, and
+ * the work log shows no bubble for a blank result. The history keeps every
+ * control call with its result; without it the model sees only observations
+ * and decides old answers again.
  */
-const FOREMAN_POLICY: LlmLoopPolicy<ForemanChunk> = {
-	decideCompletion: ({ text, toolCalls }) => {
-		const work = toolCalls.filter(
-			(call) => call.name !== FOREMAN_WAIT_TOOL,
-		);
-		return work.length > 0
-			? { kind: 'run-tools', calls: work }
-			: {
-					kind: 'complete',
-					chunks: [
+const endTurn = (messages: readonly ChatCompletionMessage[], text: string) => ({
+	kind: 'complete' as const,
+	chunks: [
+		{ kind: 'historySync' as const, messages },
+		{ kind: 'response' as const, text },
+	],
+});
+
+/**
+ * A turn ends on plain text, on `wait()`, or as soon as the Foreman's commands
+ * settled everything ({@link isTurnSettled}): the model is not called again
+ * just to say it is done.
+ */
+const createForemanPolicy = (run: ForemanRun): LlmLoopPolicy<ForemanChunk> => ({
+	decideCompletion: ({ state, text, toolCalls }) =>
+		toolCalls.length > 0
+			? { kind: 'run-tools', calls: toolCalls }
+			: endTurn(
+					[
+						...state.roundCheckpoint,
 						{
-							kind: 'response',
-							text: text.trim().length > 0 ? text : 'No action.',
+							role: 'assistant',
+							content:
+								text.trim().length > 0 ? text : 'No action.',
 						},
 					],
-				};
-	},
+					text,
+				),
+	decideAfterTools: async (state) =>
+		isTurnSettled(
+			await run.readState(),
+			lastToolRound(state.committedMessages),
+		)
+			? endTurn(state.committedMessages, '')
+			: undefined,
 	toolNotAllowedText: (toolName) =>
 		`Tool «${toolName}» is not available to the Foreman.`,
 	maxIterationsFailure: (maxIterations) => ({
@@ -128,7 +196,7 @@ const FOREMAN_POLICY: LlmLoopPolicy<ForemanChunk> = {
 			{ kind: 'response', text: 'Stopped (maxIterations).' },
 		],
 	}),
-};
+});
 
 /**
  * One observation turn. The session does not put the first turn's input
@@ -154,7 +222,7 @@ const runForemanTurn = (
 			? history
 			: [...history, { role: 'user', content: observation }];
 	const tools = (): readonly ToolHandle[] => [
-		...(context.getTools?.() ?? context.tools).filter(isForemanTool),
+		...(context.getTools?.() ?? context.tools),
 		...context.bundle.controlTools,
 	];
 
@@ -178,11 +246,23 @@ const runForemanTurn = (
 				? { reasoningEffort: context.reasoningEffort }
 				: {}),
 			requestPermission: context.requestPermission,
+			...(context.foreman !== undefined
+				? { foreman: context.foreman }
+				: {}),
+			...(context.handover !== undefined
+				? { handover: context.handover }
+				: {}),
 			...(context.steerControl$ !== undefined
 				? { steerControl$: context.steerControl$ }
 				: {}),
-			policy: FOREMAN_POLICY,
+			policy: createForemanPolicy(context.bundle.run),
 		}) as Observable<ForemanChunk>,
+	).pipe(
+		// Not on teardown: a stopped run must not start another observation.
+		tap({
+			complete: context.bundle.run.endTurn,
+			error: context.bundle.run.endTurn,
+		}),
 	);
 };
 
@@ -206,8 +286,13 @@ Typical uses:
 `.trim(),
 	uiSchema: [
 		...insertReasoningEffortAfterModel(
-			llmPanelUiSchema.filter(
-				(item) => item.field === 'providerId' || item.field === 'model',
+			// The whole agent panel; only two starting values differ.
+			llmPanelUiSchema.map((item) =>
+				item.field === 'toolPermissions'
+					? { ...item, default: FOREMAN_TOOL_PERMISSIONS }
+					: item.field === 'maxFeedbackTurns'
+						? { ...item, default: 0 }
+						: item,
 			),
 		),
 		{
@@ -240,15 +325,11 @@ Typical uses:
 			max: 1000000,
 			step: 100,
 		},
-		llmMaxIterationsUiField(
-			DEFAULT_AGENT_MAX_ITERATIONS,
-			AGENT_MAX_ITERATIONS_CAP,
-		),
 		...llmCompactionUiSchema,
 		...llmRecoveryUiSchema,
 	] as const,
 	bind(ctx, { makeInput, configureOutput, combineInputs }, inventory) {
-		const { tools, steerControl } = inventory;
+		const { tools, steerControl, foreman } = inventory;
 		const systemPrompt = makeInput<string>('systemPrompt', {
 			name: 'systemPrompt',
 			description:
@@ -290,10 +371,6 @@ Typical uses:
 						DEFAULT_MAX_RESPONSE_CHARS,
 					),
 				},
-				// The Foreman's own turn ends with its `response`.
-				turnEnds$: defer(() => cycle$.value$).pipe(
-					filter((chunk) => chunk.kind === 'response'),
-				),
 			});
 			const scriptedTurns = parseScriptedTurns(
 				ec.params['scriptedToolTurns'],
@@ -314,26 +391,70 @@ Typical uses:
 
 		const bundle$ = combineInputs([ctx], ([ec]) => bundleOf(ec));
 
+		// A Foreman is an agent too, so another Foreman may watch it.
+		const foremanControl = createForemanAttachments({
+			briefing$: defer(() => context$.value$.pipe(map(briefingEvents))),
+			chunks$: defer(() => cycle$.value$),
+		});
+
 		const context$ = combineInputs(
-			[systemPrompt, tools, ctx],
-			([systemPromptValue, toolList, ec]): ForemanContext => ({
-				...assembleLlmAgentInventoryContext(
+			[systemPrompt, tools, foreman, ctx],
+			([
+				systemPromptValue,
+				toolList,
+				foremanValue,
+				ec,
+			]): ForemanContext => {
+				const base = assembleLlmAgentInventoryContext(
 					'',
 					toolList,
-					systemPromptValue,
+					foremanPolicyInput(
+						String(systemPromptValue ?? ''),
+						parseLlmRolePreset(ec.params.rolePreset),
+					),
 					ec,
-				),
-				effectiveSystemPrompt: buildForemanSystemPrompt(
-					String(systemPromptValue ?? ''),
-				),
-				// Observations are unbounded; the Foreman never asks to go on.
-				maxFeedbackTurns: 0,
-				steerControl$: steerControl.value$.pipe(
-					filter(isSteerControlPayload),
-				),
-				factory: ec.chat,
-				bundle: bundleOf(ec),
-			}),
+					{ controlTools: true },
+				);
+				const { handover } = base;
+
+				return {
+					...withForeman(
+						{
+							...base,
+							effectiveSystemPrompt: withForemanProtocol(
+								base.effectiveSystemPrompt,
+							),
+							...(handover !== undefined
+								? {
+										handover: {
+											...handover,
+											buildSystemPrompt: (
+												skillMarkdown: string,
+											) =>
+												withForemanProtocol(
+													handover.buildSystemPrompt(
+														skillMarkdown,
+													),
+												),
+										},
+									}
+								: {}),
+						},
+						foremanIdentityOf(foremanValue),
+					),
+					// Every observation is a feedback turn: unlimited unless set.
+					maxFeedbackTurns:
+						ec.params.maxFeedbackTurns === undefined
+							? 0
+							: base.maxFeedbackTurns,
+					steerControl$: merge(
+						steerControl.value$.pipe(filter(isSteerControlPayload)),
+						foremanControl(foremanValue, ec),
+					),
+					factory: ec.chat,
+					bundle: bundleOf(ec),
+				};
+			},
 		);
 
 		const { cycle$, state } = createLlmSessionCycle$(
@@ -343,14 +464,25 @@ Typical uses:
 			),
 			(context) => ({
 				history: [
-					{ role: 'system', content: context.effectiveSystemPrompt },
+					{
+						role: 'system',
+						content: appendToolInventory(
+							context.effectiveSystemPrompt,
+							[...context.tools, ...context.bundle.controlTools],
+						),
+					},
 				],
-				trackAssistantHistory: true,
+				// The turn writes its own transcript (`endTurn`).
+				trackAssistantHistory: false,
 				appendUserFeedbackToHistory: true,
 				session: undefined,
 			}),
 			(context, observation, history) =>
-				runForemanTurn(context, String(observation ?? ''), history),
+				withTurnActivity(
+					context.foreman !== undefined,
+					{ source: 'feedback', text: String(observation ?? '') },
+					runForemanTurn(context, String(observation ?? ''), history),
+				),
 			{ primeTurn0: false },
 		);
 

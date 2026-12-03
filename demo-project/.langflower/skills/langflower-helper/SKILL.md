@@ -325,7 +325,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
 | `kb-tool`             | Sample hello-embed `project_search` ToolHandle → agent                                                                                                                                                                                                                                                                             |
 | `kb-rag`              | Simplified RAG: hybrid retrieve packs Question + full chunks into the LLM; `project_search` + grep/read; Review feedback / Approve → Finish                                                                                                                                                                                        |
 | `pattern-loop-handle` | Pattern - Loop handle (a manual in the graph): Lead calls a Research pipeline tool; `common-loop-handle` emits the call into a Researcher → Editor chain and the first value on `taskResult` returns as the tool result. One call at a time; extend the chain with any other pattern                                               |
-| `pattern-foreman`          | Pattern - Foreman (a manual in the graph): a `common-foreman` node watches the Coder through one wire (`foreman` → `foreman`); it gets observations (prompts, tool calls with arguments, answers), pauses and steers the Coder, and accepts or rejects each held final answer before it reaches Done                               |
+| `pattern-foreman`          | Pattern - Foreman (a manual in the graph): a `common-foreman` node watches the Coder through one wire (`foreman` → `foreman`); it gets observations (prompts, tool calls with arguments, answers), pauses and steers the Coder, and accepts or rejects each held final answer before you see it                               |
 | `basic-coder`         | Basic coding harness (Plan⇄HITL→Coder⇄HITL→Finish) — not a toy, **not** full multi-loop `coding-agent`                                                                                                                                                                                                                             |
 | `coding-agent`        | Clarify HITL → red team → plan gate → coder → QA → `common-review` → result HITL; **graph** orders stages                                                                                                                                                                                                                          |
 | Status                | **coding-agent** and MCP nodes are **Available**. Run interruption, the seed, close-tab, and session Continue are **Ready**. The eval pack runner and skill-pack scoring are **Available**. The sample graph and agent instructions are the user's configuration, not a universal result. Not every use case is Available or Ready |
@@ -426,12 +426,13 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   agent holds an answer, in a fixed format (status, prompts, new inputs,
   tool calls with truncated arguments, the answer). Its tools: `steer`
   (pause now), `send` (instructions or reject), `resume`, `accept`,
-  `wait`, plus `ask_user`. Its `systemPrompt` is the oversight policy;
-  empty uses the default.
+  `wait`, plus the tools of any agent (a new one starts with `read`,
+  `glob`, `grep`, `ask_user`; set them in the inspector). Its
+  `systemPrompt` is the oversight policy; empty uses the default.
 - **Cannot:** A Foreman does not see tool results, cannot stop the run,
   answer an agent's `ask_user` or permission asks, or change its interval
-  during a run. One Foreman per agent. Not yet confirmed live with a real
-  provider (unit and WS tests only).
+  during a run. One Foreman per agent. Watching, checking a claim and
+  accepting are confirmed live; steering and rejecting are tested only.
 
 ### 10. Other demos
 

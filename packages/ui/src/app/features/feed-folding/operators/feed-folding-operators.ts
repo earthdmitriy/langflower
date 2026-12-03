@@ -125,20 +125,9 @@ export const flattenFeedRows = (
 	projection: FeedProjection,
 ): readonly FeedRow[] => {
 	const rows: FeedRow[] = [];
-	for (const [visitIndex, visit] of projection.visits.entries()) {
+	for (const visit of projection.visits) {
 		const { hasResult, lastDraftSegmentId, pinnedRecovery } =
 			visitDraftAndResult(projection, visit.visitId);
-		rows.push({
-			kind: 'header',
-			rowId: headerRowId(visit.visitId),
-			visitId: visit.visitId,
-			nodeId: visit.nodeId,
-			runId: visit.runId,
-			isClosed: visit.isClosed,
-			isFirstVisit: visitIndex === 0,
-			hasLiveRecovery: pinnedRecovery !== undefined,
-		});
-
 		const segments = projection.portsByVisit.get(visit.visitId) ?? [];
 		const visibleSegments: {
 			readonly segmentId: string;
@@ -151,6 +140,7 @@ export const flattenFeedRows = (
 				[];
 			const kept = items.filter(
 				(item) =>
+					!projection.supersededDrafts.has(segment.segmentId) &&
 					!isHiddenLastDraft(
 						item,
 						segment.segmentId,
@@ -167,6 +157,26 @@ export const flattenFeedRows = (
 				items: kept,
 			});
 		}
+
+		// The whole visit was a draft whose final text is further down.
+		if (
+			visibleSegments.length === 0 &&
+			segments.some((segment) =>
+				projection.supersededDrafts.has(segment.segmentId),
+			)
+		) {
+			continue;
+		}
+		rows.push({
+			kind: 'header',
+			rowId: headerRowId(visit.visitId),
+			visitId: visit.visitId,
+			nodeId: visit.nodeId,
+			runId: visit.runId,
+			isClosed: visit.isClosed,
+			isFirstVisit: rows.length === 0,
+			hasLiveRecovery: pinnedRecovery !== undefined,
+		});
 
 		const lastSegmentIndex = visibleSegments.length - 1;
 		for (

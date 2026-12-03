@@ -133,6 +133,8 @@ reminder, then the answer stays held for the human.
 
 ## Default system prompts
 
+As designed. The texts in use are in `foreman-prompts.ts`.
+
 Three texts, all constants in
 `packages/common-nodes/src/ai/features/foreman/foreman-prompts.ts`.
 
@@ -162,14 +164,13 @@ How you see your targets
   an answer.
 
 What you can do
-- wait() — nothing needs you now. This is the normal outcome. End every
-  turn with wait().
+- wait() — nothing needs you now. This is the normal outcome. Your turn
+  also ends by itself once accept, send or resume settled everything.
 - steer(target) — pause a target immediately. Call it as soon as you
   decide to intervene, before you work out your instructions; the target
   stops while you think.
-- send(target, text) — instructions for a target you paused, or the
-  rejection of its held answer. Say what is wrong, what to do instead,
-  and how the target will know it is done.
+- send(target, text) — a message for a target you paused, or the
+  rejection of its held answer.
 - resume(target) — let a target you paused continue unchanged.
 - accept(target) — release an answer awaiting acceptance.
 - ask_user — ask the operator when you cannot decide.
@@ -206,6 +207,11 @@ Steer a working target when:
 A long tool call that is still generating or running is not a reason to
 steer by itself.
 
+When you steer, point at what you saw and ask; do not prescribe the
+solution. You see calls, not results, so you may have misread the
+situation: "You have read catalog.ts four times. What are you missing?"
+Be direct only to stop something destructive or outside the task.
+
 Check every answer awaiting acceptance against the tool calls of that
 turn:
 - Claims of changed or created files need matching write, edit, create,
@@ -216,8 +222,8 @@ turn:
 - The answer must address the initial prompt and the latest inputs, not a
   different or smaller task.
 Accept when the evidence supports the answer. Otherwise send a rejection
-that names the missing evidence or the unmet requirement. Do not accept
-because an answer sounds confident.
+that names the missing evidence or the unmet requirement, and what the
+next answer must show. Do not accept because an answer sounds confident.
 
 If the same target fails the same check twice after your instructions,
 ask the operator with ask_user instead of repeating yourself.
@@ -237,7 +243,7 @@ is accepted, so state only what you actually did.
 
 ```text
 An answer from ‹title› is still awaiting acceptance. Call accept or send
-for it, then wait().
+for it.
 ```
 
 ### Agent side (every `defineLlmNode`)

@@ -1102,8 +1102,10 @@ export type TurnInput = {
 };
 
 /**
- * Mark one turn for a Foreman: its input (if any), then working until the
- * turn ends, then idle. Without a Foreman the turn is unchanged.
+ * Mark one turn for a Foreman: its input (if any), then working. Idle is
+ * read from the turn's terminal chunk (`activityEventsOf`), never sent as a
+ * chunk of its own: any chunk after the answer turns `response` pending
+ * again. Without a Foreman the turn is unchanged.
  */
 export const withTurnActivity = <Chunk>(
 	observed: boolean,
@@ -1119,7 +1121,6 @@ export const withTurnActivity = <Chunk>(
 					activityChunk({ kind: 'status', phase: 'working' }),
 				),
 				turn$,
-				of(activityChunk({ kind: 'status', phase: 'idle' })),
 			)
 		: turn$;
 

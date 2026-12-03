@@ -15,7 +15,7 @@ type PortStreamFrame = Pick<
 	'source' | 'runId' | 'state' | 'value' | 'meta' | 'seq'
 >;
 
-const toolInteractionId = (
+export const toolInteractionId = (
 	meta: PortStreamFrame['meta'],
 ): string | undefined => {
 	if (
@@ -28,7 +28,7 @@ const toolInteractionId = (
 	return undefined;
 };
 
-const isGrowingPresentation = (
+export const isGrowingPresentation = (
 	presentation: PortStreamFrame['meta']['presentation'],
 ): boolean =>
 	presentation === 'reasoning' ||

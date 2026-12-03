@@ -22,6 +22,17 @@ const isToolLogChunk = (chunk: {
 	readonly kind: string;
 }): chunk is ToolLogChunk => chunk.kind === 'toolLog';
 
+/**
+ * Chunks that deliver a turn's outcome: an agent's `response`, a reviewer's
+ * `accept` / `feedback`. They are the last chunk of the turn, so they also
+ * tell the Foreman that the agent is idle.
+ */
+const TURN_OUTCOME_KINDS: readonly string[] = [
+	'response',
+	'accept',
+	'feedback',
+];
+
 /** A tool line becomes a tool event only when it carries call facts. */
 const toolEventOf = (chunk: ToolLogChunk): AgentActivityEvent | undefined =>
 	chunk.callId === undefined ||
@@ -39,12 +50,15 @@ const toolEventOf = (chunk: ToolLogChunk): AgentActivityEvent | undefined =>
 				...(chunk.call.chars !== undefined
 					? { chars: chunk.call.chars }
 					: {}),
+				...(chunk.call.failed !== undefined
+					? { failed: chunk.call.failed }
+					: {}),
 			};
 
 /**
  * Activity events carried by one agent cycle chunk: the loop's own
- * `agentActivity` chunks and tool lines with call facts. Every other chunk
- * carries none.
+ * `agentActivity` chunks, tool lines with call facts, and the turn's outcome
+ * (idle). Every other chunk carries none.
  */
 export const activityEventsOf = (chunk: {
 	readonly kind: string;
@@ -58,7 +72,9 @@ export const activityEventsOf = (chunk: {
 		return event === undefined ? [] : [event];
 	}
 
-	return [];
+	return TURN_OUTCOME_KINDS.includes(chunk.kind)
+		? [{ kind: 'status', phase: 'idle' }]
+		: [];
 };
 
 /** Number events in order; one numbering per subscription to the stream. */

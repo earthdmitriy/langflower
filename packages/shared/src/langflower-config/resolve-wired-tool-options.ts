@@ -106,6 +106,7 @@ const LLM_CONTROL_TOOL_NODE_TYPES: ReadonlySet<string> = new Set([
 	'common-openai-llm',
 	'common-fake-llm',
 	'common-sub-agent',
+	'common-foreman',
 ]);
 
 /**

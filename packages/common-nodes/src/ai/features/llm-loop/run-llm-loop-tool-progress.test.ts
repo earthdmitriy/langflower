@@ -255,6 +255,62 @@ describe('runLlmLoop announced calls that do not run', () => {
 	});
 });
 
+describe('runLlmLoop failed tool calls', () => {
+	const failureOf = async (name: string, result: string) => {
+		let call = 0;
+		const factory: CreateChatCompletionStream = async () => {
+			call += 1;
+			const first = call === 1;
+			return (async function* () {
+				yield {
+					kind: 'done' as const,
+					text: first ? '' : 'done',
+					...(first
+						? { tool_calls: [{ id: 'c1', name, arguments: '{}' }] }
+						: {}),
+				};
+			})();
+		};
+		const chunks = await firstValueFrom(
+			runAgentLoop({
+				factory,
+				providerId: 'mock',
+				model: 'mock',
+				messages: [{ role: 'user', content: 'go' }],
+				tools: [
+					{ ...echo, toolId: name, name, invoke: async () => result },
+				],
+				toolCtx: {
+					projectDir: '/tmp',
+					runId: 'r',
+					authorize: async () => ({ ok: true as const }),
+				},
+				maxIterations: 3,
+			}).pipe(toArray()),
+		);
+		return chunks.flatMap((chunk) =>
+			chunk.kind === 'toolLog' && chunk.status === 'done'
+				? [chunk.call?.failed]
+				: [],
+		);
+	};
+
+	it('tells a failed command and an error from a success', async () => {
+		expect(await failureOf('bash', 'exit 1\nstdout:\n2 failed')).toEqual([
+			'exit 1',
+		]);
+		expect(await failureOf('bash', 'exit 0\nstdout: ok')).toEqual([
+			undefined,
+		]);
+		expect(await failureOf('emit', 'Error: no such file')).toEqual([
+			'error',
+		]);
+		expect(await failureOf('emit', 'exit 1 is in this text')).toEqual([
+			undefined,
+		]);
+	});
+});
+
 describe('toolLogPortValue', () => {
 	it('is an entry for a call line and plain text otherwise', () => {
 		expect(

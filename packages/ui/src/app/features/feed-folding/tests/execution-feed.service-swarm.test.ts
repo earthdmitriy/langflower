@@ -42,7 +42,7 @@ describe('ExecutionFeedService concurrent nodes', () => {
 		).toEqual([['B1B2', 1]]);
 	});
 
-	it('closes one cyclic visit while a sibling remains active', async () => {
+	it('puts the next step of each parallel node at the bottom', async () => {
 		const harness = createExecutionFeedHarness();
 		harness.seedCatalog({ a: 'agent', b: 'agent' }, [agent]);
 
@@ -62,11 +62,13 @@ describe('ExecutionFeedService concurrent nodes', () => {
 				.map((node) => [node.nodeId, node.isClosed, node.visitId]),
 		).toEqual([
 			['a', true, 'run-1:a:0'],
-			['b', false, 'run-1:b:1'],
+			['b', true, 'run-1:b:1'],
+			['a', true, 'run-1:a:2'],
+			['b', false, 'run-1:b:3'],
 			['a', false, 'run-1:a:4'],
 		]);
 		expect(
-			(await readItems(harness.latestNodes()[0]!, 'result'))[0]?.value,
+			(await readItems(harness.latestNodes()[2]!, 'result'))[0]?.value,
 		).toBe('done');
 	});
 });

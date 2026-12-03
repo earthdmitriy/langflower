@@ -61,6 +61,15 @@ const invoke = async (
 	});
 };
 
+/**
+ * `exit 1` for a command that did not exit with 0. Its result is an ordinary
+ * one: the agent reads the output, but the command did not succeed.
+ */
+export const failedBashExit = (result: string): string | undefined => {
+	const exit = /^exit \S+/.exec(result)?.[0];
+	return exit === 'exit 0' ? undefined : exit;
+};
+
 export const bashTool = {
 	id: 'bash',
 	registration: {

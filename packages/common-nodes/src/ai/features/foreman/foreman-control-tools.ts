@@ -2,8 +2,8 @@ import type { ToolHandle } from '@langflower/node-sdk';
 import type { ForemanControl } from '@langflower/node-sdk/llm';
 import type { ObservationState, TargetView } from './observation-fold.js';
 
-/** Ends the Foreman's turn; the loop policy stops on it without running it. */
-export const FOREMAN_WAIT_TOOL = 'wait';
+/** Ends the Foreman's turn. */
+const FOREMAN_WAIT_TOOL = 'wait';
 
 type CommandTool = 'steer' | 'send' | 'resume' | 'accept';
 
@@ -129,6 +129,40 @@ export const decideCommand = (
 						`Error: no answer from ${target.title} is awaiting acceptance.`,
 					);
 	}
+};
+
+/**
+ * Is the Foreman done after this round of calls? Yes when it called `wait`,
+ * or when its commands went through and nobody waits for it: no agent it
+ * paused needs instructions, no answer it was shown needs a verdict. A refused
+ * command always gives it another try. (An answer it has not been shown yet
+ * comes as the next observation.)
+ */
+export const isTurnSettled = (
+	state: ObservationState,
+	round: {
+		readonly tools: readonly string[];
+		readonly results: readonly string[];
+	},
+): boolean => {
+	if (round.results.some((result) => result.startsWith('Error:'))) {
+		return false;
+	}
+	if (round.tools.includes(FOREMAN_WAIT_TOOL)) {
+		return true;
+	}
+
+	return (
+		round.tools.every((tool) =>
+			['accept', 'send', 'resume'].includes(tool),
+		) &&
+		!state.targets.some(
+			(target) =>
+				target.hold === 'pausing' ||
+				target.hold === 'paused' ||
+				(target.hold === 'holding' && target.answerShown),
+		)
+	);
 };
 
 const targetProperty = {

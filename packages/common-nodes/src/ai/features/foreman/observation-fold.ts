@@ -15,6 +15,8 @@ export type TrackedCall = {
 	readonly status: ToolLogStatus;
 	readonly args?: string;
 	readonly chars?: number;
+	/** Why it did not succeed. */
+	readonly failed?: string;
 	/** Reported in an earlier observation and unchanged since. */
 	readonly seen: boolean;
 };
@@ -118,6 +120,7 @@ const upsertCall = (
 		status: event.status,
 		...(event.args !== undefined ? { args: event.args } : {}),
 		...(event.chars !== undefined ? { chars: event.chars } : {}),
+		...(event.failed !== undefined ? { failed: event.failed } : {}),
 		seen: false,
 	};
 	const index = calls.findIndex((known) => known.callId === event.callId);
@@ -221,8 +224,12 @@ const applyActivity = (
 					? { heldAnswer }
 					: {}),
 				hold: holdAfterStatus(base.hold, activity.phase, pausedByMe),
-				// Working is the normal state; every other change is news.
-				news: base.news || activity.phase !== 'working',
+				// Working and idle are the normal states; a pause or a held
+				// answer is news. Idle alone must not cost a model turn.
+				news:
+					base.news ||
+					activity.phase === 'paused' ||
+					activity.phase === 'awaiting-accept',
 			};
 		}
 	}

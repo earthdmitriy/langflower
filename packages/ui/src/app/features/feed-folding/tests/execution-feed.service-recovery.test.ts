@@ -44,6 +44,33 @@ const readPin = async (
 	firstValueFrom(node.pinnedRecovery.pipe(take(1)));
 
 describe('ExecutionFeedService recovery pin', () => {
+	it('keeps a Foreman pause or held answer out of the work log', async () => {
+		const harness = createExecutionFeedHarness();
+		harness.seedCatalog({ review: 'review' }, [review]);
+
+		harness.raw.runnerPort$.next(
+			outputEvent('review', 'reasoning', 'checking'),
+		);
+		harness.raw.runnerPort$.next(
+			outputEvent('review', 'recovery', {
+				code: 'suspended',
+				text: 'Waiting for Boss to accept the answer.',
+				pausedBy: { nodeId: 'boss', title: 'Boss' },
+			}),
+		);
+		expect(await readPin(harness.latestNodes()[0]!)).toBeUndefined();
+
+		harness.raw.runnerPort$.next(
+			outputEvent('review', 'recovery', {
+				code: 'suspended',
+				text: 'Retry budget exhausted.',
+			}),
+		);
+		expect(await readPin(harness.latestNodes()[0]!)).toMatchObject({
+			value: { code: 'suspended' },
+		});
+	});
+
 	it('clears the live timer when reasoning follows recovery', async () => {
 		const harness = createExecutionFeedHarness();
 		harness.seedCatalog({ review: 'review' }, [review]);

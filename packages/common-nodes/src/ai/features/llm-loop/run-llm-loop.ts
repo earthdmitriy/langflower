@@ -12,7 +12,10 @@ import {
 	type ToolLogFeedValue,
 	type ToolLogStatus,
 } from '@langflower/node-sdk/llm';
-import { isBuiltinToolId } from '@langflower/tools/create-project-harness';
+import {
+	failedBashExit,
+	isBuiltinToolId,
+} from '@langflower/tools/create-project-harness';
 import type { ToolHandlerContext } from '@langflower/tools/domain-tool-configs';
 import type { PermissionAskRequest } from '@langflower/tools/permission';
 import {
@@ -102,6 +105,7 @@ type ToolLogCall = {
 	readonly name: string;
 	readonly args?: string;
 	readonly chars?: number;
+	readonly failed?: string;
 };
 
 /** Identity of the Foreman wired to this agent. */
@@ -388,6 +392,13 @@ export type LlmLoopPolicy<Chunk> = {
 		readonly text: string;
 		readonly toolCalls: readonly ChatCompletionToolCall[];
 	}) => LlmCompletionDecision<Chunk>;
+	/**
+	 * Asked when a tool round is done, before the model is called again. A
+	 * decision ends or redirects the turn; `undefined` goes on as usual.
+	 */
+	readonly decideAfterTools?: (
+		state: LlmLoopState,
+	) => Promise<LlmCompletionDecision<Chunk> | undefined>;
 	readonly toolNotAllowedText?: (toolName: string) => string;
 	readonly maxIterationsFailure: (
 		maxIterations: number,
@@ -907,7 +918,7 @@ const closeStartedCallPackets = <Chunk>(
 					callId: call.callId,
 					status: 'done',
 					text: `⋯ ${call.name} — not run (${reason})`,
-					call: { name: call.name },
+					call: { name: call.name, failed: 'not run' },
 				}),
 			);
 };
@@ -1153,7 +1164,7 @@ const unrunCallPackets = <Chunk>(
 				callId: call.callId,
 				status: 'done',
 				text: `⋯ ${call.name} — not run`,
-				call: { name: call.name },
+				call: { name: call.name, failed: 'not run' },
 			}),
 		);
 };
@@ -1606,6 +1617,15 @@ const invokeTool = <Chunk>(
 	);
 };
 
+/** Why this call did not succeed, as far as the tool reports it. */
+const toolFailure = (toolName: string, result: string): string | undefined => {
+	if (result.startsWith('Error:')) {
+		return 'error';
+	}
+
+	return toolName === 'bash' ? failedBashExit(result) : undefined;
+};
+
 const toolResultPackets = <Chunk>(
 	state: LlmLoopState,
 	call: ChatCompletionToolCall,
@@ -1618,6 +1638,7 @@ const toolResultPackets = <Chunk>(
 		result,
 		options.recovery.maxToolResultChars,
 	);
+	const failed = toolFailure(call.name, result);
 	const next = reduceLlmLoop(state, {
 		type: 'tool.completed',
 		call,
@@ -1632,7 +1653,10 @@ const toolResultPackets = <Chunk>(
 			callId: call.id,
 			status: 'done',
 			text: `← ${call.name}: ${normalized}`,
-			call: { name: call.name },
+			call: {
+				name: call.name,
+				...(failed !== undefined ? { failed } : {}),
+			},
 			...(files !== undefined ? { files } : {}),
 		}),
 		transition<Chunk>(next),
@@ -1746,7 +1770,21 @@ const executePhase = <Chunk>(
 	cancelSignal: AbortSignal,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	switch (state.phase) {
-		case 'prepare':
+		case 'prepare': {
+			const decideAfterTools = options.policy.decideAfterTools;
+			const next = (): Observable<LlmLoopPacket<Chunk>> =>
+				prepareAndStream(state, options, cancel$, cancelSignal);
+			return decideAfterTools === undefined ||
+				state.committedMessages.at(-1)?.role !== 'tool'
+				? next()
+				: from(decideAfterTools(state)).pipe(
+						switchMap((decision) =>
+							decision === undefined
+								? next()
+								: decisionPackets(state, decision, options),
+						),
+					);
+		}
 		case 'streaming':
 			return prepareAndStream(state, options, cancel$, cancelSignal);
 		case 'tools': {

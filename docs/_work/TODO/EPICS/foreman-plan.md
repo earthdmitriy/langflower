@@ -370,8 +370,14 @@ Implemented in the working tree; differences from the steps above:
   `steer` lost the pause with a one-slot replay; the loop latch now keeps
   all commands of a run (few per run) and each wait takes the first
   unhandled one it cares about.
-- **Turn end** is the Foreman's own `response` chunk. `wait()` is dropped
-  by the policy (the turn completes); other control calls run in the loop.
+- **Nothing may follow an answer in an agent's stream.** Ports are filters
+  over one stream, and a filtered-out item turns them pending again. A
+  trailing "idle" marker un-settled `response` after each accept, so a Chat
+  Loop never saw a settled answer. Idle is now read from the answer itself.
+- **Turn end** is reported by the Foreman's turn when it completes, not by
+  subscribing to its own stream: that kept the run's streams alive after
+  Stop and replayed the last answer on the next Start. `wait()` ends the
+  turn; other control calls run in the loop and stay in its history.
 - **First observation in history.** The session does not record the first
   turn's input when the session is opened by a turn input, so the Foreman
   turn writes it with `historySync`.
@@ -387,8 +393,12 @@ Implemented in the working tree; differences from the steps above:
 - Done (later): the Steer tab a Foreman opens closes at the agent's next
   output (`execution-hitl-fold.ts`, `foremanHeld`); demo-project helper
   skill copy synced.
-- Open: `foreman-handle` wire style; ADR; use-case; GLOSSARY; live check
-  with a real provider.
+- Done after the first live runs (2026-12-03): the Foreman is built on the
+  whole agent core (panel, tools, MCP, session context, `handover` / `skill`),
+  starting read-only; its turn ends by itself once its commands settled
+  everything; unsuccessful tool calls are marked `failed` with the reason;
+  new activity in the work log goes to the bottom.
+- Open: ADR; use-case; GLOSSARY; steering and rejecting confirmed live.
 
 ## P4 — UI, skeleton, docs
 

@@ -1,5 +1,6 @@
 import {
 	STEER_CONTROL_PORT_ID,
+	isLlmRecoveryNotice,
 	isSteerControlPayload,
 } from '@langflower/node-sdk/llm';
 import type {
@@ -28,8 +29,8 @@ import {
 	catalogSwitchedDocument,
 	definitionForNode,
 	feedCatalogFromSnaps,
-	projectHitlUser,
 	mergePaletteCatalogs,
+	projectHitlUser,
 	workflowNodeIdsKey,
 	type FeedCatalog,
 } from '../../services/execution-catalog';
@@ -51,8 +52,8 @@ import {
 } from './operators/feed-projection';
 import type {
 	AskUserFeedEvent,
-	FeedEventFromSource,
 	FeedBridgeSources,
+	FeedEventFromSource,
 	FeedRow,
 	NodeFeedItem,
 	PermissionFeedEvent,
@@ -265,6 +266,21 @@ const frameMeta = (event: PortTelemetry): PortFrameMeta | 'none' => {
 	}
 	const presentation = presentationFromRole(frameFeedRole(event));
 	if (presentation === 'none') {
+		return 'none';
+	}
+	// A Foreman pause or held answer only opens the Steer tab; it is not a
+	// warning for the work log.
+	const value = (
+		response as {
+			value: unknown;
+		}
+	).value;
+	if (
+		presentation === 'recovery' &&
+		value &&
+		isLlmRecoveryNotice(value) &&
+		value.pausedBy !== undefined
+	) {
 		return 'none';
 	}
 	return withClosesPreviousVisit(

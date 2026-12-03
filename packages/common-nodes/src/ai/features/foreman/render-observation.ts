@@ -37,8 +37,13 @@ const callLine = (call: TrackedCall, limits: ObservationLimits): string => {
 	}
 
 	const args = truncate(call.args ?? '', limits.maxArgChars);
-	const running = call.status === 'running' ? ' — running' : '';
-	return `- ${call.name}(${args})${running}${seen}`;
+	const outcome =
+		call.status === 'running'
+			? ' — running'
+			: call.failed !== undefined
+				? ` — failed (${call.failed})`
+				: '';
+	return `- ${call.name}(${args})${outcome}${seen}`;
 };
 
 const section = (

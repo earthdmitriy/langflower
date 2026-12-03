@@ -35,6 +35,8 @@ export type ForemanRun = {
 	readonly observations$: Observable<string>;
 	readonly readState: () => Promise<ObservationState>;
 	readonly sendCommand: (nodeId: string, command: ForemanControl) => void;
+	/** The Foreman finished (or failed) its observation turn. */
+	readonly endTurn: () => void;
 };
 
 /**
@@ -51,15 +53,14 @@ export const createForemanRun = (args: {
 	readonly title: string;
 	readonly intervalMs: number;
 	readonly limits: ObservationLimits;
-	/** The Foreman's own turn ends (its session's `response`). */
-	readonly turnEnds$: Observable<unknown>;
 }): ForemanRun => {
 	const attached$ = new ReplaySubject<ForemanTarget>();
 	const commands$ = new Subject<{
 		readonly nodeId: string;
 		readonly command: ForemanControl;
 	}>();
-	const commandSent$ = new Subject<ObservationAction>();
+	/** Facts from this run's own edges: commands sent, turns ended. */
+	const own$ = new Subject<ObservationAction>();
 	const initial = initialObservationState(args.foremanNodeId, args.limits);
 
 	const handle: ForemanHandle = {
@@ -104,14 +105,14 @@ export const createForemanRun = (args: {
 		interval(args.intervalMs).pipe(
 			map((): ObservationAction => ({ kind: 'tick' })),
 		),
-		args.turnEnds$.pipe(
-			map((): ObservationAction => ({ kind: 'turnEnded' })),
-		),
-		commandSent$,
+		own$,
 	).pipe(
 		scan(reduceObservation, initial),
 		startWith(initial),
-		shareReplay({ bufferSize: 1, refCount: false }),
+		// `refCount`: released the moment the run ends. A held subscription
+		// would keep each agent's last answer cached and deliver it again on
+		// the next Start, and keep the interval ticking.
+		shareReplay({ bufferSize: 1, refCount: true }),
 	);
 
 	return {
@@ -123,11 +124,14 @@ export const createForemanRun = (args: {
 		readState: () => firstValueFrom(state$),
 		sendCommand: (nodeId, command) => {
 			commands$.next({ nodeId, command });
-			commandSent$.next({
+			own$.next({
 				kind: 'commandSent',
 				nodeId,
 				command: command.kind,
 			});
+		},
+		endTurn: () => {
+			own$.next({ kind: 'turnEnded' });
 		},
 	};
 };

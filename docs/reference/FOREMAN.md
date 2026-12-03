@@ -73,9 +73,11 @@ When a `foreman-handle` is wired into an agent's `foreman` input:
 - Observations use a fixed format: per target a status line (who paused
   it), System prompt and Initial prompt (first time only), New inputs,
   Tool calls this turn (arguments truncated at `maxArgChars`, reported
-  calls marked `(seen)`), Answer awaiting acceptance (`maxResponseChars`).
-- Tools: `steer`, `send`, `resume`, `accept`, `wait` and `ask_user`.
-  Harness file and shell tools are not offered. A refused command is a
+  calls marked `(seen)`, unsuccessful ones `failed` with `error`, `exit 1` or
+  `not run`), Answer awaiting acceptance (`maxResponseChars`).
+- Tools: `steer`, `send`, `resume`, `accept` and `wait`, on top of every tool
+  an ordinary agent has. A new Foreman starts with `read`, `glob`, `grep` and
+  `ask_user` allowed, so it can check a claim. A refused command is a
   tool result starting with `Error:` (unknown or ambiguous target, idle,
   already paused, not paused by you, superseded by operator, use accept or
   send, no answer awaiting).

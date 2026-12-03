@@ -3,7 +3,7 @@ import type {
 	AgentActivityEvent,
 } from '@langflower/node-sdk/llm';
 import { describe, expect, it } from 'vitest';
-import { decideCommand } from './foreman-control-tools.js';
+import { decideCommand, isTurnSettled } from './foreman-control-tools.js';
 import {
 	initialObservationState,
 	reduceObservation,
@@ -189,7 +189,7 @@ describe('reduceObservation', () => {
 		]);
 		const reminded = reduceObservation(shown, { kind: 'turnEnded' });
 		expect(reminded.outbox).toBe(
-			'An answer from Coder is still awaiting acceptance. Call accept or send for it, then wait().',
+			'An answer from Coder is still awaiting acceptance. Call accept or send for it.',
 		);
 		const again = reduceObservation(reminded, { kind: 'turnEnded' });
 		expect(again.outbox).toBeUndefined();
@@ -214,6 +214,48 @@ describe('reduceObservation', () => {
 		]);
 	});
 
+	it('marks calls that did not succeed', () => {
+		const call = (
+			callId: string,
+			extra: {
+				readonly status: 'running' | 'done';
+				readonly failed?: string;
+			},
+		): AgentActivityEvent => ({
+			kind: 'tool',
+			callId,
+			name: 'bash',
+			args: callId,
+			...extra,
+		});
+		const state = reduceAll([
+			attachCoder,
+			...activity('coder', [
+				...briefing,
+				call('npm test', { status: 'running' }),
+				call('npm test', { status: 'done', failed: 'exit 1' }),
+				call('ls', { status: 'done' }),
+			]),
+			{ kind: 'tick' },
+		]);
+		expect(state.outbox).toContain(
+			'- bash(npm test) — failed (exit 1)\n- bash(ls)',
+		);
+	});
+
+	it('does not wake the Foreman just because a target went idle', () => {
+		const state = reduceAll([
+			attachCoder,
+			...activity('coder', briefing),
+			{ kind: 'tick' },
+			{ kind: 'turnEnded' },
+			...activity('coder', [{ kind: 'status', phase: 'idle' }], 4),
+			{ kind: 'tick' },
+		]);
+		expect(state.targets[0]?.status).toBe('idle');
+		expect(state.outbox).toBeUndefined();
+	});
+
 	it('marks a target superseded when the operator continues it first', () => {
 		const state = reduceAll([
 			attachCoder,
@@ -229,6 +271,62 @@ describe('reduceObservation', () => {
 			),
 		]);
 		expect(state.targets[0]?.hold).toBe('superseded');
+	});
+});
+
+describe('isTurnSettled', () => {
+	const settled = (
+		state: ObservationState,
+		tools: readonly string[],
+		results: readonly string[] = tools.map(() => 'ok'),
+	) => isTurnSettled(state, { tools, results });
+	const working = reduceAll([attachCoder, ...activity('coder', briefing)]);
+	const command = (kind: 'pause' | 'accept') =>
+		reduceObservation(working, {
+			kind: 'commandSent',
+			nodeId: 'coder',
+			command: kind,
+		});
+
+	it('ends after a verdict that leaves nothing to decide, or wait', () => {
+		expect(settled(command('accept'), ['accept'])).toBe(true);
+		expect(settled(working, ['send'])).toBe(true);
+		expect(settled(working, ['wait'])).toBe(true);
+	});
+
+	it('goes on when a paused agent needs instructions', () => {
+		expect(settled(command('pause'), ['steer'])).toBe(false);
+		expect(settled(command('pause'), ['accept'])).toBe(false);
+	});
+
+	it('goes on after a refused command or other tools', () => {
+		expect(
+			settled(
+				working,
+				['accept', 'wait'],
+				['Error: unknown target', 'ok'],
+			),
+		).toBe(false);
+		expect(settled(working, ['ask_user'])).toBe(false);
+	});
+
+	it('goes on while another shown answer waits for a verdict', () => {
+		const holding = reduceAll(
+			activity(
+				'coder',
+				[
+					{
+						kind: 'status',
+						phase: 'awaiting-accept',
+						pausedBy: 'boss',
+					},
+					{ kind: 'response', text: 'done' },
+				],
+				4,
+			),
+			working,
+		);
+		expect(settled(holding, ['accept'])).toBe(false);
 	});
 });
 

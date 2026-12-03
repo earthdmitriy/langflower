@@ -183,3 +183,4 @@ export const createProjectHarness = (
 
 export { wrapBuiltinToolHandles } from './wrap-builtin-tool-handles.js';
 export { BUILTIN_TOOL_IDS, isBuiltinToolId } from './builtins/catalog.js';
+export { failedBashExit } from './builtins/bash/tool.js';

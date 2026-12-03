@@ -76,7 +76,6 @@ describe('execute Foreman (WS bridge)', () => {
 							{ name: 'accept', arguments: { target: 'Coder' } },
 						],
 					},
-					{ toolCalls: [{ name: 'wait' }] },
 				],
 			}),
 		);
@@ -130,13 +129,11 @@ describe('execute Foreman (WS bridge)', () => {
 							},
 						],
 					},
-					{ toolCalls: [{ name: 'wait' }] },
 					{
 						toolCalls: [
 							{ name: 'accept', arguments: { target: 'Coder' } },
 						],
 					},
-					{ toolCalls: [{ name: 'wait' }] },
 				],
 			}),
 		);
