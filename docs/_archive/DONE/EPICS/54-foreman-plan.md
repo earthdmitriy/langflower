@@ -7,7 +7,7 @@ status: current
 
 # Foreman — implementation plan
 
-Companion to the [Foreman epic](foreman.md), which holds the design,
+Companion to the [Foreman epic](54-foreman.md), which holds the design,
 contracts, prompts and acceptance. This file holds the spike results and
 the file-level plan.
 
@@ -301,7 +301,7 @@ Implemented in the working tree; differences from the steps above:
 ## P3 — Foreman node
 
 1. **Prompts** — `ai/features/foreman/foreman-prompts.ts`: the four texts
-   from [Default system prompts](foreman.md#default-system-prompts) as constants;
+   from [Default system prompts](54-foreman.md#default-system-prompts) as constants;
    `buildForemanSystemPrompt(policyInput)` = protocol + (policy input or
    default policy).
 2. **Control tools** — `ai/features/foreman/foreman-control-tools.ts`:

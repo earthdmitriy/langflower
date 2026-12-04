@@ -6,7 +6,7 @@ import {
 import type { ToolLogStatus } from './default-llm-ports.js';
 
 /**
- * Foreman relation (epic `docs/_work/TODO/EPICS/foreman.md`). A Foreman node
+ * Foreman relation (`docs/reference/FOREMAN.md`). A Foreman node
  * emits one {@link ForemanHandle} on its `foreman` output; every agent it is
  * wired to calls {@link ForemanHandle.attach} with its activity and merges
  * the returned control stream into its own steer stream.

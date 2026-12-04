@@ -1,6 +1,6 @@
 # Epics — use-case readiness roadmap (completed)
 
-**Archived** under [`docs/_archive/DONE/`](../README.md). Epics **00–53** are
+**Archived** under [`docs/_archive/DONE/`](../README.md). Epics **00–54** are
 landed. Active queue: see [`docs/_work/TODO/EPICS/`](../../../_work/TODO/EPICS/README.md).
 Further work also follows use-case Missing parts
 and [`docs/_archive/code-regression/`](../../code-regression/SUMMARY.md) Critical
@@ -116,6 +116,7 @@ Status only after `verify`.
 | 51  | [51-multimodal.md](51-multimodal.md)                                                   | Media  | **landed** — image / audio / PDF turn attachments                                             |
 | 52  | [52-loop-handle.md](52-loop-handle.md)                                                 | Nodes  | **landed** — call/return boundary node; decision router and one-shot transfer (ADR-045/047)   |
 | 53  | [53-context-handover.md](53-context-handover.md)                                       | Nodes  | **landed** — `handover` + `skill` control tools, off by default (ADR-046)                     |
+| 54  | [54-foreman.md](54-foreman.md)                                                         | Nodes  | **landed** — agent that watches, steers and accepts other agents ([plan](54-foreman-plan.md)) |
 
 ## Contracts
 

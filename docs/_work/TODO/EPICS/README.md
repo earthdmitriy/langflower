@@ -7,7 +7,7 @@ status: current
 
 # Epics — use-case readiness queue (active)
 
-**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–53** are
+**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–54** are
 archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md).
 The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
@@ -17,13 +17,12 @@ Unscheduled: [External harness CLI](external-harness-cli.md),
 [LLM usage port](llm-usage-port.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
 [Dynamic agent swarm](dynamic-agent-swarm.md),
-[Dynamic pipelines](dynamic-pipelines.md),
-[Foreman](foreman.md) (an agent that oversees and steers other agents; plan in
-[foreman-plan](foreman-plan.md)). Epics 51 (multimodal), 52 (loop
-handle) and 53 (context handover) landed — see
+[Dynamic pipelines](dynamic-pipelines.md). Epics 51 (multimodal), 52 (loop
+handle), 53 (context handover) and 54 (Foreman) landed — see
 [51](../../../_archive/DONE/EPICS/51-multimodal.md),
-[52](../../../_archive/DONE/EPICS/52-loop-handle.md) and
-[53](../../../_archive/DONE/EPICS/53-context-handover.md).
+[52](../../../_archive/DONE/EPICS/52-loop-handle.md),
+[53](../../../_archive/DONE/EPICS/53-context-handover.md) and
+[54](../../../_archive/DONE/EPICS/54-foreman.md).
 A file belongs here only when it meets
 [Epic or task](../README.md#epic-or-task): a new mechanism, package
 boundary, or protocol. One behavior on a shipped mechanism is a
@@ -60,6 +59,7 @@ Do **not** re-open epic 15.
 | Workflow sessions           | **49 landed** — sessions (`docs/_archive/DONE/EPICS/49-sessions.md`) (tabs, node state hook, points, folded log) |
 | Call/return boundary        | **52 landed** — loop handle, decision router, one-shot transfer (`docs/_archive/DONE/EPICS/52-loop-handle.md`)   |
 | Context handover            | **53 landed** — `handover` + `skill` tools, off by default (`docs/_archive/DONE/EPICS/53-context-handover.md`)   |
+| Agent oversight             | **54 landed** — Foreman node, answer acceptance (`docs/_archive/DONE/EPICS/54-foreman.md`)                       |
 
 ## Order
 
@@ -76,6 +76,7 @@ Do **not** re-open epic 15.
 | 50  | [50-knowledge-base-restructure.md](../../../_archive/DONE/EPICS/50-knowledge-base-restructure.md) | **Landed** — docs taxonomy, split ADR/bugs, archive, docs-boundaries tests |
 | 52  | [52-loop-handle.md](../../../_archive/DONE/EPICS/52-loop-handle.md)                               | **Landed** — loop handle, decision router, one-shot transfer               |
 | 53  | [53-context-handover.md](../../../_archive/DONE/EPICS/53-context-handover.md)                     | **Landed** — `handover` and `skill` tools, off by default                  |
+| 54  | [54-foreman.md](../../../_archive/DONE/EPICS/54-foreman.md)                                       | **Landed** — Foreman watches, steers and accepts agents                    |
 
 Active queue: none. Small tails live in
 [TASKS](../TASKS/README.md), not here. Pack-visible host `chat` / `embed` stays

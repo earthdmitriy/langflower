@@ -5,10 +5,12 @@ covers: []
 status: current
 ---
 
-# Foreman — an agent that oversees other agents
+# 54 — Foreman: an agent that oversees other agents
 
-**Status:** unscheduled draft. Design decisions below were taken in
-discussion; open questions are listed at the end.
+**Status:** landed (epic 54). Current behaviour:
+[FOREMAN](../../../reference/FOREMAN.md). Archived at the maintainer's request;
+the ADR, the use-case and the GLOSSARY entry were not written, and steering and
+rejecting an answer were not confirmed with a real model.
 
 ## Problem statement
 
@@ -474,7 +476,7 @@ calls). No attributed feed bubbles are added.
 ## Implementation plan
 
 Spike results and the file-level plan (P0–P4) are in
-[foreman-plan.md](foreman-plan.md).
+[54-foreman-plan.md](54-foreman-plan.md).
 
 ## In scope
 
