@@ -274,6 +274,9 @@ placeholders
 
 ### TBD-011 — Live editing of a running workflow
 
+**Now tracked by** the [Live edit](TODO/EPICS/live-edit.md) epic. This entry keeps
+the reasons why editing the running part is hard (its phase 3).
+
 **Horizon:** multi-quarter · **Area:** runtime / product / UI
 
 **Goal:** Edit the canvas while a run is `running` (including soft Pause):

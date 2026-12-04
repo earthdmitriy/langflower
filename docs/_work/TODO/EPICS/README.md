@@ -12,7 +12,9 @@ archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md
 The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
-Unscheduled: [External harness CLI](external-harness-cli.md),
+Unscheduled: [Live edit](live-edit.md) (next),
+[Workflow builder](workflow-builder.md) (after it; research first),
+[External harness CLI](external-harness-cli.md),
 [Eval kit](eval-kit.md) with its prerequisite
 [LLM usage port](llm-usage-port.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
