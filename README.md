@@ -600,11 +600,13 @@ Use the tools you already have for editing, reviewing, committing, and navigatin
 
 # Changelog
 
-### 0.4.0
+### 0.5.0
 
-- **Attachments**: add images, audio and PDF files to a chat turn.
-- Tool permissions, context compaction and recovery settings in the agent's Inspector.
-- A default chat model in the configuration.
-- Chat Input, Chat Loop and Review Gate were reworked.
+- **Foreman**: an agent that watches other agents, steers them, and accepts or rejects their answers.
+- **Loop handle**: an agent calls a drawn chain of nodes as a tool.
+- **Context handover**: an agent can start a fresh context with its own brief.
+- Agent tool-loop and feedback limits are unlimited by default.
+- Live test output in the work log, and a setting to mute an agent's streaming.
+- Buttons to arrange the canvas and fit it to the viewport.
 
 All versions and upcoming changes: [changelog.md](https://github.com/earthdmitriy/langflower/blob/master/docs/assets/public/changelog.md)

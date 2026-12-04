@@ -12,7 +12,9 @@ What changed in each version of the `langflower` npm package. The
 
 ## Upcoming
 
-Not released yet.
+Nothing yet.
+
+## 0.5.0 (2026-12-03)
 
 ### Added
 
