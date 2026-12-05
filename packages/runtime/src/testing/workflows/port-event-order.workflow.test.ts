@@ -42,7 +42,7 @@ describe('port event order (input-received precedes output-emitted)', () => {
 		wire(harness, 'd1', 'd2', 'value');
 		wire(harness, 'd2', 'd3', 'value');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			60,

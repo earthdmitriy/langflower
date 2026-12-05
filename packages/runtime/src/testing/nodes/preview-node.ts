@@ -1,6 +1,7 @@
 import { statefulConnection } from '@rx-evo/stateful-observable';
 import { map } from 'rxjs';
 import type { NodeId, PortMeta, RuntimeNode } from '../../types.js';
+import { textOf } from './text-of.js';
 
 export type PreviewTestNodeOptions = {
 	readonly nodeId: string;
@@ -19,7 +20,7 @@ export function createPreviewTestNode(
 			mode: 'single',
 		} satisfies PortMeta,
 	});
-	const text = textIn.pipeValue(map((value) => String(value ?? ''))).with({
+	const text = textIn.pipeValue(map(textOf)).with({
 		meta: {
 			dir: 'out',
 			portId: 'text',

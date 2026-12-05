@@ -1,6 +1,5 @@
 import { filter, firstValueFrom } from 'rxjs';
 import {
-	isPortTelemetry,
 	isPortValueTelemetry,
 	isRuntimeDone,
 	type EdgeId,

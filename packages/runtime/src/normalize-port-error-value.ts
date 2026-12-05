@@ -10,7 +10,7 @@ const isCombineErrorTuple = (value: unknown): value is readonly unknown[] => {
 	}
 
 	return value.every(
-		(entry) =>
+		(entry: unknown) =>
 			entry === false ||
 			typeof entry === 'string' ||
 			entry instanceof Error ||

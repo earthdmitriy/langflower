@@ -26,6 +26,7 @@ import {
 	isBypassPort,
 } from './bypass-ports.js';
 import { foldFeedLogEvent } from './feed-log-fold.js';
+import { applyLiveGraphEdit } from './live-graph-edit.js';
 import { normalizePortErrorValue } from './normalize-port-error-value.js';
 import {
 	edgePortSlotKey,
@@ -49,6 +50,9 @@ import {
 	RuntimeRunnerEvent,
 	RuntimeRunnerStatus,
 	RuntimeSeedPortValue,
+	type RuntimeLiveEdit,
+	type RuntimeGraphChange,
+	type RuntimeGraphEditResult,
 	type NodeStateJson,
 	type RuntimeNodeStates,
 	type EdgeId,
@@ -83,12 +87,116 @@ type MultyInputGroup = {
 
 type ActiveRun = {
 	readonly runId: RunId;
-	readonly scopeNodeIds: ReadonlySet<NodeId>;
+	/** Grows when {@link RuntimeRunner.applyLiveEdit} adds a node. */
+	readonly scopeNodeIds: Set<NodeId>;
 	readonly wiredSlotKeys: Set<SlotKey>;
 	readonly wiredSlots: WiredInputSlot[];
 	readonly pushedInputSources: Map<SlotKey, PushedInputSource>;
 	readonly subscriptions: Subscription;
+	/** Telemetry-tapped output per slot; every wire from it connects here. */
+	readonly watchedByKey: Map<
+		SlotKey,
+		StatefulObservable<unknown, unknown, PortMeta>
+	>;
+	/** Edge ids per output slot, read by its telemetry on every emit. */
+	readonly outputEdgeIds: Map<SlotKey, EdgeId[]>;
+	/** `merge` / `combine` / `zip` inputs, kept so a live edit can rebuild them. */
+	readonly multyInputGroups: Map<SlotKey, MultyInputGroup>;
+	/** Outputs the run subscribes to directly (unwired or `stopsRun`). */
+	readonly directlyWatched: Set<SlotKey>;
 };
+
+/** The live edge-id list of an output slot; telemetry keeps a reference. */
+const edgeIdsOf = (run: ActiveRun, key: SlotKey): EdgeId[] => {
+	const existing = run.outputEdgeIds.get(key);
+	if (existing !== undefined) {
+		return existing;
+	}
+	const created: EdgeId[] = [];
+	run.outputEdgeIds.set(key, created);
+	return created;
+};
+
+const emptyActiveRun = (
+	runId: RunId,
+	scopeNodeIds: ReadonlySet<NodeId>,
+): ActiveRun => ({
+	runId,
+	scopeNodeIds: new Set(scopeNodeIds),
+	wiredSlotKeys: new Set(),
+	wiredSlots: [],
+	pushedInputSources: new Map(),
+	subscriptions: new Subscription(),
+	watchedByKey: new Map(),
+	outputEdgeIds: new Map(),
+	multyInputGroups: new Map(),
+	directlyWatched: new Set(),
+});
+
+/** A node's output slot: a router lane or a plain output. */
+const outputOf = (
+	node: RuntimeNode,
+	portId: string,
+	slotIndex: number,
+): StatefulObservable<unknown, unknown, PortMeta> | undefined =>
+	isBypassPort(node, portId)
+		? getBypassConnection(node, portId, slotIndex)
+		: node.outputs[portId];
+
+/** A node's input slot: a router lane or a plain input. */
+const inputOf = (
+	node: RuntimeNode,
+	portId: string,
+	slotIndex: number,
+): StatefulConnection<unknown, unknown, PortMeta> | undefined =>
+	isBypassPort(node, portId)
+		? getBypassConnection(node, portId, slotIndex)
+		: node.inputs[portId];
+
+/** The run's record of a multi-input, created on its first wire. */
+const multyGroupOf = (
+	run: ActiveRun,
+	nodeId: NodeId,
+	input: StatefulConnection<unknown, unknown, PortMeta>,
+	mode: MultyInputGroup['mode'],
+): MultyInputGroup => {
+	const portId = String(input.meta.portId);
+	const key = slotKey(nodeId, portId, 0);
+	const existing = run.multyInputGroups.get(key);
+	if (existing !== undefined) {
+		return existing;
+	}
+	const created: MultyInputGroup = {
+		nodeId,
+		portId,
+		mode,
+		connection: input,
+		edges: [],
+	};
+	run.multyInputGroups.set(key, created);
+	return created;
+};
+
+/**
+ * Only values that arrive after subscribing. A live output replays its last
+ * value to a new subscriber; a wire added during a run must not deliver it
+ * again.
+ */
+const freshValues = <T>(source$: Observable<T>): Observable<T> =>
+	new Observable<T>((subscriber) => {
+		let live = false;
+		const subscription = source$.subscribe({
+			next: (value) => {
+				if (live) {
+					subscriber.next(value);
+				}
+			},
+			error: (error: unknown) => subscriber.error(error),
+			complete: () => subscriber.complete(),
+		});
+		live = true;
+		return subscription;
+	});
 
 const toResponseDto = (response: unknown): ResponseDto<unknown> | null => {
 	if (response === null || response === undefined) {
@@ -275,14 +383,10 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			this.clearRestoreFailures();
 			this.editor.setLocked(true);
 			this.setStatus('running');
-			this.activeRun = {
-				runId: resolvedRunId,
-				scopeNodeIds: new Set(nodes.map((node) => node.nodeId)),
-				wiredSlotKeys: new Set(),
-				wiredSlots: [],
-				pushedInputSources: new Map(),
-				subscriptions: new Subscription(),
-			};
+			this.activeRun = emptyActiveRun(
+				resolvedRunId,
+				new Set(nodes.map((node) => node.nodeId)),
+			);
 			this.finishRun(resolvedRunId);
 			return resolvedRunId;
 		}
@@ -347,6 +451,38 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		}
 
 		return runId;
+	}
+
+	/**
+	 * Composer: the graph as one transaction (all or nothing) → then the run's
+	 * wiring for exactly what the graph changed, cascaded removals included.
+	 */
+	applyLiveEdit(edit: RuntimeLiveEdit): RuntimeGraphEditResult {
+		this.assertNotDisposed();
+		this.flushPendingWire();
+		const run = this.activeRun;
+
+		if (this.statusSubject.value !== 'running' || run === undefined) {
+			return { ok: false, reason: 'No run is active.' };
+		}
+
+		const change = applyLiveGraphEdit(
+			this.editor,
+			{
+				inRun: (nodeId) => run.scopeNodeIds.has(nodeId),
+				readsOutput: (nodeId, port) =>
+					run.watchedByKey.has(edgePortSlotKey(nodeId, port)),
+				userFeeds: (nodeId, portId) =>
+					run.pushedInputSources.has(slotKey(nodeId, portId, 0)),
+			},
+			edit,
+		);
+
+		if (change.ok) {
+			this.wireLiveChange(run, edit, change);
+		}
+
+		return change;
 	}
 
 	interrupt(_reason: 'cancel'): void {
@@ -788,38 +924,26 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		}
 	}
 
-	/** Merge `persist$` of hooked in-scope nodes for this run only. */
+	/** Follow `persist$` of hooked in-scope nodes for this run only. */
 	private subscribeScopedNodeState(scopeNodeIds: ReadonlySet<NodeId>): void {
 		this.nodeStateSub?.unsubscribe();
-		this.nodeStateSub = undefined;
+		this.nodeStateSub = this.followNodeStates(scopeNodeIds);
+	}
 
-		const streams: Observable<{
-			readonly nodeId: string;
-			readonly state: NodeStateJson;
-		}>[] = [];
-
-		for (const nodeId of scopeNodeIds) {
+	/** Forward the node state of `nodeIds` (those with a state hook). */
+	private followNodeStates(nodeIds: Iterable<NodeId>): Subscription {
+		const streams = [...nodeIds].flatMap((nodeId) => {
 			const node = this.editor.getNode(nodeId);
+			return node === false || node.state === undefined
+				? []
+				: [
+						node.state.persist$.pipe(
+							map((state) => ({ nodeId, state })),
+						),
+					];
+		});
 
-			if (node === false || node.state === undefined) {
-				continue;
-			}
-
-			streams.push(
-				node.state.persist$.pipe(
-					map((state) => ({
-						nodeId,
-						state,
-					})),
-				),
-			);
-		}
-
-		if (streams.length === 0) {
-			return;
-		}
-
-		this.nodeStateSub = merge(...streams).subscribe((event) => {
+		return merge(...streams).subscribe((event) => {
 			if (this.disposed || this.nodeStateSubject.closed) {
 				return;
 			}
@@ -1070,6 +1194,310 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		return seeded;
 	}
 
+	/**
+	 * Wire what a live edit changed, in the order `wireScope` uses: new nodes'
+	 * outputs → removed wires → added wires (fresh values only) → rebuilt
+	 * multi-inputs → direct watchers → input defaults → seeds.
+	 *
+	 * The run's outputs are held for the whole change. An output whose only
+	 * wire is replaced would otherwise drop to no subscriber, reset, and
+	 * compute its last value again for the new wire.
+	 */
+	private wireLiveChange(
+		run: ActiveRun,
+		edit: RuntimeLiveEdit,
+		change: RuntimeGraphChange,
+	): void {
+		const held = new Subscription();
+		for (const watched of run.watchedByKey.values()) {
+			held.add(watched.subscribe(() => undefined));
+		}
+		const dirtyGroups = new Set<MultyInputGroup>();
+		// Outputs that may need a direct watcher: new ones and newly unwired ones.
+		const watchCandidates = new Set<SlotKey>();
+		const needDefaults = new Set<NodeId>();
+		const newNodeIds = change.addedNodes.map((node) => node.nodeId);
+
+		// a. New nodes join the run
+		for (const node of change.addedNodes) {
+			run.scopeNodeIds.add(node.nodeId);
+			needDefaults.add(node.nodeId);
+			for (const key of collectClusterSlotKeys(
+				new Map([[node.nodeId, node]]),
+				new Set([node.nodeId]),
+			)) {
+				const { portId, slotIndex } = parseSlotKey(key);
+				const output = outputOf(node, String(portId), slotIndex);
+				if (output !== undefined) {
+					this.watchOutput(run, node, key, output);
+					watchCandidates.add(key);
+				}
+			}
+		}
+		run.subscriptions.add(this.followNodeStates(newNodeIds));
+
+		// b. Removed wires
+		for (const edge of change.removedEdges) {
+			const fromKey = edgePortSlotKey(edge.fromNodeId, edge.fromPort);
+			const ids = edgeIdsOf(run, fromKey);
+			const at = ids.indexOf(edge.edgeId);
+			if (at >= 0) {
+				ids.splice(at, 1);
+			}
+			if (ids.length === 0) {
+				watchCandidates.add(fromKey);
+			}
+
+			const group = run.multyInputGroups.get(
+				slotKey(edge.toNodeId, edge.toPort[0], 0),
+			);
+			if (group !== undefined) {
+				const index = group.edges.findIndex(
+					(entry) => entry.edge.edgeId === edge.edgeId,
+				);
+				if (index >= 0) {
+					group.edges.splice(index, 1);
+				}
+				dirtyGroups.add(group);
+				continue;
+			}
+
+			const toNode = this.editor.getNode(edge.toNodeId);
+			const input =
+				toNode === false
+					? undefined
+					: inputOf(toNode, edge.toPort[0], edge.toPort[1]);
+			input?.disconnect();
+			run.wiredSlotKeys.delete(
+				edgePortSlotKey(edge.toNodeId, edge.toPort),
+			);
+			needDefaults.add(edge.toNodeId);
+		}
+
+		// c. Added wires carry only values that arrive from now on
+		for (const edge of change.addedEdges) {
+			const fromKey = edgePortSlotKey(edge.fromNodeId, edge.fromPort);
+			const source = run.watchedByKey.get(fromKey);
+			const toNode = this.editor.getNode(edge.toNodeId);
+			const input =
+				toNode === false
+					? undefined
+					: inputOf(toNode, edge.toPort[0], edge.toPort[1]);
+
+			if (source === undefined || input === undefined) {
+				continue;
+			}
+
+			edgeIdsOf(run, fromKey).push(edge.edgeId);
+
+			if (input.meta.mode === 'merge') {
+				const group = multyGroupOf(run, edge.toNodeId, input, 'merge');
+				group.edges.push({ edge, source });
+				dirtyGroups.add(group);
+				continue;
+			}
+
+			this.connectSingleInput(
+				run,
+				edge,
+				input,
+				statefulObservable({
+					loader: () => freshValues(source.value$),
+					meta: source.meta,
+				}),
+			);
+		}
+
+		// d. Multi-inputs whose wires changed
+		for (const group of dirtyGroups) {
+			const groupKey = slotKey(group.nodeId, group.portId, 0);
+			if (group.edges.length === 0) {
+				group.connection.disconnect();
+				run.multyInputGroups.delete(groupKey);
+				run.wiredSlotKeys.delete(groupKey);
+				needDefaults.add(group.nodeId);
+				continue;
+			}
+			this.connectMultyGroup(run, group, true);
+			run.wiredSlotKeys.add(groupKey);
+		}
+
+		// e. Outputs nobody reads, and finish outputs, stay subscribed
+		for (const key of watchCandidates) {
+			const watched = run.watchedByKey.get(key);
+			if (watched === undefined) {
+				continue;
+			}
+			const { nodeId } = parseSlotKey(key);
+			const node = this.editor.getNode(nodeId);
+			const stopsRun = node !== false && node.stopsRun === true;
+			if (edgeIdsOf(run, key).length === 0 || stopsRun) {
+				this.watchOutputDirectly(run, key, watched, stopsRun);
+			}
+		}
+
+		// f. Defaults for inputs left without a source, then new nodes' seeds
+		run.wiredSlots.push(
+			...this.applyPortDefaults(
+				run.runId,
+				needDefaults,
+				run.wiredSlotKeys,
+			),
+			...this.applySeeds(
+				run.runId,
+				Object.fromEntries(
+					(edit.addNodes ?? []).map((addition) => [
+						addition.node.nodeId,
+						addition.seeds ?? [],
+					]),
+				),
+				run.wiredSlotKeys,
+			),
+		);
+		held.unsubscribe();
+	}
+
+	/**
+	 * The telemetry-tapped output that every wire from `key` connects to.
+	 * Router lanes report as `ch@n`, like checkpoints.
+	 */
+	private watchOutput(
+		run: ActiveRun,
+		node: RuntimeNode,
+		key: SlotKey,
+		source: StatefulObservable<unknown, unknown, PortMeta>,
+	): void {
+		const { portId, slotIndex } = parseSlotKey(key);
+		run.watchedByKey.set(
+			key,
+			this.tapOutputPort(
+				run,
+				node.nodeId,
+				checkpointPortIdForSlot(node, String(portId), slotIndex),
+				source,
+				edgeIdsOf(run, key),
+			),
+		);
+	}
+
+	/** A `single` or router-lane input takes one source, with input telemetry. */
+	private connectSingleInput(
+		run: ActiveRun,
+		edge: RuntimeEdge,
+		input: StatefulConnection<unknown, unknown, PortMeta>,
+		source: StatefulObservable<unknown, unknown, PortMeta>,
+	): void {
+		const [toPortId, toSlotIndex] = edge.toPort;
+		input.connect(
+			input.meta.mode === 'bypass'
+				? source
+				: this.tapInputPort(
+						run,
+						edge.toNodeId,
+						toPortId,
+						toSlotIndex,
+						source,
+						[edge.edgeId],
+					),
+		);
+		run.wiredSlotKeys.add(edgePortSlotKey(edge.toNodeId, edge.toPort));
+		run.wiredSlots.push({ edgeId: edge.edgeId, connection: input });
+	}
+
+	/**
+	 * Subscribe an output the run reads itself: unwired outputs are pulled so
+	 * shared streams deliver every chunk, and a `stopsRun` output ends the run.
+	 */
+	private watchOutputDirectly(
+		run: ActiveRun,
+		key: SlotKey,
+		watched: StatefulObservable<unknown, unknown, PortMeta>,
+		stopsRun: boolean,
+	): void {
+		if (run.directlyWatched.has(key)) {
+			return;
+		}
+
+		run.directlyWatched.add(key);
+		run.subscriptions.add(
+			watched.subscribe((response) => {
+				if (stopsRun) {
+					this.scheduleFinishOnSuccessValue(run.runId, response);
+				}
+			}),
+		);
+	}
+
+	/**
+	 * Connect a multi-input port to all its wires at once. `fresh` (live edits)
+	 * passes only values that arrive after connecting, so rebuilding the group
+	 * does not deliver its sources' last values again.
+	 */
+	private connectMultyGroup(
+		run: ActiveRun,
+		group: MultyInputGroup,
+		fresh: boolean,
+	): void {
+		const orderedEdges = [...group.edges].sort(
+			(left, right) => left.edge.toPort[1] - right.edge.toPort[1],
+		);
+		const sources = orderedEdges.map(({ source }) => source);
+		const valuesOf = (
+			source: StatefulObservable<unknown, unknown, PortMeta>,
+		): Observable<unknown> =>
+			fresh ? freshValues(source.value$) : source.value$;
+		const meta = {
+			dir: 'out',
+			portId: group.portId,
+			wireType: 'any',
+		} satisfies PortMeta;
+
+		const combined =
+			group.mode === 'combine'
+				? combineStatefulObservables(sources, (values) => values).with({
+						meta,
+					})
+				: group.mode === 'zip'
+					? // Zip mode: emit an array only when every slot has a *new*
+						// success value (flush after emit). Same loader pattern as
+						// merge (BUG-2026-07-15c).
+						statefulObservable({
+							loader: () => zip(...sources.map(valuesOf)),
+						}).with({ meta })
+					: // Merge mode: forward each source's success value as it arrives
+						// (flatten), NOT a combineLatest → array. The merged stream must be
+						// returned from a `loader` (runs once) — passing it as `input`
+						// makes @rx-evo re-subscribe on every emission.
+						// Blocked on @rx-evo: no public merge-of-raw$ / fillStatefulObservable
+						// (BUG-2026-07-15c). Documented on PortMeta.mode 'merge' in types.ts.
+						statefulObservable({
+							loader: () => merge(...sources.map(valuesOf)),
+						}).with({ meta });
+
+		group.connection.connect(
+			combined.pipe(
+				tap({
+					next: (response: ResponseWithStatus<unknown, unknown>) => {
+						this.emitPortEvent(
+							run.runId,
+							'in',
+							group.nodeId,
+							group.portId,
+							0,
+							response,
+							group.edges.map((entry) => entry.edge.edgeId),
+							group.connection.meta.feed,
+						);
+					},
+				}),
+			),
+		);
+		run.wiredSlots.push({
+			edgeId: `multy:${group.nodeId}.${group.portId}` as EdgeId,
+			connection: group.connection,
+		});
+	}
+
 	private wireScope(
 		runId: RunId,
 		scopeEdgeIds: ReadonlySet<EdgeId>,
@@ -1088,25 +1516,19 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 					scopeEdgeIds.has(edge.edgeId) &&
 					!completedNodeIds.has(edge.toNodeId),
 			);
-		const wiredSlotKeys = new Set<SlotKey>();
-		const wiredSlots: WiredInputSlot[] = [];
-		const multyInputGroups = new Map<SlotKey, MultyInputGroup>();
-		const subscriptions = new Subscription();
 		const nodesById = new Map(
 			this.editor.getNodes().map((node) => [node.nodeId, node]),
 		);
 		const scopeOutputKeys = collectClusterSlotKeys(nodesById, scopeNodeIds);
-		const outputEdgeIds = new Map<SlotKey, EdgeId[]>();
 		const inputEdgeIds = new Map<SlotKey, EdgeId[]>();
-
-		const run: ActiveRun = {
-			runId,
-			scopeNodeIds,
+		const run = emptyActiveRun(runId, scopeNodeIds);
+		const {
 			wiredSlotKeys,
 			wiredSlots,
-			pushedInputSources: new Map(),
-			subscriptions,
-		};
+			multyInputGroups,
+			outputEdgeIds,
+			watchedByKey,
+		} = run;
 
 		// Pre-pass: track edge IDs per port for telemetry, then build one
 		// telemetry-tapped wrapper per output. Downstream connects to the
@@ -1131,40 +1553,24 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			}
 		}
 
-		const watchedByKey = new Map<
-			SlotKey,
-			StatefulObservable<unknown, unknown, PortMeta>
-		>();
 		for (const key of scopeOutputKeys) {
 			const { nodeId, portId, slotIndex } = parseSlotKey(key);
 			const node = nodesById.get(nodeId);
-			const isBypassBase =
-				node !== undefined && isBypassPort(node, portId);
-			let output:
-				StatefulObservable<unknown, unknown, PortMeta> | undefined;
-			if (isBypassBase) {
-				// Wrap the actual slot connection (not a hardcoded slot 0) so
-				// multi-slot bypass ports emit telemetry for the right slot.
-				output = getBypassConnection(node, portId, slotIndex);
-			} else {
-				output = node?.outputs[portId];
-			}
-			if (output === undefined) {
+			// A router lane wraps its own slot (not slot 0), so each lane
+			// reports telemetry for the right slot.
+			const output =
+				node === undefined
+					? undefined
+					: outputOf(node, String(portId), slotIndex);
+			if (node === undefined || output === undefined) {
 				continue;
 			}
 
 			// Bypass: edge/SlotKey use base+index; checkpoint/tap use ch@n.
 			// See bypass-ports identity helpers (BUG-2026-07-20).
-			const snapshotPortId =
-				node !== undefined
-					? checkpointPortIdForSlot(node, portId, slotIndex)
-					: portId;
-			const snapshotValue =
-				typeof snapshotPortId === 'string'
-					? resumeOverlay?.outputSnapshots
-							.get(nodeId)
-							?.get(snapshotPortId)
-					: undefined;
+			const snapshotValue = resumeOverlay?.outputSnapshots
+				.get(nodeId)
+				?.get(checkpointPortIdForSlot(node, String(portId), slotIndex));
 			const sourceOutput =
 				completedNodeIds.has(nodeId) && snapshotValue !== undefined
 					? statefulObservable({
@@ -1179,16 +1585,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				continue;
 			}
 
-			watchedByKey.set(
-				key,
-				this.tapOutputPort(
-					run,
-					nodeId,
-					snapshotPortId,
-					sourceOutput,
-					outputEdgeIds.get(key) ?? [],
-				),
-			);
+			this.watchOutput(run, node, key, sourceOutput);
 		}
 
 		// Clear materialize-time defaults on ports that edges will drive so a
@@ -1204,13 +1601,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				continue;
 			}
 
-			let input:
-				StatefulConnection<unknown, unknown, PortMeta> | undefined;
-			if (isBypassPort(toNode, portId)) {
-				input = getBypassConnection(toNode, portId, slotIndex);
-			} else {
-				input = toNode.inputs[portId];
-			}
+			const input = inputOf(toNode, String(portId), slotIndex);
 
 			if (input === undefined || clearedConnections.has(input)) {
 				continue;
@@ -1249,29 +1640,10 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			// outputs were previously connected raw, which silently dropped all
 			// telemetry — see BUG CASE 1. Fall back to the raw port connection
 			// only when no tap was built for this slot.
-			const tappedSource = watchedByKey.get(fromKey);
-			let source:
-				StatefulObservable<unknown, unknown, PortMeta> | undefined;
-			if (tappedSource !== undefined) {
-				source = tappedSource;
-			} else if (isBypassPort(fromNode, fromPortId)) {
-				source = getBypassConnection(
-					fromNode,
-					fromPortId,
-					fromSlotIndex,
-				);
-			} else {
-				source = fromNode.outputs[fromPortId];
-			}
-
-			// Resolve input (bypass or regular)
-			let input:
-				StatefulConnection<unknown, unknown, PortMeta> | undefined;
-			if (isBypassPort(toNode, toPortId)) {
-				input = getBypassConnection(toNode, toPortId, toSlotIndex);
-			} else {
-				input = toNode.inputs[toPortId];
-			}
+			const source =
+				watchedByKey.get(fromKey) ??
+				outputOf(fromNode, fromPortId, fromSlotIndex);
+			const input = inputOf(toNode, toPortId, toSlotIndex);
 
 			if (source === undefined || input === undefined) {
 				throw new Error(`Edge ${edge.edgeId} references missing port`);
@@ -1291,21 +1663,12 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				inputMeta.mode === 'combine' ||
 				inputMeta.mode === 'zip'
 			) {
-				const groupKey = slotKey(edge.toNodeId, toPortId, 0);
-				let group = multyInputGroups.get(groupKey);
-
-				if (group === undefined) {
-					group = {
-						nodeId: edge.toNodeId,
-						portId: toPortId,
-						mode: inputMeta.mode,
-						connection: input,
-						edges: [],
-					};
-					multyInputGroups.set(groupKey, group);
-				}
-
-				group.edges.push({ edge, source });
+				multyGroupOf(
+					run,
+					edge.toNodeId,
+					input,
+					inputMeta.mode,
+				).edges.push({ edge, source });
 				wiredSlotKeys.add(toKey);
 				continue;
 			}
@@ -1315,9 +1678,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			// `output-emitted` still rides the dataflow path — the tap mirrors
 			// the raw connection's loading, so a pure forward is preserved.
 			if (inputMeta.mode === 'bypass') {
-				input.connect(source);
-				wiredSlotKeys.add(toKey);
-				wiredSlots.push({ edgeId: edge.edgeId, connection: input });
+				this.connectSingleInput(run, edge, input, source);
 				continue;
 			}
 
@@ -1334,80 +1695,11 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				);
 			}
 
-			input.connect(
-				this.tapInputPort(
-					run,
-					edge.toNodeId,
-					toPortId,
-					toSlotIndex,
-					source,
-					[edge.edgeId],
-				),
-			);
-			wiredSlotKeys.add(toKey);
-			wiredSlots.push({ edgeId: edge.edgeId, connection: input });
+			this.connectSingleInput(run, edge, input, source);
 		}
 
 		for (const group of multyInputGroups.values()) {
-			const orderedEdges = [...group.edges].sort(
-				(left, right) => left.edge.toPort[1] - right.edge.toPort[1],
-			);
-			const sources = orderedEdges.map(({ source }) => source);
-			const meta = {
-				dir: 'out',
-				portId: group.portId,
-				wireType: 'any',
-			} satisfies PortMeta;
-
-			const combined =
-				group.mode === 'combine'
-					? combineStatefulObservables(
-							sources,
-							(values) => values,
-						).with({ meta })
-					: group.mode === 'zip'
-						? // Zip mode: emit an array only when every slot has a *new*
-							// success value (flush after emit). Same loader pattern as
-							// merge (BUG-2026-07-15c).
-							statefulObservable({
-								loader: () =>
-									zip(...sources.map((s) => s.value$)),
-							}).with({ meta })
-						: // Merge mode: forward each source's success value as it arrives
-							// (flatten), NOT a combineLatest → array. The merged stream must be
-							// returned from a `loader` (runs once) — passing it as `input`
-							// makes @rx-evo re-subscribe on every emission.
-							// Blocked on @rx-evo: no public merge-of-raw$ / fillStatefulObservable
-							// (BUG-2026-07-15c). Documented on PortMeta.mode 'merge' in types.ts.
-							statefulObservable({
-								loader: () =>
-									merge(...sources.map((s) => s.value$)),
-							}).with({ meta });
-
-			group.connection.connect(
-				combined.pipe(
-					tap({
-						next: (
-							response: ResponseWithStatus<unknown, unknown>,
-						) => {
-							this.emitPortEvent(
-								run.runId,
-								'in',
-								group.nodeId,
-								group.portId,
-								0,
-								response,
-								group.edges.map((entry) => entry.edge.edgeId),
-								group.connection.meta.feed,
-							);
-						},
-					}),
-				),
-			);
-			wiredSlots.push({
-				edgeId: `multy:${group.nodeId}.${group.portId}` as EdgeId,
-				connection: group.connection,
-			});
+			this.connectMultyGroup(run, group, false);
 		}
 
 		// Demand-pull unwired outputs *before* defaults/seeds so multi-value
@@ -1430,13 +1722,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				continue;
 			}
 
-			run.subscriptions.add(
-				watched.subscribe((response) => {
-					if (stopsRun) {
-						this.scheduleFinishOnSuccessValue(run.runId, response);
-					}
-				}),
-			);
+			this.watchOutputDirectly(run, key, watched, stopsRun);
 		}
 
 		const defaultScopeNodeIds =

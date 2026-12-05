@@ -12,7 +12,8 @@ archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md
 The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
-Unscheduled: [Live edit](live-edit.md) (next),
+Unscheduled: [Live edit](live-edit.md) (next; its phase 1d waits on
+[Runtime live rewiring](runtime-live-rewiring.md)),
 [Workflow builder](workflow-builder.md) (after it; research first),
 [External harness CLI](external-harness-cli.md),
 [Eval kit](eval-kit.md) with its prerequisite

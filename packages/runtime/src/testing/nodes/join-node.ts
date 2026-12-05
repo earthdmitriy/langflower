@@ -1,6 +1,7 @@
 import { statefulConnection } from '@rx-evo/stateful-observable';
 import { map } from 'rxjs';
 import type { NodeId, PortMeta, RuntimeNode } from '../../types.js';
+import { textOf } from './text-of.js';
 
 export type JoinTestNodeOptions = {
 	readonly nodeId: string;
@@ -24,11 +25,7 @@ export function createJoinTestNode(options: JoinTestNodeOptions): RuntimeNode {
 		} satisfies PortMeta,
 	});
 	const text = lines
-		.pipeValue(
-			map((values) =>
-				values.map((value) => String(value ?? '')).join(separator),
-			),
-		)
+		.pipeValue(map((values) => values.map(textOf).join(separator)))
 		.with({
 			meta: {
 				dir: 'out',

@@ -4,6 +4,7 @@ import {
 } from '@rx-evo/stateful-observable';
 import { combineLatest, of } from 'rxjs';
 import type { NodeId, PortMeta, RuntimeNode } from '../../types.js';
+import { textOf } from './text-of.js';
 
 export type CombineTestNodeOptions = {
 	readonly nodeId: string;
@@ -45,7 +46,7 @@ export function createCombineTestNode(
 			of({
 				a,
 				b,
-				combined: `${String(a ?? '')}${separator}${String(b ?? '')}`,
+				combined: `${textOf(a)}${separator}${textOf(b)}`,
 			} satisfies CombineTestNodeResult),
 		meta: {
 			dir: 'out',

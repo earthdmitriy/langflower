@@ -53,7 +53,7 @@ describe('delayed node ordering in the work-log timeline', () => {
 		wire(harness, 'delay', 'preview', 'value');
 		wire(harness, 'preview', 'finish', 'value');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			1400,

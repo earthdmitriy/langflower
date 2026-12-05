@@ -4,6 +4,7 @@ import {
 	materializeBypassNodeOnAdd,
 	materializeBypassSlot,
 } from './bypass-ports.js';
+import { applyGraphTransaction, type GraphSteps } from './graph-transaction.js';
 import { edgeKey, SlotKey, slotKey } from './port-meta.js';
 import { wireTypesCompatible, type WireTypeSpec } from './wire-type.js';
 import {
@@ -15,6 +16,9 @@ import {
 	LiveEditOptions,
 	RuntimeEdge,
 	RuntimeEditorApi,
+	RuntimeGraphEdit,
+	RuntimeGraphEditOptions,
+	RuntimeGraphEditResult,
 	RuntimeNode,
 	type EdgeId,
 	type NodeId,
@@ -33,96 +37,58 @@ export class RuntimeEditor implements RuntimeEditorApi {
 
 	allClusters: readonly GraphCluster[] = [];
 
+	/**
+	 * Composer: refuse what the lock forbids → the transaction over this
+	 * editor's raw steps. Every mutation below is a one-step edit through here.
+	 */
+	apply(
+		edit: RuntimeGraphEdit,
+		options?: RuntimeGraphEditOptions,
+	): RuntimeGraphEditResult {
+		if (this.disposed) {
+			return { ok: false, reason: 'The editor is disposed.' };
+		}
+
+		if (this.locked && options?.whileLocked !== true) {
+			return { ok: false, reason: 'The graph is locked during a run.' };
+		}
+
+		if (this.locked && (edit.removeNodes?.length ?? 0) > 0) {
+			return {
+				ok: false,
+				reason: 'Nodes cannot be removed while the graph is locked.',
+			};
+		}
+
+		return applyGraphTransaction(this.steps, edit, options?.check);
+	}
+
 	addNode(
 		node: Omit<RuntimeNode, 'nodeId'> &
 			Partial<Pick<RuntimeNode, 'nodeId'>>,
 		options?: LiveEditOptions,
 	): RuntimeNode | false {
-		if (this.disposed) return false;
-
-		if (this.locked && options?.whileLocked !== true) {
-			return false;
-		}
-
-		if (node.nodeId !== undefined) {
-			// node being added from serizlized workflow
-			if (this.nodes.has(node.nodeId)) {
-				return false;
-			}
-
-			const runtimeNode = materializeBypassNodeOnAdd(node as RuntimeNode);
-			this.nodes.set(node.nodeId, runtimeNode);
-			this.refreshClusters();
-
-			return runtimeNode;
-		} else {
-			let nodeId: NodeId;
-
-			do {
-				this.nodeIdCounter += 1;
-				nodeId = `node-${this.nodeIdCounter}` as NodeId;
-			} while (this.nodes.has(nodeId));
-
-			const runtimeNode = materializeBypassNodeOnAdd({
-				...node,
-				nodeId,
-			} as RuntimeNode);
-			this.nodes.set(nodeId, runtimeNode);
-			this.refreshClusters();
-
-			return runtimeNode;
-		}
+		const result = this.apply({ addNodes: [node] }, options);
+		return (result.ok && result.addedNodes[0]) || false;
 	}
 
-	/**
-	 * Composer: prepare (bypass materialize) → occupancy check → commit+refresh.
-	 */
 	addEdge(
 		edgeInput: Omit<RuntimeEdge, 'edgeId'>,
 		options?: LiveEditOptions & { readonly edgeId?: EdgeId },
 	): RuntimeEdge | false {
-		if (this.disposed || (this.locked && options?.whileLocked !== true)) {
-			return false;
-		}
-
-		if (this.hasDuplicateEdge(edgeInput)) {
-			return false;
-		}
-
-		// 1. Prepare insert (may materialize bypass ports)
-		const prepared = this.prepareEdgeInsert(edgeInput);
-
-		if (prepared === false) {
-			return false;
-		}
-
-		// 2. Reject if target port already occupied
-		const [toPortId, toSlotIndex] = edgeInput.toPort;
-
-		if (
-			this.findEdgeOnTargetPort(edgeInput.toNodeId, toPortId, toSlotIndex)
-		) {
-			prepared.rollbackBypassMaterialization();
-			return false;
-		}
-
-		// 3. Commit edge + refresh clusters
-		return this.commitEdgeInsert(edgeInput, options?.edgeId);
+		const edge =
+			options?.edgeId === undefined
+				? edgeInput
+				: { ...edgeInput, edgeId: options.edgeId };
+		const result = this.apply({ addEdges: [edge] }, options);
+		return (result.ok && result.addedEdges[0]) || false;
 	}
 
 	/**
-	 * Composer: find occupying → prepare → swap → cleanup/rollback → refresh.
+	 * Swap the wire on the target input for `edgeInput`. Refused if the swap
+	 * would drop any other wire. Returns the replaced edge.
 	 */
 	replaceEdge(edgeInput: Omit<RuntimeEdge, 'edgeId'>): RuntimeEdge | false {
-		if (this.disposed || this.locked) {
-			return false;
-		}
-
-		if (this.hasDuplicateEdge(edgeInput)) {
-			return false;
-		}
-
-		// 1. Find occupying edge on target port
 		const [toPortId, toSlotIndex] = edgeInput.toPort;
 		const occupying = this.findEdgeOnTargetPort(
 			edgeInput.toNodeId,
@@ -130,46 +96,23 @@ export class RuntimeEditor implements RuntimeEditorApi {
 			toSlotIndex,
 		);
 
-		if (occupying === undefined) {
+		if (
+			occupying === undefined ||
+			edgeKey(occupying) === edgeKey(edgeInput)
+		) {
 			return false;
 		}
 
-		// 2. Prepare insert
-		const prepared = this.prepareEdgeInsert(edgeInput);
-
-		if (prepared === false) {
-			return false;
-		}
-
-		const { rollbackBypassMaterialization } = prepared;
-
-		// 3. Swap edges
-		this.edges.delete(occupying.edgeId);
-
-		const edgeId = crypto.randomUUID() as EdgeId;
-		const edge: RuntimeEdge = { edgeId, ...edgeInput };
-		this.edges.set(edgeId, edge);
-
-		// 4. Validate; rollback on prune failure
-		const pruned = this.cleanupInvalidEdges();
-
-		if (pruned.length > 0) {
-			for (const prunedEdge of pruned) {
-				this.edges.set(prunedEdge.edgeId, prunedEdge);
-			}
-
-			this.edges.delete(edgeId);
-			this.edges.set(occupying.edgeId, occupying);
-			rollbackBypassMaterialization();
-			this.refreshClusters();
-
-			return false;
-		}
-
-		// 5. Refresh clusters
-		this.refreshClusters();
-
-		return occupying;
+		const result = this.apply(
+			{ removeEdges: [occupying.edgeId], addEdges: [edgeInput] },
+			{
+				check: (change) =>
+					change.removedEdges.length === 1
+						? undefined
+						: 'The swap would drop other wires.',
+			},
+		);
+		return result.ok ? occupying : false;
 	}
 
 	/**
@@ -179,91 +122,36 @@ export class RuntimeEditor implements RuntimeEditorApi {
 		nodeId: NodeId,
 		next: Omit<RuntimeNode, 'nodeId'>,
 	): SwapNodeResult | false {
-		if (this.disposed) {
-			return false;
-		}
-
-		if (!this.nodes.has(nodeId)) {
-			return false;
-		}
-
-		const runtimeNode = materializeBypassNodeOnAdd({
-			...next,
-			nodeId,
-		} as RuntimeNode);
-		this.nodes.set(nodeId, runtimeNode);
-		const droppedEdges = this.cleanupInvalidEdges();
-		this.refreshClusters();
-
-		return { node: runtimeNode, droppedEdges };
+		const result = this.apply(
+			{ swapNodes: [{ nodeId, next }] },
+			{ whileLocked: true },
+		);
+		const node = result.ok ? result.swappedNodes[0] : undefined;
+		return result.ok && node !== undefined
+			? { node, droppedEdges: result.removedEdges }
+			: false;
 	}
 
 	removeNode(nodeId: NodeId): RuntimeNode | false {
-		if (this.disposed) {
-			return false;
-		}
-
-		if (this.locked) {
-			return false;
-		}
-
-		const node = this.nodes.get(nodeId);
-
-		if (node === undefined) {
-			return false;
-		}
-
-		// Plan while incident edges still exist. Insert splices before
-		// cleanup so a downstream passthrough keeps a type pin.
-		const splices = this.planRemovalSplices(nodeId);
-
-		this.nodes.delete(nodeId);
-
-		for (const [edgeId, edge] of this.edges.entries()) {
-			if (edge.fromNodeId === nodeId || edge.toNodeId === nodeId) {
-				this.edges.delete(edgeId);
-			}
-		}
-
-		for (const splice of splices) {
-			this.addEdge(splice);
-		}
-
-		this.cleanupInvalidEdges();
-		this.refreshClusters();
-
-		return node;
+		const result = this.apply({ removeNodes: [nodeId] });
+		return (result.ok && result.removedNodes[0]) || false;
 	}
 
+	/** Returns the nodes at both ends of every removed wire. */
 	removeEdge(edgeId: EdgeId, options?: LiveEditOptions): RuntimeNode[] {
-		if (this.disposed) {
+		const result = this.apply({ removeEdges: [edgeId] }, options);
+
+		if (!result.ok) {
 			return [];
 		}
 
-		if (this.locked && options?.whileLocked !== true) {
-			return [];
-		}
-
-		const edge = this.edges.get(edgeId);
-
-		if (edge === undefined) {
-			return [];
-		}
-
-		const affectedNodeIds = new Set<NodeId>([
-			edge.fromNodeId,
-			edge.toNodeId,
-		]);
-		this.edges.delete(edgeId);
-
-		for (const removedEdge of this.cleanupInvalidEdges()) {
-			affectedNodeIds.add(removedEdge.fromNodeId);
-			affectedNodeIds.add(removedEdge.toNodeId);
-		}
-
-		this.refreshClusters();
-
-		return [...affectedNodeIds]
+		const nodeIds = new Set(
+			result.removedEdges.flatMap((edge) => [
+				edge.fromNodeId,
+				edge.toNodeId,
+			]),
+		);
+		return [...nodeIds]
 			.map((nodeId) => this.nodes.get(nodeId))
 			.filter((node): node is RuntimeNode => node !== undefined);
 	}
@@ -307,22 +195,123 @@ export class RuntimeEditor implements RuntimeEditorApi {
 		this.disposed = true;
 	}
 
+	/** Raw steps for {@link apply}; no lock checks, no cleanup. */
+	private readonly steps: GraphSteps = {
+		snapshot: () => ({
+			nodes: new Map(this.nodes),
+			edges: new Map(this.edges),
+		}),
+		restore: (snapshot) => {
+			this.nodes.clear();
+			snapshot.nodes.forEach((node, nodeId) =>
+				this.nodes.set(nodeId, node),
+			);
+			this.edges.clear();
+			snapshot.edges.forEach((edge, edgeId) =>
+				this.edges.set(edgeId, edge),
+			);
+			this.refreshClusters();
+		},
+		addNode: (node) => this.stepAddNode(node),
+		swapNode: (nodeId, next) => {
+			if (!this.nodes.has(nodeId)) {
+				return false;
+			}
+			this.nodes.set(
+				nodeId,
+				materializeBypassNodeOnAdd({ ...next, nodeId }),
+			);
+			return true;
+		},
+		removeNode: (nodeId) => this.stepRemoveNode(nodeId),
+		removeEdge: (edgeId) => this.edges.delete(edgeId),
+		addEdge: (edge) => this.stepAddEdge(edge),
+		settle: () => {
+			this.cleanupInvalidEdges();
+			this.refreshClusters();
+		},
+		getNode: (nodeId) => this.getNode(nodeId),
+	};
+
+	private stepAddNode(
+		node: Omit<RuntimeNode, 'nodeId'> &
+			Partial<Pick<RuntimeNode, 'nodeId'>>,
+	): RuntimeNode | false {
+		if (node.nodeId !== undefined && this.nodes.has(node.nodeId)) {
+			return false;
+		}
+
+		let nodeId = node.nodeId;
+
+		// Nodes from a workflow file keep their id; new ones get the next free one.
+		while (nodeId === undefined || this.nodes.has(nodeId)) {
+			this.nodeIdCounter += 1;
+			nodeId = `node-${this.nodeIdCounter}` as NodeId;
+		}
+
+		const runtimeNode = materializeBypassNodeOnAdd({
+			...node,
+			nodeId,
+		});
+		this.nodes.set(nodeId, runtimeNode);
+
+		return runtimeNode;
+	}
+
+	/**
+	 * Free input slot → valid ports and types (may materialize router lanes) →
+	 * commit. An occupied slot also covers a duplicate wire.
+	 */
+	private stepAddEdge(
+		edgeInput: Omit<RuntimeEdge, 'edgeId'> & { readonly edgeId?: EdgeId },
+	): RuntimeEdge | false {
+		const { edgeId = crypto.randomUUID() as EdgeId, ...ends } = edgeInput;
+		const [toPortId, toSlotIndex] = ends.toPort;
+
+		if (
+			this.edges.has(edgeId) ||
+			this.findEdgeOnTargetPort(ends.toNodeId, toPortId, toSlotIndex) !==
+				undefined ||
+			!this.prepareEdgeInsert(ends)
+		) {
+			return false;
+		}
+
+		const edge: RuntimeEdge = { edgeId, ...ends };
+		this.edges.set(edgeId, edge);
+
+		return edge;
+	}
+
+	/** Drop the node and its wires, then splice across it. */
+	private stepRemoveNode(nodeId: NodeId): boolean {
+		if (!this.nodes.has(nodeId)) {
+			return false;
+		}
+
+		// Plan while incident edges still exist. Insert splices before
+		// cleanup so a downstream passthrough keeps a type pin.
+		const splices = this.planRemovalSplices(nodeId);
+
+		this.nodes.delete(nodeId);
+
+		for (const [edgeId, edge] of this.edges.entries()) {
+			if (edge.fromNodeId === nodeId || edge.toNodeId === nodeId) {
+				this.edges.delete(edgeId);
+			}
+		}
+
+		for (const splice of splices) {
+			this.stepAddEdge(splice);
+		}
+
+		return true;
+	}
+
 	private refreshClusters(): void {
 		this.allClusters = detectGraphClusters(this.nodes.keys(), [
 			...this.edges.values(),
 		]);
-	}
-
-	private hasDuplicateEdge(edgeInput: Omit<RuntimeEdge, 'edgeId'>): boolean {
-		const key = edgeKey(edgeInput);
-
-		for (const existing of this.edges.values()) {
-			if (edgeKey(existing) === key) {
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 	private findEdgeOnTargetPort(
@@ -343,9 +332,11 @@ export class RuntimeEditor implements RuntimeEditorApi {
 		return undefined;
 	}
 
-	private prepareEdgeInsert(
-		edgeInput: Omit<RuntimeEdge, 'edgeId'>,
-	): { readonly rollbackBypassMaterialization: () => void } | false {
+	/**
+	 * Materialize router lanes the wire needs, then check its ports and types.
+	 * On failure the lanes are taken back and the graph is as it was.
+	 */
+	private prepareEdgeInsert(edgeInput: Omit<RuntimeEdge, 'edgeId'>): boolean {
 		const originalFromNode = this.nodes.get(edgeInput.fromNodeId);
 		const originalToNode = this.nodes.get(edgeInput.toNodeId);
 
@@ -355,106 +346,36 @@ export class RuntimeEditor implements RuntimeEditorApi {
 
 		const [fromPortId, fromSlotIndex] = edgeInput.fromPort;
 		const [toPortId, toSlotIndex] = edgeInput.toPort;
-
-		let fromNode = originalFromNode;
-		let toNode = originalToNode;
-
-		// Materialize bypass slots if needed
-		if (isBypassPort(originalFromNode, fromPortId)) {
-			fromNode = materializeBypassSlot(
-				originalFromNode,
-				fromPortId,
-				fromSlotIndex,
-			);
-		}
-
-		if (isBypassPort(originalToNode, toPortId)) {
-			toNode = materializeBypassSlot(
-				originalToNode,
-				toPortId,
-				toSlotIndex,
-			);
-		}
+		const fromNode = isBypassPort(originalFromNode, fromPortId)
+			? materializeBypassSlot(originalFromNode, fromPortId, fromSlotIndex)
+			: originalFromNode;
+		const toNode = isBypassPort(originalToNode, toPortId)
+			? materializeBypassSlot(originalToNode, toPortId, toSlotIndex)
+			: originalToNode;
 
 		this.nodes.set(fromNode.nodeId, fromNode);
 		this.nodes.set(toNode.nodeId, toNode);
 
-		const rollbackBypassMaterialization = () => {
-			this.nodes.set(originalFromNode.nodeId, originalFromNode);
-			this.nodes.set(originalToNode.nodeId, originalToNode);
-		};
+		const input = isBypassPort(toNode, toPortId)
+			? getBypassConnection(toNode, toPortId, toSlotIndex)
+			: toNode.inputs[toPortId];
+		const outputExists = isBypassPort(fromNode, fromPortId)
+			? getBypassConnection(fromNode, fromPortId, fromSlotIndex) !==
+				undefined
+			: fromNode.outputs[fromPortId] !== undefined;
+		const inputFits =
+			input !== undefined &&
+			(isBypassPort(toNode, toPortId) ||
+				(input.meta.portId === toPortId &&
+					!(input.meta.mode === 'single' && toSlotIndex !== 0)));
 
-		// Validate output exists
-		if (isBypassPort(fromNode, fromPortId)) {
-			const connection = getBypassConnection(
-				fromNode,
-				fromPortId,
-				fromSlotIndex,
-			);
-			if (connection === undefined) {
-				rollbackBypassMaterialization();
-				return false;
-			}
-		} else if (fromNode.outputs[fromPortId] === undefined) {
-			rollbackBypassMaterialization();
-			return false;
+		if (outputExists && inputFits && this.isEdgeWireCompatible(edgeInput)) {
+			return true;
 		}
 
-		// Validate input exists
-		if (isBypassPort(toNode, toPortId)) {
-			const connection = getBypassConnection(
-				toNode,
-				toPortId,
-				toSlotIndex,
-			);
-			if (connection === undefined) {
-				rollbackBypassMaterialization();
-				return false;
-			}
-		} else {
-			const input = toNode.inputs[toPortId];
-
-			if (input === undefined) {
-				rollbackBypassMaterialization();
-				return false;
-			}
-
-			const inputMeta = input.meta;
-
-			if (inputMeta.portId !== toPortId) {
-				rollbackBypassMaterialization();
-				return false;
-			}
-
-			if (inputMeta.mode === 'single' && toSlotIndex !== 0) {
-				rollbackBypassMaterialization();
-				return false;
-			}
-		}
-
-		if (!this.isEdgeWireCompatible(edgeInput)) {
-			rollbackBypassMaterialization();
-			return false;
-		}
-
-		return { rollbackBypassMaterialization };
-	}
-
-	private commitEdgeInsert(
-		edgeInput: Omit<RuntimeEdge, 'edgeId'>,
-		edgeId?: EdgeId,
-	): RuntimeEdge | false {
-		const resolvedId = edgeId ?? (crypto.randomUUID() as EdgeId);
-
-		if (this.edges.has(resolvedId)) {
-			return false;
-		}
-
-		const edge: RuntimeEdge = { edgeId: resolvedId, ...edgeInput };
-		this.edges.set(resolvedId, edge);
-		this.refreshClusters();
-
-		return edge;
+		this.nodes.set(originalFromNode.nodeId, originalFromNode);
+		this.nodes.set(originalToNode.nodeId, originalToNode);
+		return false;
 	}
 
 	private isEdgeWireCompatible(edge: Omit<RuntimeEdge, 'edgeId'>): boolean {
@@ -546,11 +467,7 @@ export class RuntimeEditor implements RuntimeEditorApi {
 
 		// Bypass outputs: resolve from the edge feeding into this slot
 		if (typeof portId === 'string' && isBypassPort(node, portId)) {
-			const connection = getBypassConnection(
-				node,
-				portId as string,
-				slotIndex,
-			);
+			const connection = getBypassConnection(node, portId, slotIndex);
 
 			if (connection === undefined) {
 				return undefined;

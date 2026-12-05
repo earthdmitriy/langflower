@@ -1,8 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import {
-	createRuntimeHarness,
-	type RuntimeHarness,
-} from './testing/workflows/workflow-events.js';
 import type { RuntimeEdge } from './types.js';
 import {
 	clusterHasChatEntry,

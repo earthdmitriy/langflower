@@ -87,7 +87,9 @@ edits. `RuntimeRunner` receives that editor in its constructor; it does not
 copy the graph into another workflow model.
 
 The editor is locked for an active run. Node and edge mutations return failure
-while locked. Natural completion or interruption tears down run wiring and
+while locked, unless they pass `whileLocked`; those change the graph only. To
+add nodes and wires to the active run itself, the runner takes a live edit
+(`RuntimeRunner.applyLiveEdit`, [runtime spec § Live edits](../../packages/runtime/spec.md#live-edits)). Natural completion or interruption tears down run wiring and
 unlocks the same editor graph. Node instances themselves remain in the editor:
 authors may intentionally keep in-memory internal state across runs until the
 workflow is rematerialized or the Langflower process exits (see

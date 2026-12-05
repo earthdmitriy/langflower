@@ -4,11 +4,9 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const nodeTsPackages = [
-	'packages/shared/**/*.ts',
-	'packages/server/**/*.ts',
-	'packages/cli/**/*.ts',
-];
+/** Every package except the Angular UI, which has its own block below. */
+const nodeTsPackages = ['packages/*/**/*.ts'];
+const nodeTsIgnores = ['packages/ui/**'];
 
 export default tseslint.config(
 	{
@@ -18,6 +16,15 @@ export default tseslint.config(
 			'**/.angular/**',
 			'**/coverage/**',
 			'package-lock.json',
+			// Generated output, as in .gitignore: installs, bundles, toolchains, node caches.
+			'.local-install/**',
+			'.release/**',
+			'artifacts/**',
+			'vendor/**',
+			'ui-dist/**',
+			'.tools/**',
+			'launcher/target/**',
+			'**/.langflower/.cache/**',
 		],
 	},
 	{
@@ -40,6 +47,7 @@ export default tseslint.config(
 	},
 	{
 		files: nodeTsPackages,
+		ignores: nodeTsIgnores,
 		extends: [
 			eslint.configs.recommended,
 			...tseslint.configs.recommendedTypeChecked,
@@ -60,6 +68,15 @@ export default tseslint.config(
 					varsIgnorePattern: '^_',
 				},
 			],
+		},
+	},
+	{
+		// Package tsconfigs exclude tests, so the project service cannot type them.
+		files: ['packages/*/**/*.test.ts'],
+		ignores: nodeTsIgnores,
+		extends: [tseslint.configs.disableTypeChecked],
+		languageOptions: {
+			parserOptions: { projectService: false, project: null },
 		},
 	},
 	{

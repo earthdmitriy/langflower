@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { createConstantTestNode } from './constant-node.js';
 import { createFinishTestNode } from './finish-node.js';
 import {
-	type RuntimeHarness,
 	createRuntimeHarness,
 	wireEdge,
 } from '../workflows/workflow-events.js';

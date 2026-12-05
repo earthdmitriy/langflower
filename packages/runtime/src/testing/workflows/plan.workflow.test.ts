@@ -73,11 +73,6 @@ describe('plan workflow (events$)', () => {
 
 		const draftValues = outputValues(events, 'plan-1', 'draft', runId);
 		expect(draftValues).toEqual(['# ', 'Plan', '\n\n', 'Done']);
-
-		for (const event of events) {
-			if (event[0] === 'out' || event[0] === 'in') {
-			}
-		}
 	});
 
 	it('emits review prompt and never done on feedback loop', async () => {

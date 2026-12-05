@@ -385,6 +385,66 @@ export type SwapNodeResult = {
  */
 export type LiveEditOptions = { readonly whileLocked?: boolean };
 
+/** A node to add to the active run, with its context and input seeds. */
+export type LiveNodeAddition = {
+	readonly node: RuntimeNode;
+	readonly seeds?: ReadonlyArray<RuntimeSeedPortValue>;
+};
+
+/**
+ * One batch of graph changes for the active run, applied in this order:
+ * add nodes, remove edges, add edges. All or nothing.
+ */
+export type RuntimeLiveEdit = {
+	readonly addNodes?: readonly LiveNodeAddition[];
+	readonly removeEdges?: readonly EdgeId[];
+	readonly addEdges?: readonly Omit<RuntimeEdge, 'edgeId'>[];
+};
+
+/**
+ * One batch of graph changes, applied in this order: add nodes → swap nodes →
+ * remove nodes → remove edges → add edges. All or nothing; see
+ * {@link RuntimeEditorApi.apply}.
+ */
+export type RuntimeGraphEdit = {
+	readonly addNodes?: readonly (Omit<RuntimeNode, 'nodeId'> &
+		Partial<Pick<RuntimeNode, 'nodeId'>>)[];
+	/** Replace a node's instance, e.g. after its settings changed. */
+	readonly swapNodes?: readonly {
+		readonly nodeId: NodeId;
+		readonly next: Omit<RuntimeNode, 'nodeId'>;
+	}[];
+	readonly removeNodes?: readonly NodeId[];
+	readonly removeEdges?: readonly EdgeId[];
+	/** `edgeId` keeps a known id, e.g. one loaded from a workflow file. */
+	readonly addEdges?: readonly (Omit<RuntimeEdge, 'edgeId'> & {
+		readonly edgeId?: EdgeId;
+	})[];
+};
+
+export type RuntimeGraphEditOptions = LiveEditOptions & {
+	/** A last check of what changed; a reason refuses the whole edit. */
+	readonly check?: (change: RuntimeGraphChange) => string | undefined;
+};
+
+/**
+ * What a graph edit changed, found by comparing the graph before and after.
+ * Includes what the editor did on its own: wires it dropped because their
+ * types no longer match, and the splices of a removed node.
+ */
+export type RuntimeGraphChange = {
+	readonly addedNodes: readonly RuntimeNode[];
+	/** The new instances of swapped nodes. */
+	readonly swappedNodes: readonly RuntimeNode[];
+	readonly removedNodes: readonly RuntimeNode[];
+	readonly addedEdges: readonly RuntimeEdge[];
+	readonly removedEdges: readonly RuntimeEdge[];
+};
+
+export type RuntimeGraphEditResult =
+	| ({ readonly ok: true } & RuntimeGraphChange)
+	| { readonly ok: false; readonly reason: string };
+
 export type RuntimeEditorApi = {
 	/**
 	 * Register a node and its port observables (handler already bound).
@@ -462,6 +522,16 @@ export type RuntimeEditorApi = {
 
 	/** For serialization; graph must be idle or stopped. */
 	getAll(): { nodes: RuntimeNode[]; edges: RuntimeEdge[] };
+
+	/**
+	 * Apply a batch of graph changes as one transaction: all or nothing, with
+	 * what changed (the editor's own drops and splices included). Every other
+	 * mutation method is a one-step edit through it.
+	 */
+	apply(
+		edit: RuntimeGraphEdit,
+		options?: RuntimeGraphEditOptions,
+	): RuntimeGraphEditResult;
 
 	/** Ready-to-use calculated graph clusters. Recalculated after graph edits. */
 	allClusters: readonly GraphCluster[];
@@ -553,6 +623,19 @@ export type RuntimeRunnerApi = {
 		portId: string;
 		payload: unknown;
 	}): RunId | false;
+
+	/**
+	 * Change the graph of the active run and its wiring together. New wires
+	 * carry only values that arrive after the edit, so no node gets an old
+	 * value again. A `single` input switches to its new source; a `merge`
+	 * input is rebuilt from its sources. New nodes get their seeds and input
+	 * defaults after their wires, as on start.
+	 *
+	 * Refused, with the reason and nothing changed: no active run, nodes
+	 * outside the run, `combine` / `zip` / router-lane ports, and inputs fed
+	 * by {@link RuntimeRunnerApi.pushIntoInput}.
+	 */
+	applyLiveEdit(edit: RuntimeLiveEdit): RuntimeGraphEditResult;
 
 	/**
 	 * Unsubscribe wired edges, set status to `'stopped'`.

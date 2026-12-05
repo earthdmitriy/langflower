@@ -96,7 +96,7 @@ describe('port signal states (pending / error via pipe(tap) typeguards)', () => 
 		harness.editor.addNode(createPendingTestNode('p1'));
 		wire(harness, 'src', 'p1');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			80,
@@ -126,7 +126,7 @@ describe('port signal states (pending / error via pipe(tap) typeguards)', () => 
 		harness.editor.addNode(createErrorTestNode('e1'));
 		wire(harness, 'src', 'e1');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			80,
@@ -154,7 +154,7 @@ describe('port signal states (pending / error via pipe(tap) typeguards)', () => 
 		wire(harness, 'src', 'e1');
 		wire(harness, 'e1', 'sink');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			80,

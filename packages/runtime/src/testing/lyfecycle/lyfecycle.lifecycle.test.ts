@@ -245,7 +245,7 @@ describe('lyfecycle — graph mutations between runs', () => {
 			events.push(event);
 		});
 
-		const runId = runtime.runner.start();
+		runtime.runner.start();
 
 		await new Promise((resolve) => {
 			setTimeout(resolve, 50);

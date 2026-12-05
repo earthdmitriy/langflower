@@ -159,7 +159,7 @@ describe('pending state in workflow event log', () => {
 		wire(harness, 'src', 'd1');
 		wire(harness, 'd1', 'finish');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			200,
@@ -190,7 +190,7 @@ describe('pending state in workflow event log', () => {
 
 		wire(harness, 'src', 'finish');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			50,
@@ -227,7 +227,7 @@ describe('pending state in workflow event log', () => {
 		wire(harness, 'd1', 'd2');
 		wire(harness, 'd2', 'finish');
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			harness,
 			() => harness.runner.start(),
 			200,

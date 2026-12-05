@@ -174,7 +174,8 @@ agent's `response` to the next node, add the gate, and add three wires:
 A second gate goes between the first one and the next node. The user can do the same
 on the canvas.
 
-What the runner must learn: **insert a node after an output during a run.** General
+What the runner must learn: **insert a node after an output during a run.** This is
+its own epic: [Runtime live rewiring](runtime-live-rewiring.md). General
 enough for any check, still far short of phase 3.
 
 - The new node's inputs take existing outputs and do not get their last value again.

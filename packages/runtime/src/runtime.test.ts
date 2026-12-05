@@ -10,7 +10,6 @@ import { createConstantTestNode } from './testing/nodes/constant-node.js';
 import { createDelayTestNode } from './testing/nodes/delay-node.js';
 import { createFinishTestNode } from './testing/nodes/finish-node.js';
 import {
-	type RuntimeHarness,
 	createRuntimeHarness,
 	edgeIdsFromPortEvent,
 	portDirLabel,
@@ -711,7 +710,7 @@ describe('Runtime (v2)', () => {
 			toPort: ['value', 0],
 		});
 
-		const runId = runtime.runner.start();
+		runtime.runner.start();
 
 		await new Promise((resolve) => {
 			setTimeout(resolve, 20);
@@ -929,7 +928,7 @@ describe('Runtime (v2)', () => {
 			toPort: ['value', 0],
 		});
 
-		const { runId, events } = await runAndCollectEvents(runtime, () =>
+		const { events } = await runAndCollectEvents(runtime, () =>
 			runtime.runner.start(),
 		);
 

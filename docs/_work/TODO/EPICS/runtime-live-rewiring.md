@@ -1,0 +1,130 @@
+---
+kind: work
+owner: docs
+covers: []
+status: current
+---
+
+# Runtime live rewiring — add nodes and wires to a running graph
+
+**Status:** steps 1–3 done. `RuntimeRunner.applyLiveEdit` adds nodes and wires
+to an active run; proven by
+[runtime-live-edit.test.ts](../../../../packages/runtime/src/runtime-live-edit.test.ts)
+and [live-gate.workflow.test.ts](../../../../packages/runtime/src/testing/workflows/live-gate.workflow.test.ts).
+Next: Live edit 1d calls it from the server. Learning tests:
+[learn-live-rewire.test.ts](../../../../packages/runtime/src/testing/learn-live-rewire.test.ts).
+Split out of [Live edit](live-edit.md) phase 1d, which needs it: a hard gate is a
+node inserted after an agent's `response` while the run goes on.
+
+**Scope:** `@langflower/runtime` only. The server, the bridge and the canvas
+stay as they are until the runner can do this on its own, proven by runtime
+unit and workflow tests.
+
+## Before this epic
+
+`RuntimeRunner` wires the whole graph once, when a run starts
+(`wireScope`). `RuntimeEditor` takes `whileLocked` edits during a run (Live edit
+1a), but they change the graph only. Agents see new tool wires because they
+read the live graph before each step, not because the runner wires them.
+
+The learning tests pin this:
+
+| Case                                          | Today                                                 |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Node and wire added during a run              | The new node gets nothing                             |
+| Wire removed during a run                     | Values keep flowing over it                           |
+| Source added to a `merge` input during a run  | Not merged: the merge was built at start              |
+| Next start after such edits                   | Everything is wired                                   |
+| `connect()` on a live input                   | Switches to the new source at once; the old one stops |
+| A new subscriber to an output that is watched | Gets the output's last value                          |
+| An output with no subscriber left             | Forgets its last value                                |
+| Equal values in a row                         | All delivered; there is no de-duplication             |
+
+During a run the runner watches every output, so outputs stay hot. A new wire
+from a live output therefore delivers its **last value again**. Inserting a gate
+in front of an input this way repeats the last answer downstream, and rebuilding
+a `merge` input repeats the old sources. Both are proven in the learning tests.
+
+**Fresh-only wiring fixes it.** A new wire subscribes to the source but drops
+what the subscription replays, so only values that arrive later pass. With it,
+the learning tests show:
+
+- a new wire from a live output gets only new values;
+- a gate inserted in front of a `single` input: no repeat, then only gated values;
+- a `merge` input rebuilt from fresh sources: no repeats, the new source joins.
+
+## Design (built)
+
+One runner method takes the whole edit, so a gate insert (add a node, remove a
+wire, add wires) is checked and applied at once. No subscription to editor
+changes. Contract: [runtime spec § Live edits](../../../../packages/runtime/spec.md#live-edits).
+
+```ts
+runner.applyLiveEdit({ addNodes?, removeEdges?, addEdges? }): RuntimeLiveEditResult
+```
+
+1. **Graph, as a transaction.** Every editor change goes through
+   `editor.apply(edit, { whileLocked?, check? })`; `addNode`, `addEdge`,
+   `replaceEdge`, `swapNode`, `removeNode` and `removeEdge` are one-step edits
+   through it, so there is one edit path. The transaction
+   (`graph-transaction.ts`) runs over the editor's raw steps: snapshot → add /
+   swap / remove nodes, remove / add edges → settle once (drop wires whose types
+   no longer match the final graph) → compare with the snapshot → the caller's
+   check → keep, or restore with the same edge ids. The difference includes the
+   editor's own drops and a removed node's splices. The live edit
+   (`live-graph-edit.ts`) is `apply` with `whileLocked` and the run's check of
+   every changed wire (`LiveRunView`).
+2. **Wiring** of exactly that difference, in `wireScope` order: new nodes' outputs → removed wires → added
+   wires (fresh values only) → rebuilt `merge` inputs → direct watchers for
+   outputs left unwired and `stopsRun` → port defaults → new nodes' seeds.
+
+The run keeps what it wired, so teardown still disconnects everything:
+`watchedByKey`, `outputEdgeIds` (shared with telemetry), `multyInputGroups` and
+`directlyWatched` live on `ActiveRun`.
+
+**Found while testing the gate workflow:** replacing an output's only wire
+dropped it to no subscriber for a moment. The output reset and computed its last
+value again for the new wire, and that is a new value, so fresh-only wiring did
+not stop it. The runner now holds every output of the run while it changes the
+wiring.
+
+## Steps
+
+1. **Learn** — done: the learning tests above.
+2. **Runner method** — done: `applyLiveEdit` for `single` and `merge` inputs,
+   new nodes with seeds, telemetry and `stopsRun`; refusals change nothing.
+3. **Workflow tests** — done: a gate inserted after the test agent's answer, its
+   `fail` as the agent's feedback, a second gate after the first, interrupt and
+   the next start.
+4. **Hand-off** — Live edit 1d calls `applyLiveEdit` from the server.
+
+## Open questions
+
+1. Does `connect()` on a live input show `pending` first, so the canvas flickers?
+   The telemetry shows `pending` on new wires; check on the canvas in 1d.
+2. A node added during a run needs its context seed. The server builds it today
+   (`buildContextSeeds`); `applyLiveEdit` takes seeds per node, so 1d passes one
+   node's seed.
+3. `combine` and `zip` inputs: refused for now.
+4. Answered: resume after live edits. A point stores the graph fingerprint, and
+   resume refuses a point whose fingerprint differs (`POINT_STALE`), so points
+   taken before a live edit go stale. Points taken after it resume the whole
+   current graph. 1d must update the workflow session's graph on each live edit
+   so the fingerprint changes.
+5. Removing a node during a run. The graph side is ready (the transaction
+   reports the node, its wires and the editor's splices), but the editor refuses
+   it while locked. The runner needs a subscription per node to tear one down,
+   and rules for a finish node, an open ask-user or permission question, and the
+   node whose tool call asked for the edit.
+6. Answered: the transaction restores side removals on a refusal and unwires
+   them on success.
+7. The server still sends one step at a time (each a one-step transaction): canvas edits and
+   Live edit 1a (`apply-editor-mutation.ts`), and `edit_workflow`, which checks
+   on a scratch editor, then replays on the real one and can stop halfway. In
+   1d the server sends batches to `editor.apply` (or `applyLiveEdit` during a
+   run): no scratch replay, no id mapping, no partial
+   apply. Single adds and removals are one-step edits. Open: tool wires carry
+   state (tool handles), not events. Agents read tool wires from the live graph
+   today; if a tool pack's handle must also reach the agent's `tools` input,
+   fresh-only wiring would drop it, and such wires need a "replay last value"
+   option.

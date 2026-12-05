@@ -323,7 +323,7 @@ describe('router workflow (events$)', () => {
 			.map((edge) => edge.edgeId);
 		expect(routerEdgeIds.length).toBeGreaterThan(0);
 
-		const { runId, events } = await runAndCollectEvents(
+		const { events } = await runAndCollectEvents(
 			runtime,
 			() => runtime.runner.start(),
 			50,

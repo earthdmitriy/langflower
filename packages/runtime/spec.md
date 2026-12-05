@@ -217,11 +217,58 @@ Graph structure API. Same object (or paired factory) as runner — TBD at impl.
 
 | Method                                          | Behaviour                                                          |
 | ----------------------------------------------- | ------------------------------------------------------------------ |
-| `addNode`                                       | Register node + ports; fail if `running`                           |
-| `addEdge`                                       | Validate + connect; `false` if duplicate or invalid                |
-| `removeNode` / `removeEdge`                     | Fail if `running`                                                  |
+| `apply`                                         | Batch of graph changes as one transaction (see below)              |
+| `addNode`                                       | One-step `apply`; fail if `running` unless `whileLocked`           |
+| `addEdge`                                       | One-step `apply`; `false` if duplicate or invalid                  |
+| `replaceEdge`                                   | `apply` of remove + add; refused if it would drop other wires      |
+| `swapNode`                                      | One-step `apply`; allowed while `running`                          |
+| `removeNode`                                    | One-step `apply`; fail if `running`                                |
+| `removeEdge`                                    | One-step `apply`; fail if `running` unless `whileLocked`           |
 | `getNode` / `getEdge` / `getNodes` / `getEdges` | Query                                                              |
 | `getAll`                                        | Serialization snapshot (topology only; observables not serialized) |
+
+`whileLocked` edits change the graph only; the active run does not wire them.
+To change the wiring of an active run, call `RuntimeRunner.applyLiveEdit`
+(see § Live edits).
+
+### Graph transactions
+
+Every graph change goes through `editor.apply(edit, { whileLocked?, check? })`;
+the single-step methods above are one-step edits through it. The transaction
+(`graph-transaction.ts`) runs over the editor's raw steps: add nodes → swap
+nodes → remove nodes → remove edges → add edges. It snapshots the graph,
+applies the steps, then settles once: wires whose types no longer match the
+final graph are dropped. It compares the graph with the snapshot, runs the
+caller's `check` on that difference, then keeps it or restores the snapshot
+with the same nodes and edge ids. It returns `{ ok: false, reason }` with
+nothing changed, or `{ ok: true, … }` with the nodes added, swapped and removed
+and the edges added and removed.
+
+The difference includes what the editor does on its own: wires it drops, and
+the splices of a removed node. Because the batch settles once, a wire replaced
+in the same edit keeps the wires that depend on its type. Removing a node needs
+an unlocked graph.
+
+### Live edits
+
+`RuntimeRunner.applyLiveEdit({ addNodes?, removeEdges?, addEdges? })` is
+`editor.apply` for an active run (`live-graph-edit.ts`), with `whileLocked`. The
+new nodes' seeds are checked first; the transaction's check refuses any changed wire the run cannot
+rewire, the editor's own removals included. The runner then wires exactly the
+difference.
+
+- A new wire carries only values that arrive after it is added; the source's
+  last value is not delivered again.
+- A `single` input switches to its new source. A `merge` input is rebuilt from
+  its wires, again with fresh values only.
+- `combine` and `zip` inputs, inputs fed by the user, router lanes, and nodes
+  outside the run are refused.
+- New nodes join the run: their outputs are watched for telemetry and
+  `stopsRun`, their node state is followed, and their seeds and port defaults
+  apply after their wires.
+- The run's outputs stay subscribed during the edit, so an output whose wire is
+  replaced does not reset and compute its last value again.
+- The next `start` wires the whole graph, live additions included.
 
 ### Edge validation (minimal)
 
