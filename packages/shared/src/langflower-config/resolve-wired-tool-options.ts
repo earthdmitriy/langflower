@@ -203,6 +203,9 @@ export const DOMAIN_PACK_TOOL_OPTIONS: Readonly<
 	],
 };
 
+const readTrimmedString = (value: unknown): string =>
+	typeof value === 'string' ? value.trim() : '';
+
 const readToolMetaFromNode = (
 	node: WorkflowNodePersisted,
 ): {
@@ -210,15 +213,14 @@ const readToolMetaFromNode = (
 	readonly name: string;
 	readonly description: string;
 } | null => {
-	// TODO(lint): no-base-to-string — node.inputs values are untyped (unknown); stringifying them needs a type guard per field (covers all three String() calls in this function).
-	const toolId = String(node.inputs.toolId ?? '').trim();
+	const toolId = readTrimmedString(node.inputs.toolId);
 
 	if (toolId.length === 0) {
 		return null;
 	}
 
-	const nameRaw = String(node.inputs.name ?? '').trim();
-	const description = String(node.inputs.description ?? '').trim();
+	const nameRaw = readTrimmedString(node.inputs.name);
+	const description = readTrimmedString(node.inputs.description);
 
 	return {
 		toolId,

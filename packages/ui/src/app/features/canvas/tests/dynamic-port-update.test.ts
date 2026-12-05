@@ -224,6 +224,7 @@ class DynamicPortTestHost {
 
 describe('dynamic port update (reactive derivation in LfNodeComponent)', () => {
 	let fixture: ComponentFixture<DynamicPortTestHost>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	let host: DynamicPortTestHost;
 
 	beforeAll(() => {
@@ -264,8 +265,7 @@ describe('dynamic port update (reactive derivation in LfNodeComponent)', () => {
 	});
 
 	it('creates test host with ng-diagram', () => {
-		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-		const diagram = fixture.nativeElement.querySelector('ng-diagram');
+		const diagram = rootEl().querySelector('ng-diagram');
 		expect(diagram).not.toBeNull();
 	});
 

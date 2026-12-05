@@ -83,10 +83,10 @@ describe('LfPortTipDirective DOM', () => {
 
 		const fixture = TestBed.createComponent(Host);
 		fixture.detectChanges();
-		// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
-		const label = fixture.nativeElement.querySelector(
+		const rootEl = fixture.nativeElement as HTMLElement;
+		const label = rootEl.querySelector<HTMLElement>(
 			'.lf-port-row__content',
-		) as HTMLElement;
+		)!;
 
 		label.dispatchEvent(new Event('pointerover', { bubbles: true }));
 		const tip = document.body.querySelector('.lf-port-tip');
@@ -97,9 +97,7 @@ describe('LfPortTipDirective DOM', () => {
 			'Prompt body',
 		);
 
-		fixture.nativeElement.firstElementChild.dispatchEvent(
-			new Event('pointerleave'),
-		);
+		rootEl.firstElementChild!.dispatchEvent(new Event('pointerleave'));
 		expect(document.body.querySelector('.lf-port-tip')).toBeNull();
 	});
 });

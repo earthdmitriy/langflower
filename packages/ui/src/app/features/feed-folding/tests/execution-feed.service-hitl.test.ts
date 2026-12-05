@@ -33,16 +33,16 @@ describe('ExecutionFeedService HITL', () => {
 			['before', 0],
 			['after', 2],
 		]);
+		const replyMeta: unknown = expect.objectContaining({
+			presentation: 'hitl-user',
+			origin: 'hitl-reply',
+			visitBoundary: 'close',
+		});
 		expect(await readItems(visits[0]!, 'reply')).toEqual([
 			expect.objectContaining({
 				value: 'continue',
 				seq: 1,
-				// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-				meta: expect.objectContaining({
-					presentation: 'hitl-user',
-					origin: 'hitl-reply',
-					visitBoundary: 'close',
-				}),
+				meta: replyMeta,
 			}),
 		]);
 	});

@@ -70,6 +70,7 @@ import { llmCompactionUiSchema } from '../../features/ui-schema/llm-compaction-u
 import { llmPanelUiSchema } from '../../features/ui-schema/llm-panel-ui-schema.js';
 import { insertReasoningEffortAfterModel } from '../../features/ui-schema/llm-reasoning-effort-ui-schema.js';
 import { llmRecoveryUiSchema } from '../../features/ui-schema/llm-recovery-ui-schema.js';
+import { promptText } from '../../features/prompt/prompt-text.js';
 
 type ForemanChunk =
 	SharedLlmLoopChunk | { readonly kind: 'response'; readonly text: string };
@@ -470,13 +471,14 @@ Typical uses:
 				appendUserFeedbackToHistory: true,
 				session: undefined,
 			}),
-			(context, observation, history) =>
-				withTurnActivity(
+			(context, observation, history) => {
+				const feedbackText = promptText(observation);
+				return withTurnActivity(
 					context.foreman !== undefined,
-					// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
-					{ source: 'feedback', text: String(observation ?? '') },
-					runForemanTurn(context, String(observation ?? ''), history),
-				),
+					{ source: 'feedback', text: feedbackText },
+					runForemanTurn(context, feedbackText, history),
+				);
+			},
 			{ primeTurn0: false },
 		);
 

@@ -23,9 +23,10 @@ export const wireProjectBootstrapHandlers = (
 	bridge: LangflowerBridge,
 	context: ServerContext,
 	session: LangflowerSession,
-): Subscription =>
-	// TODO(lint): no-misused-promises — async handler passed where the bridge expects a void-returning callback.
-	bridge['project.bootstrap.requested'].subscribe(async (raw) => {
+): Subscription => {
+	const handleProjectBootstrapRequested = async (
+		raw: unknown,
+	): Promise<void> => {
 		if (!isInboundEvent<Record<string, never>>(raw)) {
 			return;
 		}
@@ -88,4 +89,9 @@ export const wireProjectBootstrapHandlers = (
 					: 'Failed to bootstrap project from skeleton';
 			emitResult(failResult(message));
 		}
+	};
+
+	return bridge['project.bootstrap.requested'].subscribe((raw) => {
+		void handleProjectBootstrapRequested(raw);
 	});
+};

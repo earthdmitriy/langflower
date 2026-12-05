@@ -55,6 +55,14 @@ export const formatFeedCollapsedPreview = (value: unknown): string => {
 		return 'JSON';
 	}
 
-	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-	return capPreview(String(value));
+	if (
+		typeof value === 'number' ||
+		typeof value === 'boolean' ||
+		typeof value === 'bigint' ||
+		typeof value === 'symbol'
+	) {
+		return capPreview(String(value));
+	}
+
+	return capPreview('');
 };

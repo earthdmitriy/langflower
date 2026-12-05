@@ -14,6 +14,7 @@ import {
 	throwError,
 	type Observable,
 } from 'rxjs';
+import { promptText } from '../prompt/prompt-text.js';
 
 export type LlmSessionPreparation<Session> = {
 	readonly history: readonly ChatCompletionMessage[];
@@ -55,8 +56,7 @@ export const isBlankTurn = (raw: unknown): boolean => {
 };
 
 const feedbackContent = (raw: unknown): string | ChatCompletionUserTurn =>
-	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-	isChatCompletionUserTurn(raw) ? raw : String(raw ?? '');
+	isChatCompletionUserTurn(raw) ? raw : promptText(raw);
 
 const readHistorySync = (chunk: {
 	readonly kind: string;

@@ -119,74 +119,77 @@ export const createScriptedFactory = (
 ): CreateChatCompletionStream => {
 	let index = 0;
 
-	// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
-	return async () => {
+	return () => {
 		const turn = turns[index] ?? { text: '' };
 		index += 1;
 
-		return (async function* () {
-			const usage = turn.usage ?? DEFAULT_SCRIPTED_USAGE;
+		return Promise.resolve(
+			(async function* () {
+				const usage = turn.usage ?? DEFAULT_SCRIPTED_USAGE;
 
-			if ('toolCalls' in turn) {
-				const calls = turn.toolCalls.map((call, callIndex) => ({
-					id: `script_${index}_${callIndex}`,
-					name: call.name,
-					arguments:
-						typeof call.arguments === 'string'
-							? call.arguments
-							: JSON.stringify(call.arguments ?? {}),
-					generating: call.generating,
-				}));
-
-				for (const call of calls) {
-					if (call.generating === undefined) {
-						continue;
-					}
-
-					const startedAt = Date.now();
-					yield {
-						kind: 'toolCallStarted' as const,
-						callId: call.id,
+				if ('toolCalls' in turn) {
+					const calls = turn.toolCalls.map((call, callIndex) => ({
+						id: `script_${index}_${callIndex}`,
 						name: call.name,
-					};
+						arguments:
+							typeof call.arguments === 'string'
+								? call.arguments
+								: JSON.stringify(call.arguments ?? {}),
+						generating: call.generating,
+					}));
 
-					for (
-						let step = 1;
-						step <= call.generating.steps;
-						step += 1
-					) {
-						await sleep(call.generating.stepMs);
+					for (const call of calls) {
+						if (call.generating === undefined) {
+							continue;
+						}
+
+						const startedAt = Date.now();
 						yield {
-							kind: 'toolCallProgress' as const,
+							kind: 'toolCallStarted' as const,
 							callId: call.id,
 							name: call.name,
-							chars: Math.round(
-								(call.arguments.length * step) /
-									call.generating.steps,
-							),
-							elapsedMs: Date.now() - startedAt,
 						};
+
+						for (
+							let step = 1;
+							step <= call.generating.steps;
+							step += 1
+						) {
+							await sleep(call.generating.stepMs);
+							yield {
+								kind: 'toolCallProgress' as const,
+								callId: call.id,
+								name: call.name,
+								chars: Math.round(
+									(call.arguments.length * step) /
+										call.generating.steps,
+								),
+								elapsedMs: Date.now() - startedAt,
+							};
+						}
 					}
+
+					yield {
+						kind: 'done' as const,
+						text: '',
+						usage,
+						tool_calls: calls.map(
+							({ id, name, arguments: args }) => ({
+								id,
+								name,
+								arguments: args,
+							}),
+						),
+					};
+					return;
 				}
 
-				yield {
-					kind: 'done' as const,
-					text: '',
-					usage,
-					tool_calls: calls.map(({ id, name, arguments: args }) => ({
-						id,
-						name,
-						arguments: args,
-					})),
-				};
-				return;
-			}
+				if (turn.text.length > 0) {
+					yield { kind: 'draft' as const, text: turn.text };
+				}
 
-			if (turn.text.length > 0) {
-				yield { kind: 'draft' as const, text: turn.text };
-			}
-
-			yield { kind: 'done' as const, text: turn.text, usage };
-		})();
+				yield { kind: 'done' as const, text: turn.text, usage };
+			})(),
+		);
 	};
 };

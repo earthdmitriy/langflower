@@ -270,16 +270,15 @@ export function configureOutput<T>(
 					})()
 				: meta;
 
-	return stream.with({
-		// TODO(lint): no-unnecessary-type-assertion — the cast is needed: without it dir widens to string and fails the PortMeta type.
-		meta: {
-			...restMeta,
-			dir: 'out',
-			portId,
-			wireType,
-			...(fromInput !== undefined ? { fromInput } : {}),
-		} as OutputParams & PortMeta,
-	});
+	const outMeta: OutputParams & PortMeta = {
+		...restMeta,
+		dir: 'out',
+		portId,
+		wireType,
+		...(fromInput !== undefined ? { fromInput } : {}),
+	};
+
+	return stream.with({ meta: outMeta });
 }
 
 export type OutputConfig = ReturnType<typeof configureOutput>;

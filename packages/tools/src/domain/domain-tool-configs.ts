@@ -146,14 +146,15 @@ export const CRAWL_TOOL_CONFIGS: readonly DomainToolConfig[] = [
 			},
 			required: ['html', 'baseUrl'],
 		},
-		// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
-		handler: async (args) => {
-			const html = requireString(args, 'html');
-			const baseUrl = requireString(args, 'baseUrl');
-			const links = extractLinks(html, baseUrl);
+		// The executor turns a missing argument's throw into a rejection, as `async` did.
+		handler: (args) =>
+			new Promise((resolve) => {
+				const html = requireString(args, 'html');
+				const baseUrl = requireString(args, 'baseUrl');
+				const links = extractLinks(html, baseUrl);
 
-			return json({ count: links.length, links });
-		},
+				resolve(json({ count: links.length, links }));
+			}),
 	},
 	{
 		toolId: 'crawl_save_page',

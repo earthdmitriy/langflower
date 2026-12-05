@@ -36,11 +36,10 @@ class MockNgDiagramModelService {
 	deleteEdges(): void {}
 	deleteNodes(): void {}
 	updateNodes(): void {}
-	// TODO(lint): no-explicit-any — 2 findings in this file; explicit any at a boundary; typing it needs a shared type.
-	edges(): any[] {
+	edges(): unknown[] {
 		return [];
 	}
-	nodes(): any[] {
+	nodes(): unknown[] {
 		return [];
 	}
 	ngOnDestroy(): void {}
@@ -153,6 +152,7 @@ function outputError(_runId: string, nodeId: string, edgeIds: string[] = []) {
 describe('LfNodeComponent execution chrome (signal-driven DOM)', () => {
 	let raw: Raw;
 	let fixture: ComponentFixture<LfNodeComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	let hover: NodeHoverService;
 
 	beforeAll(() => {
@@ -211,8 +211,7 @@ describe('LfNodeComponent execution chrome (signal-driven DOM)', () => {
 	});
 
 	function chromeEl(): HTMLElement {
-		// TODO(lint): no-unsafe-return — value is any from an untyped source; needs a typed boundary.
-		return fixture.nativeElement.querySelector('.lf-node-chrome')!;
+		return rootEl().querySelector('.lf-node-chrome')!;
 	}
 
 	it('is pending (yellow) while an output is pending', () => {

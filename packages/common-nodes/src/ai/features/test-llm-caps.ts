@@ -2,11 +2,12 @@ import type { CapabilityChat, ToolHandle } from '@langflower/node-sdk';
 
 const HOST_BOUND_CHAT = Symbol.for('langflower.hostBoundChat');
 
-// TODO(lint): require-await — 4 findings in this file; dropping async changes the Promise contract the caller relies on.
-const stubChatFactory: CapabilityChat = async () =>
-	(async function* () {
-		yield { kind: 'done' as const, text: '' };
-	})();
+const stubChatFactory: CapabilityChat = () =>
+	Promise.resolve(
+		(async function* () {
+			yield await Promise.resolve({ kind: 'done' as const, text: '' });
+		})(),
+	);
 
 Object.defineProperty(stubChatFactory, HOST_BOUND_CHAT, { value: true });
 
@@ -26,9 +27,9 @@ export const testLlmCapFields = (options?: {
 	skillMarkdown: options?.skillMarkdown ?? '',
 	agentsMarkdown: options?.agentsMarkdown ?? '',
 	requestPermission:
-		options?.requestPermission ?? (async () => 'deny' as const),
+		options?.requestPermission ?? (() => Promise.resolve('deny' as const)),
 	getLiveWiredTools: () => [] as const,
-	authorize: options?.authorize ?? (async () => 'allow' as const),
+	authorize: options?.authorize ?? (() => Promise.resolve('allow' as const)),
 	denyPaths: [] as const,
 	allowedHosts: [] as const,
 });

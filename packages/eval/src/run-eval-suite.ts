@@ -152,14 +152,15 @@ export const runEvalSuite = async (
 export const createReplayCaseRunner = (
 	replay: Readonly<Record<string, string>>,
 ): EvalCaseRunner => {
-	// TODO(lint): require-await — runner must return a Promise (EvalCaseRunner); dropping async turns its throw into a sync throw.
-	return async ({ case: evalCase }) => {
-		const actual = replay[evalCase.id];
-		if (actual === undefined) {
-			throw new Error(
-				`replay map missing output for case "${evalCase.id}"`,
-			);
-		}
-		return actual;
-	};
+	// The executor turns a throw into a rejection, as `async` did.
+	return ({ case: evalCase }) =>
+		new Promise((resolve) => {
+			const actual = replay[evalCase.id];
+			if (actual === undefined) {
+				throw new Error(
+					`replay map missing output for case "${evalCase.id}"`,
+				);
+			}
+			resolve(actual);
+		});
 };

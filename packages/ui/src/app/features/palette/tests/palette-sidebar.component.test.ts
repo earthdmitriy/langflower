@@ -68,6 +68,7 @@ function createRaw() {
 describe('PaletteSidebarComponent run lock', () => {
 	let raw: ReturnType<typeof createRaw>;
 	let fixture: ComponentFixture<PaletteSidebarComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
 	beforeEach(async () => {
 		TestBed.resetTestingModule();
@@ -130,10 +131,9 @@ describe('PaletteSidebarComponent run lock', () => {
 
 	it('emits paletteVisible.requested false from the hide control', () => {
 		const spy = vi.spyOn(raw['editor.paletteVisible.requested'], 'next');
-		// TODO(lint): no-unsafe-call — call on an any value; needs a typed boundary.
-		const hide = fixture.nativeElement.querySelector(
+		const hide = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-label="Hide palette"]',
-		) as HTMLButtonElement | null;
+		);
 
 		expect(hide).not.toBeNull();
 		hide?.click();

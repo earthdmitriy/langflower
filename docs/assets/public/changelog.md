@@ -32,6 +32,11 @@ What changed in each version of the `langflower` npm package. The
 
 - Nodes deleted on the canvas during a run no longer disappear from view while
   they are still part of the workflow.
+- Trying a custom node that fails now shows the real error message instead of
+  `[object Object]`.
+- An object wired into an agent's prompt, feedback or observation input is no
+  longer sent to the model as `[object Object]`; it is left out. Numbers and
+  booleans still arrive as text.
 
 ## 0.5.0 (2026-12-03)
 

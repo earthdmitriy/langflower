@@ -168,6 +168,7 @@ Copy for each new bug. The field list also lives in
 | 2026-10-26 | [chat input missing from the composer...](BUG-2026-10-26-chat-input-missing-from-composer-in-unsaved-workflow.md)          | ui           | state-ownership                  | yes      |
 | 2026-12-02 | [Pause pressed while a tool runs is lost](BUG-2026-12-02-pause-during-tool-call-is-lost.md)                                | common-nodes | lifecycle                        | yes      |
 | 2026-12-04 | [A tool disconnected during a run stay...](BUG-2026-12-04-disconnected-tool-stays-callable.md)                             | common-nodes | lifecycle                        | yes      |
+| 2026-12-05 | [ESLint skipped most packages](BUG-2026-12-05-eslint-skipped-most-packages.md)                                             | docs         | unguarded-tooling-config         | yes      |
 
 ## By flaw
 
@@ -656,6 +657,10 @@ Copy for each new bug. The field list also lives in
 ### state-ownership
 
 - 2026-10-26 chat input missing from the composer...
+
+### unguarded-tooling-config
+
+- 2026-12-05 ESLint skipped most packages
 
 ### “Run empty canvas” had no def...
 

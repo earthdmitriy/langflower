@@ -83,7 +83,7 @@ npm run test:details      # live Vitest stream
 npm run test:unit
 npm run test:integration
 npm run test:watch
-npm run verify            # build-all + unit + docs-boundaries + integration
+npm run verify            # build-all + lint + unit + docs-boundaries + integration
 npm run verify:quick      # build-all + unit only
 node build/test.mjs --unit
 node build/test.mjs --docs-boundaries
@@ -478,7 +478,7 @@ resetting dependencies.
 
 - [x] `npm run test:unit` — Vitest unit project via `build/test.mjs`
 - [x] `npm run test:integration` — WS + temp-project harness (`tests/integration/`)
-- [x] `npm run verify` — build-all + unit + docs-boundaries + integration (local/CI one-shot)
+- [x] `npm run verify` — build-all + lint + unit + docs-boundaries + integration (local/CI one-shot)
 - [ ] `npm run test` (unit + docs-boundaries + integration) on every PR in CI
 - [ ] Fail build if `tests/tmp/` is left dirty (teardown enforced)
 - [ ] No `.env` or secrets in tests; use temp config only

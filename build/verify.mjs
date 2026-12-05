@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * One-shot verification: build all packages, then unit (+ integration by default).
+ * One-shot verification: build all packages, lint, then unit (+ integration by default).
  *
  * Usage:
- *   node build/verify.mjs           # build-all + unit + docs-boundaries + integration
+ *   node build/verify.mjs           # build-all + lint + unit + docs-boundaries + integration
  *   node build/verify.mjs --quick   # build-all + unit only (faster loop)
  */
 
@@ -58,13 +58,18 @@ await runMain(async () => {
 	log.title(
 		quick
 			? 'Langflower — verify (build + unit)'
-			: 'Langflower — verify (build + unit + docs-boundaries + integration)',
+			: 'Langflower — verify (build + lint + unit + docs-boundaries + integration)',
 	);
 
 	await runNodeScript('build-all.mjs');
 
 	if (!skipExports) {
 		await runNodeScript('check-exports.mjs');
+	}
+
+	if (!quick) {
+		// After the build: typed lint resolves workspace imports through dist types.
+		await runNodeScript('lint.mjs');
 	}
 
 	await runNodeScript('test.mjs', ['--unit']);

@@ -208,17 +208,14 @@ const singlePermissionDetail = (
 			return '';
 		}
 
-		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-		const first = questions[0];
+		const first: unknown = questions[0];
 		if (
 			first !== null &&
 			typeof first === 'object' &&
 			!Array.isArray(first) &&
 			'prompt' in first &&
-			// TODO(lint): no-unsafe-member-access — value is any from an untyped source; needs a typed boundary.
 			typeof first.prompt === 'string'
 		) {
-			// TODO(lint): no-unsafe-return — value is any from an untyped source; needs a typed boundary.
 			return first.prompt;
 		}
 

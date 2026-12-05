@@ -21,26 +21,29 @@ import { LangflowerBridgeService } from '../../../services/langflower-bridge.ser
 import { LiveEditService } from '../../../services/live-edit.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
 import { FlowCanvasComponent } from '../components/flow-canvas.component';
-import { NgDiagramModelService, NgDiagramSelectionService } from 'ng-diagram';
+import {
+	NgDiagramModelService,
+	NgDiagramSelectionService,
+	NgDiagramViewportService,
+} from 'ng-diagram';
 
 // ---------------------------------------------------------------------------
 // Mock NgDiagramModelService
 // ---------------------------------------------------------------------------
 
 class MockNgDiagramModelService {
-	// TODO(lint): no-explicit-any — 22 findings in this file; explicit any at a boundary; typing it needs a shared type.
-	liveNodes: any[] = [];
-	addEdges(_edges: any[]): void {}
-	addNodes(_nodes: any[]): void {}
+	liveNodes: unknown[] = [];
+	addEdges(_edges: unknown[]): void {}
+	addNodes(_nodes: unknown[]): void {}
 	deleteEdges(_ids: string[]): void {}
 	deleteNodes(_ids: string[]): void {}
-	updateNodes(_nodes: any[]): void {}
+	updateNodes(_nodes: unknown[]): void {}
 	/** `LfNodeComponent` reads this signal to derive live port rows. */
-	edges(): any[] {
+	edges(): unknown[] {
 		return [];
 	}
 	/** `NgDiagramSelectionService.selection` reads this signal internally. */
-	nodes(): any[] {
+	nodes(): unknown[] {
 		return this.liveNodes;
 	}
 	ngOnDestroy(): void {}
@@ -99,6 +102,9 @@ function createRawSubjects() {
 
 type RawSubjects = ReturnType<typeof createRawSubjects>;
 
+/** ng-diagram event stub carrying only the fields the canvas handler reads. */
+const stubEvent = <T>(fields: object): T => fields as T;
+
 function makeNode(
 	id: string,
 	overrides: Partial<WorkflowNodePersisted> = {},
@@ -120,10 +126,9 @@ function makeNode(
 		ui: {
 			...base.ui,
 			...(overrides.ui ?? {}),
-			// TODO(lint): no-unsafe-assignment — 13 findings in this file; value is any from an untyped source; needs a typed boundary.
 			position: {
 				...base.ui.position,
-				...((overrides.ui as any)?.position ?? {}),
+				...(overrides.ui?.position ?? {}),
 			},
 		},
 	};
@@ -219,6 +224,7 @@ describe('FlowCanvasComponent', () => {
 	let host: TestHostComponent;
 	let canvas: FlowCanvasComponent;
 	let modelService: MockNgDiagramModelService;
+	const nativeEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
 	beforeAll(() => {
 		if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -229,7 +235,7 @@ describe('FlowCanvasComponent', () => {
 			};
 		}
 		if (typeof globalThis.DataTransfer === 'undefined') {
-			(globalThis as any).DataTransfer = DataTransferPolyfill;
+			Object.assign(globalThis, { DataTransfer: DataTransferPolyfill });
 		}
 		TestBed.initTestEnvironment(
 			BrowserTestingModule,
@@ -262,7 +268,7 @@ describe('FlowCanvasComponent', () => {
 		fixture.detectChanges();
 
 		const debugEl = fixture.debugElement.children[0];
-		canvas = debugEl!.componentInstance;
+		canvas = debugEl!.componentInstance as FlowCanvasComponent;
 	});
 
 	const remountWithGraph = (graph: WorkflowPersistedGraph) => {
@@ -271,7 +277,8 @@ describe('FlowCanvasComponent', () => {
 		host = fixture.componentInstance;
 		host.graphInput.set(graph);
 		fixture.detectChanges();
-		canvas = fixture.debugElement.children[0]!.componentInstance;
+		canvas = fixture.debugElement.children[0]!
+			.componentInstance as FlowCanvasComponent;
 	};
 
 	it('creates', () => {
@@ -282,11 +289,12 @@ describe('FlowCanvasComponent', () => {
 		host.graphInput.set(graphWith([makeNode('n1')]));
 		fixture.detectChanges();
 
-		const diagram = fixture.nativeElement.querySelector('ng-diagram');
+		const diagram = nativeEl().querySelector('ng-diagram');
 		expect(diagram).not.toBeNull();
 	});
 
 	it('emits addNode.requested on handleDrop', () => {
+		const anyNumber: unknown = expect.any(Number);
 		const spy = vi.spyOn(raw['editor.addNode.requested'], 'next');
 
 		const dt = new DataTransfer();
@@ -304,8 +312,8 @@ describe('FlowCanvasComponent', () => {
 		expect(spy.mock.calls[0]?.[0]).toEqual({
 			type: 'common-constant',
 			position: {
-				x: expect.any(Number),
-				y: expect.any(Number),
+				x: anyNumber,
+				y: anyNumber,
 			},
 		});
 	});
@@ -338,13 +346,14 @@ describe('FlowCanvasComponent', () => {
 			clientY: 200,
 		} as unknown as DragEvent);
 
+		const sizedPosition: unknown = expect.objectContaining({
+			width: 320,
+			height: 280,
+		});
 		expect(spy).toHaveBeenCalledWith(
 			expect.objectContaining({
 				type: 'pack/preview',
-				position: expect.objectContaining({
-					width: 320,
-					height: 280,
-				}),
+				position: sizedPosition,
 			}),
 		);
 	});
@@ -352,10 +361,11 @@ describe('FlowCanvasComponent', () => {
 	it('emits updateNode.requested on handleNodeDragEnded', () => {
 		const spy = vi.spyOn(raw['editor.updateNode.requested'], 'next');
 
-		// TODO(lint): no-unsafe-argument — 12 findings in this file; value is any from an untyped source; needs a typed boundary.
-		canvas.handlers.handleNodeDragEnded({
-			nodes: [{ id: 'n1', position: { x: 50, y: 60 } }],
-		} as any);
+		canvas.handlers.handleNodeDragEnded(
+			stubEvent({
+				nodes: [{ id: 'n1', position: { x: 50, y: 60 } }],
+			}),
+		);
 
 		expect(spy).toHaveBeenCalledOnce();
 		expect(spy).toHaveBeenCalledWith({
@@ -367,9 +377,11 @@ describe('FlowCanvasComponent', () => {
 	it('emits updateNode.requested (ui) on handleNodeResizeEnded', () => {
 		const spy = vi.spyOn(raw['editor.updateNode.requested'], 'next');
 
-		canvas.handlers.handleNodeResizeEnded({
-			node: { id: 'n1', size: { width: 200, height: 100 } },
-		} as any);
+		canvas.handlers.handleNodeResizeEnded(
+			stubEvent({
+				node: { id: 'n1', size: { width: 200, height: 100 } },
+			}),
+		);
 
 		expect(spy).toHaveBeenCalledOnce();
 		expect(spy).toHaveBeenCalledWith({
@@ -381,21 +393,23 @@ describe('FlowCanvasComponent', () => {
 	it('emits addEdge.requested on handleEdgeDrawEnded', () => {
 		const spy = vi.spyOn(raw['editor.addEdge.requested'], 'next');
 
-		canvas.handlers.handleEdgeDrawEnded({
-			success: true,
-			edge: {
-				source: 'n1',
-				target: 'n2',
-				sourcePort: 'out:value',
-				targetPort: 'in:value',
-			},
-		} as any);
+		canvas.handlers.handleEdgeDrawEnded(
+			stubEvent({
+				success: true,
+				edge: {
+					source: 'n1',
+					target: 'n2',
+					sourcePort: 'out:value',
+					targetPort: 'in:value',
+				},
+			}),
+		);
 
 		expect(spy).toHaveBeenCalledOnce();
-		const emitted = spy.mock.calls[0]![0] as any;
-		// TODO(lint): no-unsafe-member-access — 6 findings in this file; value is any from an untyped source; needs a typed boundary.
-		expect(emitted.fromNodeId).toBe('n1');
-		expect(emitted.toNodeId).toBe('n2');
+		expect(spy.mock.calls[0]![0]).toMatchObject({
+			fromNodeId: 'n1',
+			toNodeId: 'n2',
+		});
 	});
 
 	it('strips optimistic clones and emits paste.requested on clipboardPasted', () => {
@@ -452,13 +466,15 @@ describe('FlowCanvasComponent', () => {
 		const nodeSpy = vi.spyOn(raw['editor.removeNode.requested'], 'next');
 		const edgeSpy = vi.spyOn(raw['editor.removeEdge.requested'], 'next');
 
-		canvas.handlers.handleSelectionRemoved({
-			deletedNodes: [{ id: 'n1' }],
-			deletedEdges: [
-				{ id: 'incident', source: 'n1', target: 'n2' },
-				{ id: 'free', source: 'n3', target: 'n4' },
-			],
-		} as any);
+		canvas.handlers.handleSelectionRemoved(
+			stubEvent({
+				deletedNodes: [{ id: 'n1' }],
+				deletedEdges: [
+					{ id: 'incident', source: 'n1', target: 'n2' },
+					{ id: 'free', source: 'n3', target: 'n4' },
+				],
+			}),
+		);
 
 		expect(nodeSpy).toHaveBeenCalledWith('n1');
 		expect(edgeSpy).toHaveBeenCalledTimes(1);
@@ -468,10 +484,12 @@ describe('FlowCanvasComponent', () => {
 	it('emits editor.selectNode.requested on handleSelectionChanged', () => {
 		const spy = vi.spyOn(raw['editor.selectNode.requested'], 'next');
 
-		canvas.handlers.handleSelectionChanged({
-			selectedNodes: [{ id: 'n1' }],
-			selectedEdges: [],
-		} as any);
+		canvas.handlers.handleSelectionChanged(
+			stubEvent({
+				selectedNodes: [{ id: 'n1' }],
+				selectedEdges: [],
+			}),
+		);
 
 		expect(spy).toHaveBeenCalledWith({ nodeId: 'n1' });
 	});
@@ -479,10 +497,12 @@ describe('FlowCanvasComponent', () => {
 	it('emits nodeId null on handleSelectionChanged when nothing is selected and no selection was confirmed yet', () => {
 		const spy = vi.spyOn(raw['editor.selectNode.requested'], 'next');
 
-		canvas.handlers.handleSelectionChanged({
-			selectedNodes: [],
-			selectedEdges: [],
-		} as any);
+		canvas.handlers.handleSelectionChanged(
+			stubEvent({
+				selectedNodes: [],
+				selectedEdges: [],
+			}),
+		);
 
 		expect(spy).toHaveBeenCalledWith({ nodeId: null });
 	});
@@ -494,10 +514,12 @@ describe('FlowCanvasComponent', () => {
 
 		const spy = vi.spyOn(raw['editor.selectNode.requested'], 'next');
 
-		canvas.handlers.handleSelectionChanged({
-			selectedNodes: [{ id: 'n1' }],
-			selectedEdges: [],
-		} as any);
+		canvas.handlers.handleSelectionChanged(
+			stubEvent({
+				selectedNodes: [{ id: 'n1' }],
+				selectedEdges: [],
+			}),
+		);
 
 		expect(spy).not.toHaveBeenCalled();
 	});
@@ -531,10 +553,12 @@ describe('FlowCanvasComponent', () => {
 		expect(selectSpy).toHaveBeenCalledWith(['n1']);
 
 		const spy = vi.spyOn(raw['editor.selectNode.requested'], 'next');
-		canvas.handlers.handleSelectionChanged({
-			selectedNodes: [],
-			selectedEdges: [],
-		} as any);
+		canvas.handlers.handleSelectionChanged(
+			stubEvent({
+				selectedNodes: [],
+				selectedEdges: [],
+			}),
+		);
 
 		expect(spy).toHaveBeenCalledWith({ nodeId: null });
 	});
@@ -604,8 +628,7 @@ describe('FlowCanvasComponent', () => {
 			targetPort: 'in:tools',
 		};
 		const toggleButton = (): HTMLButtonElement | null =>
-			// TODO(lint): no-unsafe-return — value is any from an untyped source; needs a typed boundary.
-			fixture.nativeElement.querySelector(
+			nativeEl().querySelector<HTMLButtonElement>(
 				'[aria-label="Unlock live edit"]',
 			);
 		const drop = (type: string) => {
@@ -665,10 +688,14 @@ describe('FlowCanvasComponent', () => {
 		it('puts a deleted wire back while locked, removes it once unlocked', () => {
 			const remove = vi.spyOn(raw['editor.removeEdge.requested'], 'next');
 			const restore = vi.spyOn(modelService, 'addEdges');
-			const removed = {
+			const removed = stubEvent<
+				Parameters<
+					FlowCanvasComponent['handlers']['handleSelectionRemoved']
+				>[0]
+			>({
 				deletedNodes: [],
 				deletedEdges: [toolEdge],
-			} as any;
+			});
 			raw['runner.started'].next('run-1');
 
 			canvas.handlers.handleSelectionRemoved(removed);
@@ -689,10 +716,12 @@ describe('FlowCanvasComponent', () => {
 			raw['runner.started'].next('run-1');
 			TestBed.inject(LiveEditService).toggle();
 
-			canvas.handlers.handleSelectionRemoved({
-				deletedNodes: [node],
-				deletedEdges: [toolEdge],
-			} as any);
+			canvas.handlers.handleSelectionRemoved(
+				stubEvent({
+					deletedNodes: [node],
+					deletedEdges: [toolEdge],
+				}),
+			);
 
 			expect(remove).not.toHaveBeenCalled();
 			expect(restore).toHaveBeenCalledWith([node]);
@@ -702,10 +731,12 @@ describe('FlowCanvasComponent', () => {
 	it('ignores handleEdgeDrawEnded when success is false', () => {
 		const spy = vi.spyOn(raw['editor.addEdge.requested'], 'next');
 
-		canvas.handlers.handleEdgeDrawEnded({
-			success: false,
-			edge: { source: 'n1', target: 'n2' },
-		} as any);
+		canvas.handlers.handleEdgeDrawEnded(
+			stubEvent({
+				success: false,
+				edge: { source: 'n1', target: 'n2' },
+			}),
+		);
 
 		expect(spy).not.toHaveBeenCalled();
 	});
@@ -714,10 +745,12 @@ describe('FlowCanvasComponent', () => {
 		const nodeSpy = vi.spyOn(raw['editor.removeNode.requested'], 'next');
 		const edgeSpy = vi.spyOn(raw['editor.removeEdge.requested'], 'next');
 
-		canvas.handlers.handleSelectionRemoved({
-			deletedNodes: [],
-			deletedEdges: [],
-		});
+		canvas.handlers.handleSelectionRemoved(
+			stubEvent({
+				deletedNodes: [],
+				deletedEdges: [],
+			}),
+		);
 
 		expect(nodeSpy).not.toHaveBeenCalled();
 		expect(edgeSpy).not.toHaveBeenCalled();
@@ -800,12 +833,18 @@ describe('FlowCanvasComponent', () => {
 		fixture.detectChanges();
 		modelService.liveNodes = [{ id: 'n1' }];
 		const zoomToFit = vi
-			.spyOn((canvas as any).viewportService, 'zoomToFit')
+			.spyOn(
+				fixture.debugElement.children[0]!.injector.get(
+					NgDiagramViewportService,
+				),
+				'zoomToFit',
+			)
 			.mockImplementation(() => {});
 
-		// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
-		fixture.nativeElement
-			.querySelector('button[aria-label="Fit to nodes"]')
+		nativeEl()
+			.querySelector<HTMLButtonElement>(
+				'button[aria-label="Fit to nodes"]',
+			)!
 			.click();
 
 		expect(zoomToFit).toHaveBeenCalledWith({ padding: 24, edgeIds: [] });
@@ -816,7 +855,12 @@ describe('FlowCanvasComponent', () => {
 		fixture.detectChanges();
 		modelService.liveNodes = [];
 		const zoomToFit = vi
-			.spyOn((canvas as any).viewportService, 'zoomToFit')
+			.spyOn(
+				fixture.debugElement.children[0]!.injector.get(
+					NgDiagramViewportService,
+				),
+				'zoomToFit',
+			)
 			.mockImplementation(() => {});
 
 		canvas.hostHandlers.handleFitToNodes();
@@ -832,8 +876,10 @@ describe('FlowCanvasComponent', () => {
 		modelService.liveNodes = [{ id: 'n1' }];
 		const spy = vi.spyOn(raw['editor.arrange.requested'], 'next');
 
-		fixture.nativeElement
-			.querySelector('button[aria-label="Arrange nodes"]')
+		nativeEl()
+			.querySelector<HTMLButtonElement>(
+				'button[aria-label="Arrange nodes"]',
+			)!
 			.click();
 
 		expect(spy).toHaveBeenCalledWith({});
@@ -854,7 +900,10 @@ describe('FlowCanvasComponent', () => {
 		host.graphInput.set(graphWith([makeNode('n1')]));
 		fixture.detectChanges();
 		modelService.liveNodes = [{ id: 'n1' }];
-		vi.spyOn((canvas as any).execution, 'isRunning').mockReturnValue(true);
+		vi.spyOn(
+			TestBed.inject(WorkflowExecutionService),
+			'isRunning',
+		).mockReturnValue(true);
 		const spy = vi.spyOn(raw['editor.arrange.requested'], 'next');
 
 		canvas.hostHandlers.handleArrange();
@@ -881,7 +930,7 @@ describe('FlowCanvasComponent', () => {
 		);
 		fixture.detectChanges();
 
-		const diagram = fixture.nativeElement.querySelector('ng-diagram');
+		const diagram = nativeEl().querySelector('ng-diagram');
 		expect(diagram).not.toBeNull();
 	});
 
@@ -958,7 +1007,7 @@ describe('FlowCanvasComponent', () => {
 			]),
 		);
 
-		const content = fixture.nativeElement.textContent;
+		const content = nativeEl().textContent;
 		expect(content).toContain('Node One');
 		expect(content).toContain('Node Two');
 	});
@@ -972,7 +1021,7 @@ describe('FlowCanvasComponent', () => {
 			]),
 		);
 
-		const content = fixture.nativeElement.textContent;
+		const content = nativeEl().textContent;
 		expect(content).toContain('My Constant');
 	});
 });

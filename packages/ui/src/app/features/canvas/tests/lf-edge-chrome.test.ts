@@ -97,6 +97,7 @@ function outputValue(_runId: string, edgeIds: string[]) {
 describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 	let raw: Raw;
 	let fixture: ComponentFixture<LfEdgeChromeComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	let service: WorkflowExecutionService;
 	let model: MockNgDiagramModelService;
 
@@ -147,15 +148,9 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.detectChanges();
 
 		expect(service.wireStatus('edge-1')).toEqual({ pending: true });
+		expect(rootEl().classList.contains('lf-edge--pending')).toBe(true);
 		expect(
-			// TODO(lint): no-unsafe-call — 10 findings in this file; call on an any value; needs a typed boundary.
-			fixture.nativeElement.classList.contains('lf-edge--pending'),
-		).toBe(true);
-		expect(
-			// TODO(lint): no-unsafe-argument — 3 findings in this file; value is any from an untyped source; needs a typed boundary.
-			getComputedStyle(fixture.nativeElement)
-				.getPropertyValue('--edge-stroke')
-				.trim(),
+			getComputedStyle(rootEl()).getPropertyValue('--edge-stroke').trim(),
 		).toMatch(/rgb\(202[,\s]+138[,\s]+4\)/);
 	});
 
@@ -164,13 +159,9 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.detectChanges();
 
 		expect(service.wireStatus('edge-1')).toEqual({ value: 'x' });
-		expect(fixture.nativeElement.classList.contains('lf-edge--value')).toBe(
-			true,
-		);
+		expect(rootEl().classList.contains('lf-edge--value')).toBe(true);
 		expect(
-			getComputedStyle(fixture.nativeElement)
-				.getPropertyValue('--edge-stroke')
-				.trim(),
+			getComputedStyle(rootEl()).getPropertyValue('--edge-stroke').trim(),
 		).toMatch(/rgb\(16[,\s]+185[,\s]+129\)/);
 	});
 
@@ -183,9 +174,7 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.detectChanges();
 
 		expect(service.wireStatus('edge-1')).toEqual({ pending: true });
-		expect(
-			fixture.nativeElement.classList.contains('lf-edge--pending'),
-		).toBe(true);
+		expect(rootEl().classList.contains('lf-edge--pending')).toBe(true);
 	});
 
 	it('flashes the pulse class on a delivered value, then clears it', () => {
@@ -195,17 +184,13 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 			fixture.detectChanges();
 
 			expect(fixture.componentInstance.pulse()).toBe(true);
-			expect(
-				fixture.nativeElement.classList.contains('lf-edge--pulse'),
-			).toBe(true);
+			expect(rootEl().classList.contains('lf-edge--pulse')).toBe(true);
 
 			vi.advanceTimersByTime(350);
 			fixture.detectChanges();
 
 			expect(fixture.componentInstance.pulse()).toBe(false);
-			expect(
-				fixture.nativeElement.classList.contains('lf-edge--pulse'),
-			).toBe(false);
+			expect(rootEl().classList.contains('lf-edge--pulse')).toBe(false);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -215,15 +200,11 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.componentRef.setInput('edge', makeEdge('edge-1', true));
 		fixture.detectChanges();
 
-		expect(
-			fixture.nativeElement.classList.contains('lf-edge--selected'),
-		).toBe(true);
+		expect(rootEl().classList.contains('lf-edge--selected')).toBe(true);
 	});
 
 	it('enables pointer-events on the host so path hover can reach lf-edge', () => {
-		expect(getComputedStyle(fixture.nativeElement).pointerEvents).toBe(
-			'all',
-		);
+		expect(getComputedStyle(rootEl()).pointerEvents).toBe('all');
 	});
 
 	it('marks the lower loop leg as back-edge and dashes when sizes are missing', () => {
@@ -248,9 +229,7 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.detectChanges();
 
 		expect(fixture.componentInstance.isBack()).toBe(true);
-		expect(fixture.nativeElement.classList.contains('lf-edge--back')).toBe(
-			true,
-		);
+		expect(rootEl().classList.contains('lf-edge--back')).toBe(true);
 		expect(fixture.componentInstance.dash()).toBe(BACK_EDGE_DASHARRAY);
 	});
 
@@ -306,9 +285,7 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.detectChanges();
 
 		expect(fixture.componentInstance.isBack()).toBe(false);
-		expect(fixture.nativeElement.classList.contains('lf-edge--back')).toBe(
-			false,
-		);
+		expect(rootEl().classList.contains('lf-edge--back')).toBe(false);
 		expect(fixture.componentInstance.dash()).toBeUndefined();
 	});
 
@@ -334,9 +311,7 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		fixture.detectChanges();
 
 		expect(fixture.componentInstance.isBack()).toBe(false);
-		expect(fixture.nativeElement.classList.contains('lf-edge--back')).toBe(
-			false,
-		);
+		expect(rootEl().classList.contains('lf-edge--back')).toBe(false);
 		expect(fixture.componentInstance.dash()).toBeUndefined();
 	});
 
@@ -393,9 +368,7 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 		]);
 		fixture.detectChanges();
 		expect(fixture.componentInstance.isBack()).toBe(false);
-		expect(fixture.nativeElement.classList.contains('lf-edge--back')).toBe(
-			false,
-		);
+		expect(rootEl().classList.contains('lf-edge--back')).toBe(false);
 	});
 
 	it('does not treat stacked forward wires (upper→lower) as back-edges', () => {

@@ -5,7 +5,10 @@
 | Covers                                                          | Doc                                                                                |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `build/**`                                                      | `docs/guides/RELEASE.md`                                                           |
+| `build/lint.mjs`                                                | `docs/bugs/BUG-2026-12-05-eslint-skipped-most-packages.md`                         |
 | `build/test.mjs`                                                | `docs/guides/TESTING.md`                                                           |
+| `build/verify.mjs`                                              | `docs/bugs/BUG-2026-12-05-eslint-skipped-most-packages.md`                         |
+| `eslint.config.mjs`                                             | `docs/bugs/BUG-2026-12-05-eslint-skipped-most-packages.md`                         |
 | `packages/**`                                                   | `docs/architecture/navigation-tasks.md`                                            |
 | `packages/**`                                                   | `docs/architecture/PRINCIPLES.md`                                                  |
 | `packages/common-nodes/src/**`                                  | `docs/reference/NODES.md`                                                          |
@@ -32,4 +35,5 @@
 | `packages/ui/src/**`                                            | `docs/architecture/ui/VIRTUAL_SCROLL.md`                                           |
 | `packages/ui/src/app/features/composer/**`                      | `docs/bugs/BUG-2026-10-26-chat-input-missing-from-composer-in-unsaved-workflow.md` |
 | `tests/unit/docs-boundaries/**`                                 | `docs/guides/writing-docs.md`                                                      |
+| `tests/unit/lint-coverage/**`                                   | `docs/bugs/BUG-2026-12-05-eslint-skipped-most-packages.md`                         |
 | `tests/unit/package-boundaries/**`                              | `docs/architecture/NAVIGATION.md`                                                  |

@@ -105,20 +105,18 @@ const checkEdit = (raw: unknown, index: number): readonly string[] => {
 		return [`${at}: needs "op", one of ${OPS.join(', ')}.`];
 	}
 
-	const fields = FIELDS[raw['op']];
+	const op = raw['op'];
+	const fields = FIELDS[op];
 	const unknown = Object.keys(raw)
 		.filter((key) => key !== 'op' && !(key in fields))
 		.map(
 			(key) =>
-				// TODO(lint): restrict-template-expressions — 2 findings in this file; interpolates an unknown value; needs a typed source.
-				`${at}: ${raw['op']} has no field "${key}". Fields: ${Object.keys(fields).join(', ')}.`,
+				`${at}: ${op} has no field "${key}". Fields: ${Object.keys(fields).join(', ')}.`,
 		);
 	const invalid = Object.entries(fields).flatMap(([key, spec]) =>
 		raw[key] === undefined
 			? spec.required
-				? [
-						`${at}: ${raw['op']} needs "${key}" (${KIND_TEXT[spec.kind]}).`,
-					]
+				? [`${at}: ${op} needs "${key}" (${KIND_TEXT[spec.kind]}).`]
 				: []
 			: fitsKind(raw[key], spec.kind)
 				? []

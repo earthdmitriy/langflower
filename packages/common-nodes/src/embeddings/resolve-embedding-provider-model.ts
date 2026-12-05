@@ -15,9 +15,12 @@ export const resolveEmbeddingProviderModel = (
 		readonly model: string;
 	},
 ): ResolvedEmbeddingProviderModel => {
-	// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
-	const fromParamsProvider = String(params['providerId'] ?? '').trim();
-	const fromParamsModel = String(params['model'] ?? '').trim();
+	const providerParam = params['providerId'];
+	const modelParam = params['model'];
+	const fromParamsProvider =
+		typeof providerParam === 'string' ? providerParam.trim() : '';
+	const fromParamsModel =
+		typeof modelParam === 'string' ? modelParam.trim() : '';
 	return {
 		providerId: fromParamsProvider || defaultEmbedding?.providerId || '',
 		model: fromParamsModel || defaultEmbedding?.model || '',

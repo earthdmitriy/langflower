@@ -62,6 +62,7 @@ const currentSnapshot = {
 describe('WorkflowTopbarComponent run lock', () => {
 	let raw: ReturnType<typeof createRaw>;
 	let fixture: ComponentFixture<WorkflowTopbarComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
 	beforeAll(() => {
 		TestBed.initTestEnvironment(
@@ -137,10 +138,9 @@ describe('WorkflowTopbarComponent run lock', () => {
 			raw['workflowSession.create.requested'],
 			'next',
 		);
-		// TODO(lint): no-unsafe-call — 15 findings in this file; call on an any value; needs a typed boundary.
-		const button = fixture.nativeElement.querySelector(
+		const button = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-label="New session"]',
-		) as HTMLButtonElement | null;
+		);
 
 		expect(button).toBeInstanceOf(HTMLButtonElement);
 		button?.click();
@@ -150,28 +150,24 @@ describe('WorkflowTopbarComponent run lock', () => {
 
 	it('shows Save only while the workflow file is dirty', () => {
 		expect(
-			fixture.nativeElement.querySelector('[aria-label="Save workflow"]'),
+			rootEl().querySelector('[aria-label="Save workflow"]'),
 		).toBeNull();
-		const actions = fixture.nativeElement.querySelector(
+		const actions = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-label="Workflow actions"]',
-		) as HTMLButtonElement | null;
-		// TODO(lint): no-unsafe-assignment — 9 findings in this file; value is any from an untyped source; needs a typed boundary.
-		const fileTab = fixture.nativeElement.querySelector(
-			'[aria-pressed="true"]',
 		);
+		const fileTab = rootEl().querySelector('[aria-pressed="true"]');
 		expect(actions).toBeInstanceOf(HTMLButtonElement);
 		expect(
 			fileTab !== null &&
 				actions !== null &&
-				// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 				(actions.compareDocumentPosition(fileTab) &
 					Node.DOCUMENT_POSITION_FOLLOWING) !==
 					0,
 		).toBe(true);
-		const createSession = fixture.nativeElement.querySelector(
+		const createSession = rootEl().querySelector(
 			'[aria-label="New session"]',
 		);
-		const tablist = fixture.nativeElement.querySelector('[role="tablist"]');
+		const tablist = rootEl().querySelector('[role="tablist"]');
 		expect(createSession?.closest('[role="tablist"]')).toBeNull();
 		expect(
 			tablist !== null &&
@@ -182,7 +178,6 @@ describe('WorkflowTopbarComponent run lock', () => {
 		).toBe(true);
 		expect(
 			createSession
-				// TODO(lint): no-unsafe-member-access — 5 findings in this file; value is any from an untyped source; needs a typed boundary.
 				?.closest('lf-hover-tip')
 				?.parentElement?.classList.contains('sticky'),
 		).toBe(true);
@@ -190,13 +185,11 @@ describe('WorkflowTopbarComponent run lock', () => {
 		raw['workflow.currentStatus.snapshot'].next({ status: 'dirty' });
 		fixture.detectChanges();
 
-		const save = fixture.nativeElement.querySelector(
+		const save = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-label="Save workflow"]',
-		) as HTMLButtonElement | null;
+		);
 		expect(save).toBeInstanceOf(HTMLButtonElement);
-		expect(
-			fixture.nativeElement.querySelector('.bg-amber-400'),
-		).not.toBeNull();
+		expect(rootEl().querySelector('.bg-amber-400')).not.toBeNull();
 
 		const saveSpy = vi.spyOn(raw['workflow.saveCurrent.requested'], 'next');
 		save?.click();
@@ -204,9 +197,9 @@ describe('WorkflowTopbarComponent run lock', () => {
 	});
 
 	it('opens rename from a double-click on the workflow tab', () => {
-		const tab = fixture.nativeElement.querySelector(
+		const tab = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-pressed="true"]',
-		) as HTMLButtonElement | null;
+		);
 		expect(tab?.textContent).toContain('Demo');
 
 		tab?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -214,9 +207,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 
 		expect(fixture.componentInstance.isRenaming()).toBe(true);
 		expect(
-			fixture.nativeElement.querySelector(
-				'[aria-label="Rename workflow"]',
-			),
+			rootEl().querySelector('[aria-label="Rename workflow"]'),
 		).toBeInstanceOf(HTMLInputElement);
 	});
 
@@ -237,12 +228,10 @@ describe('WorkflowTopbarComponent run lock', () => {
 		expect(topbar.renameTip()).toBe('Return to the workflow first');
 		expect(topbar.deleteTip()).toBe('Return to the workflow first');
 		expect(
-			fixture.nativeElement.querySelector('[aria-label="Save workflow"]'),
+			rootEl().querySelector('[aria-label="Save workflow"]'),
 		).toBeNull();
 		expect(
-			fixture.nativeElement.querySelector(
-				'[aria-label="Workflow actions"]',
-			),
+			rootEl().querySelector('[aria-label="Workflow actions"]'),
 		).toBeNull();
 
 		const saveSpy = vi.spyOn(raw['workflow.saveCurrent.requested'], 'next');
@@ -259,9 +248,9 @@ describe('WorkflowTopbarComponent run lock', () => {
 		topbar.startRename();
 		topbar.confirmDelete();
 
-		const tab = fixture.nativeElement.querySelector(
+		const tab = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-pressed="false"]',
-		) as HTMLButtonElement | null;
+		);
 		tab?.click();
 
 		expect(topbar.isRenaming()).toBe(false);
@@ -288,7 +277,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 		});
 		fixture.detectChanges();
 
-		expect(fixture.nativeElement.textContent).toContain(
+		expect(rootEl().textContent).toContain(
 			'Cannot change workflow sessions while a run is active',
 		);
 	});
@@ -318,17 +307,15 @@ describe('WorkflowTopbarComponent run lock', () => {
 		});
 		fixture.detectChanges();
 
-		expect(fixture.nativeElement.textContent).not.toContain(
+		expect(rootEl().textContent).not.toContain(
 			'Load workflow into session',
 		);
-		expect(fixture.nativeElement.textContent).not.toContain(
+		expect(rootEl().textContent).not.toContain(
 			'Save session graph as workflow',
 		);
 
 		const activeTab = (
-			[
-				...fixture.nativeElement.querySelectorAll('button'),
-			] as HTMLButtonElement[]
+			[...rootEl().querySelectorAll('button')] as HTMLButtonElement[]
 		).find((button) => button.textContent?.includes('2026-10-14 #1'));
 		const activeGrid = activeTab?.closest('.grid');
 		expect(activeGrid?.className).toContain('h-full');
@@ -341,9 +328,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 		expect(activePlate?.className).toContain('border-b-0');
 		expect(activePlate?.className).not.toContain('-mb-px');
 		const remove = (
-			[
-				...fixture.nativeElement.querySelectorAll('button'),
-			] as HTMLButtonElement[]
+			[...rootEl().querySelectorAll('button')] as HTMLButtonElement[]
 		).find((button) =>
 			button.getAttribute('aria-label')?.includes('Delete session'),
 		);
@@ -357,9 +342,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 			'The workflow in this session differs from the current workflow.',
 		);
 		const closedTab = (
-			[
-				...fixture.nativeElement.querySelectorAll('button'),
-			] as HTMLButtonElement[]
+			[...rootEl().querySelectorAll('button')] as HTMLButtonElement[]
 		).find((button) => button.textContent?.includes('2026-10-14 #2'));
 		expect(
 			closedTab?.querySelector('.translate-y-px')?.className,
@@ -396,9 +379,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 		fixture.detectChanges();
 
 		const remove = (
-			[
-				...fixture.nativeElement.querySelectorAll('button'),
-			] as HTMLButtonElement[]
+			[...rootEl().querySelectorAll('button')] as HTMLButtonElement[]
 		).find(
 			(button) =>
 				button.getAttribute('aria-label') ===
@@ -407,9 +388,9 @@ describe('WorkflowTopbarComponent run lock', () => {
 		remove?.click();
 		fixture.detectChanges();
 
-		const dialog = fixture.nativeElement.querySelector(
+		const dialog = rootEl().querySelector<HTMLElement>(
 			'[role="alertdialog"]',
-		) as HTMLElement | null;
+		);
 		expect(dialog?.getAttribute('aria-modal')).toBe('true');
 		expect(dialog?.textContent).toContain('2026-10-15 #1');
 
@@ -418,24 +399,18 @@ describe('WorkflowTopbarComponent run lock', () => {
 			'next',
 		);
 		const buttons = [
-			...fixture.nativeElement.querySelectorAll('button'),
+			...rootEl().querySelectorAll('button'),
 		] as HTMLButtonElement[];
 		buttons
 			.find((button) => button.textContent?.trim() === 'Cancel')
 			?.click();
 		fixture.detectChanges();
 		expect(deleteSpy).not.toHaveBeenCalled();
-		expect(
-			fixture.nativeElement.querySelector('[role="alertdialog"]'),
-		).toBeNull();
+		expect(rootEl().querySelector('[role="alertdialog"]')).toBeNull();
 
 		remove?.click();
 		fixture.detectChanges();
-		(
-			[
-				...fixture.nativeElement.querySelectorAll('button'),
-			] as HTMLButtonElement[]
-		)
+		([...rootEl().querySelectorAll('button')] as HTMLButtonElement[])
 			.find((button) => button.textContent?.trim() === 'Delete')
 			?.click();
 

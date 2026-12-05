@@ -49,13 +49,13 @@ const readBodyLimited = async (
 		return '';
 	}
 
-	const reader = response.body.getReader();
+	const reader: ReadableStreamDefaultReader<Uint8Array> =
+		response.body.getReader();
 	const decoder = new TextDecoder();
 	let total = 0;
 	let text = '';
 
 	for (;;) {
-		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 		const { done, value } = await reader.read();
 
 		if (done) {
@@ -66,7 +66,6 @@ const readBodyLimited = async (
 			continue;
 		}
 
-		// TODO(lint): no-unsafe-member-access — value is any from an untyped source; needs a typed boundary.
 		total += value.byteLength;
 
 		if (total > maxBytes) {
@@ -74,7 +73,6 @@ const readBodyLimited = async (
 			throw new Error(`Response exceeded maxBytes (${maxBytes}).`);
 		}
 
-		// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 		text += decoder.decode(value, { stream: true });
 	}
 
@@ -98,10 +96,7 @@ const fetchPinned = async (
 
 	if (pinned === undefined) {
 		// TODO(lint): no-unnecessary-type-assertion — 2 findings in this file; double cast needed for the types; lint flags only the inner part.
-		return undiciFetch(
-			url.toString(),
-			undiciInit,
-		) as unknown as Promise<Response>;
+		return undiciFetch(url.toString(), undiciInit);
 	}
 
 	const family = net.isIP(pinned) === 6 ? 6 : 4;
@@ -114,10 +109,10 @@ const fetchPinned = async (
 	});
 
 	try {
-		return (await undiciFetch(url.toString(), {
+		return await undiciFetch(url.toString(), {
 			...undiciInit,
 			dispatcher: agent,
-		})) as unknown as Response;
+		});
 	} finally {
 		await agent.close();
 	}

@@ -27,13 +27,13 @@ let dialogLabelCounter = 0;
 		'(click)': 'dismiss.emit()',
 	},
 	template: `
-		<!-- TODO(lint): template/click-events-have-key-events — adding key handlers changes the template interaction model; needs an a11y pass. -->
 		<div
 			role="dialog"
 			aria-modal="true"
 			[attr.aria-labelledby]="labelId"
 			class="flex max-h-[calc(100vh-2rem)] max-w-[min(900px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
 			(click)="$event.stopPropagation()"
+			(keydown.escape)="dismiss.emit()"
 		>
 			<div
 				class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700"
@@ -70,7 +70,7 @@ let dialogLabelCounter = 0;
 	`,
 })
 export class LfAttachmentPreviewDialogComponent implements OnDestroy {
-	private readonly host = inject(ElementRef<HTMLElement>);
+	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 	private readonly injector = inject(Injector);
 	private readonly closeButton =
 		viewChild<ElementRef<HTMLButtonElement>>('close');
@@ -113,7 +113,6 @@ export class LfAttachmentPreviewDialogComponent implements OnDestroy {
 			return;
 		}
 
-		// TODO(lint): no-unsafe-assignment — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const element = this.host.nativeElement;
 		const parent = element.parentNode;
 
@@ -121,7 +120,6 @@ export class LfAttachmentPreviewDialogComponent implements OnDestroy {
 			this.placeholder = document.createComment(
 				'lf-attachment-preview-dialog',
 			);
-			// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
 			parent.insertBefore(this.placeholder, element);
 			document.body.appendChild(element);
 		}

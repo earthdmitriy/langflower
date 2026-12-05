@@ -20,9 +20,10 @@ bash build/run.sh <command>
 | `format`              | Prettier on changed files; `--all` for the tree; `--check` to verify                                                    |
 | `lint`                | ESLint; `--fix` to auto-fix                                                                                             |
 | `test`                | Vitest — unit, docs-boundaries, integration in order; or pass `--unit`, `--docs-boundaries`, `--integration`, `--watch` |
-| `verify`              | `build-all` + unit + docs-boundaries + integration (`--quick` = unit only; **not** DoD). Does **not** typecheck.        |
+| `verify`              | `build-all` + lint + unit + docs-boundaries + integration (`--quick` = unit only; **not** DoD). Does **not** typecheck. |
 
-Finishing work requires `npm run format`, full `typecheck`, and `test` / `verify`.
+Finishing work requires `npm run format`, full `typecheck`, and full `verify`
+(or `test` plus `lint`).
 Package-only typecheck and `verify --quick` are intermediate only.
 
 Or: `npm run typecheck`, `npm run format`, `npm run lint`, `npm run test`, `npm run verify`

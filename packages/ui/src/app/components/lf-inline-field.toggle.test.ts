@@ -10,13 +10,11 @@ import { LfInlineFieldComponent } from './lf-inline-field.component';
 
 describe('lf-inline-field boolean toggle', () => {
 	let fixture: ComponentFixture<LfInlineFieldComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const emitted: unknown[] = [];
 
 	const switchInput = (): HTMLInputElement => {
-		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-		const input = fixture.nativeElement.querySelector(
-			'input[role="switch"]',
-		);
+		const input = rootEl().querySelector('input[role="switch"]');
 
 		if (!(input instanceof HTMLInputElement)) {
 			throw new Error('switch input missing');
@@ -58,14 +56,13 @@ describe('lf-inline-field boolean toggle', () => {
 		fixture.detectChanges();
 
 		expect(switchInput().checked).toBe(true);
-		// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
-		expect(fixture.nativeElement.textContent).toContain('On');
+		expect(rootEl().textContent).toContain('On');
 
 		fixture.componentRef.setInput('value', false);
 		fixture.detectChanges();
 
 		expect(switchInput().checked).toBe(false);
-		expect(fixture.nativeElement.textContent).toContain('Off');
+		expect(rootEl().textContent).toContain('Off');
 	});
 
 	it('emits the new boolean when toggled and not when disabled', () => {

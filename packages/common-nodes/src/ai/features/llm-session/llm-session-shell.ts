@@ -98,6 +98,7 @@ import {
 	runTurnFromState,
 	type LlmSessionState,
 } from './run-session-machine.js';
+import { promptText } from '../prompt/prompt-text.js';
 
 /** Shared inventory + panel fields assembled for OpenAI / Fake agent binds. */
 export type LlmAgentInventoryContext = {
@@ -296,6 +297,7 @@ export const assembleLlmAgentInventoryContext = (
 	const skillId = resolveEffectiveSkillId(rolePreset, ec.params.skillId);
 	const skillMarkdown = ec.skillMarkdown;
 	const agentsMarkdown = ec.agentsMarkdown;
+	const systemPromptInput = promptText(systemPromptValue);
 	const permissions = resolveEffectiveToolPermissions(
 		rolePreset,
 		ec.params.toolPermissions,
@@ -336,8 +338,7 @@ export const assembleLlmAgentInventoryContext = (
 					appendToolInventory(
 						buildEffectiveSystemPrompt({
 							rolePreset,
-							// TODO(lint): no-base-to-string — 4 findings in this file; value is untyped; String() on objects needs a typed source.
-							systemPromptInput: String(systemPromptValue ?? ''),
+							systemPromptInput,
 							agentsMarkdown,
 							skillMarkdown: handoverSkillMarkdown,
 							...(ec.sessionContext !== undefined
@@ -351,7 +352,7 @@ export const assembleLlmAgentInventoryContext = (
 
 	return {
 		...(handover !== undefined ? { handover } : {}),
-		prompt: String(prompt ?? ''),
+		prompt: promptText(prompt),
 		tools: getTools(),
 		getTools,
 		...resolveChatProviderModel(ec.params, ec.defaultChat),
@@ -364,7 +365,7 @@ export const assembleLlmAgentInventoryContext = (
 			: {}),
 		effectiveSystemPrompt: buildEffectiveSystemPrompt({
 			rolePreset,
-			systemPromptInput: String(systemPromptValue ?? ''),
+			systemPromptInput,
 			agentsMarkdown,
 			skillMarkdown,
 			...(ec.sessionContext !== undefined
@@ -462,6 +463,10 @@ const demuxLlmAgentPorts = <Deps, Meta extends PortMeta | undefined>(
 
 type JsonObject = { readonly [key: string]: NodeStateJson };
 
+const isJsonArray = (
+	value: NodeStateJson | undefined,
+): value is readonly NodeStateJson[] => Array.isArray(value);
+
 const isJsonObject = (value: NodeStateJson): value is JsonObject =>
 	value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -519,14 +524,13 @@ const readUserContent = (
 	const turnText = readString(value['text']);
 	const filesValue = value['files'];
 
-	if (turnText === undefined || !Array.isArray(filesValue)) {
+	if (turnText === undefined || !isJsonArray(filesValue)) {
 		return undefined;
 	}
 
 	const files: HitlUploadedFile[] = [];
 
 	for (const item of filesValue) {
-		// TODO(lint): no-unsafe-argument — 3 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const file = readUploadedFile(item);
 
 		if (file === undefined) {
@@ -615,7 +619,7 @@ const readChatMessage = (
 		return { role: 'assistant', content };
 	}
 
-	if (!Array.isArray(toolCallsValue)) {
+	if (!isJsonArray(toolCallsValue)) {
 		return undefined;
 	}
 
@@ -668,7 +672,7 @@ const readPersistedHistory = (
 	}
 
 	const history = value['history'];
-	if (!Array.isArray(history)) {
+	if (!isJsonArray(history)) {
 		return undefined;
 	}
 
@@ -1231,8 +1235,7 @@ export const bindLlmAgentSession = <
 					? undefined
 					: isChatCompletionUserTurn(turnPayload)
 						? turnPayload.text
-						: // TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-							String(turnPayload ?? '');
+						: promptText(turnPayload);
 			return withTurnActivity(
 				context.foreman !== undefined,
 				feedbackText === undefined

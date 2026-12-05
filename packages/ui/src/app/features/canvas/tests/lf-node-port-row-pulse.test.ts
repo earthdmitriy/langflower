@@ -37,6 +37,7 @@ function createRaw() {
 
 describe('LfNodePortRowComponent pulse', () => {
 	let fixture: ComponentFixture<LfNodePortRowComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	let raw: ReturnType<typeof createRaw>;
 
 	beforeAll(() => {
@@ -83,8 +84,7 @@ describe('LfNodePortRowComponent pulse', () => {
 		fixture.componentRef.setInput('description', 'Streamed answer');
 		fixture.componentRef.setInput('details', ['Multi-input · merge']);
 		fixture.detectChanges();
-		// TODO(lint): no-unsafe-call — 5 findings in this file; call on an any value; needs a typed boundary.
-		const label = fixture.nativeElement.querySelector(
+		const label = rootEl().querySelector(
 			'.lf-port-row__content',
 		) as HTMLElement;
 
@@ -107,15 +107,12 @@ describe('LfNodePortRowComponent pulse', () => {
 				),
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
-		const anchor = fixture.nativeElement.querySelector(
-			'.lf-port-anchor',
-		) as HTMLElement;
+		const anchor = rootEl().querySelector('.lf-port-anchor') as HTMLElement;
 		anchor.dispatchEvent(new Event('pointerover', { bubbles: true }));
 		expect(document.body.querySelectorAll('.lf-port-tip')).toHaveLength(1);
 
-		fixture.nativeElement
-			// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
-			.querySelector('.lf-port-row')
+		rootEl()
+			.querySelector('.lf-port-row')!
 			.dispatchEvent(new Event('pointerleave'));
 		expect(document.body.querySelector('.lf-port-tip')).toBeNull();
 	});
@@ -135,7 +132,7 @@ describe('LfNodePortRowComponent pulse', () => {
 			fixture.detectChanges();
 
 			expect(fixture.componentInstance.pulse()).toBe(true);
-			const anchor = fixture.nativeElement.querySelector(
+			const anchor = rootEl().querySelector(
 				'.lf-port-anchor--out',
 			) as HTMLElement;
 			expect(anchor.classList.contains('lf-port-anchor--pulse')).toBe(
@@ -174,7 +171,7 @@ describe('LfNodePortRowComponent pulse', () => {
 			fixture.detectChanges();
 
 			expect(fixture.componentInstance.pulse()).toBe(true);
-			const anchor = fixture.nativeElement.querySelector(
+			const anchor = rootEl().querySelector(
 				'.lf-port-anchor--in',
 			) as HTMLElement;
 			expect(anchor.classList.contains('lf-port-anchor--pulse')).toBe(

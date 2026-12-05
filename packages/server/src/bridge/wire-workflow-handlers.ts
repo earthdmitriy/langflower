@@ -143,368 +143,361 @@ export const wireWorkflowHandlers = (
 		return true;
 	};
 
+	const handleWorkflowListRequested = async (raw: unknown): Promise<void> => {
+		if (!isInboundEvent<Record<string, never>>(raw)) {
+			return;
+		}
+
+		const connected = findClientById(bridge, raw.clientId);
+
+		if (connected === undefined) {
+			return;
+		}
+
+		const workflows = await context.workflowService.list();
+		clientEmit(connected, 'workflow.list.snapshot', { workflows });
+	};
+
 	subscription.add(
-		// TODO(lint): no-misused-promises — 7 findings in this file; async handler passed where the bridge expects a void-returning callback.
-		bridge['workflow.list.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<Record<string, never>>(raw)) {
-				return;
-			}
-
-			const connected = findClientById(bridge, raw.clientId);
-
-			if (connected === undefined) {
-				return;
-			}
-
-			const workflows = await context.workflowService.list();
-			clientEmit(connected, 'workflow.list.snapshot', { workflows });
+		bridge['workflow.list.requested'].subscribe((raw) => {
+			void handleWorkflowListRequested(raw);
 		}),
 	);
 
-	subscription.add(
-		bridge['workflow.load.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<WorkflowLoadPayload>(raw)) {
-				return;
-			}
+	const handleWorkflowLoadRequested = async (raw: unknown): Promise<void> => {
+		if (!isInboundEvent<WorkflowLoadPayload>(raw)) {
+			return;
+		}
 
-			const connected = findClientById(bridge, raw.clientId);
+		const connected = findClientById(bridge, raw.clientId);
 
-			if (connected === undefined) {
-				return;
-			}
+		if (connected === undefined) {
+			return;
+		}
 
-			let clearSelection = false;
-			let resetFeed = false;
+		let clearSelection = false;
+		let resetFeed = false;
 
-			if (!session.isGraphLocked()) {
-				// Leave a bound session before opening another workflow.
-				if (await leaveBoundSession()) {
-					const loaded = await loadWorkflowIntoSession(
-						session,
-						context.workflowService,
-						raw.payload.workflowId,
-						context.resolveDefinition,
-					);
-
-					if (loaded.ok) {
-						resetFeed = true;
-						session.savedWorkflowDocument = session.activeWorkflow;
-						await bindLatestWorkflowSession(sessionDeps);
-						await context.langflowerConfigService.setCurrentWorkflowId(
-							raw.payload.workflowId,
-						);
-
-						if (loaded.repaired) {
-							const nodeCount = loaded.droppedNodeIds.length;
-							const edgeCount = loaded.droppedEdgeIds.length;
-							clientEmit(connected, 'workflow.load.repaired', {
-								workflowId: raw.payload.workflowId,
-								droppedNodeIds: loaded.droppedNodeIds,
-								droppedEdgeIds: loaded.droppedEdgeIds,
-								message: `Loaded with ${nodeCount} node(s) / ${edgeCount} edge(s) removed (invalid). Save to keep.`,
-							});
-						}
-					} else {
-						clientEmit(connected, 'workflow.load.failed', {
-							workflowId: raw.payload.workflowId,
-							code: loaded.code,
-							message: loaded.message,
-						});
-					}
-
-					clearSelection = true;
-				}
-			} else {
-				clientEmit(connected, 'workflow.load.failed', {
-					workflowId: raw.payload.workflowId,
-					code: 'GRAPH_LOCKED',
-					message: 'Cannot load workflow while the graph is locked',
-				});
-			}
-
-			await syncAfterWorkflowMutation(
-				bridge,
-				context,
-				session,
-				connected,
-				{
-					clearSelection,
-					catalog: { kind: 'none' },
-					resetFeed,
-					workflowSessions,
-				},
-			);
-		}),
-	);
-
-	subscription.add(
-		bridge['workflow.saveCurrent.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<Record<string, never>>(raw)) {
-				return;
-			}
-
-			const connected = findClientById(bridge, raw.clientId);
-
-			if (connected === undefined) {
-				return;
-			}
-
-			if (session.binding.kind === 'workflowSession') {
-				bridgeEmit(
-					bridge,
-					'workflowSession.action.failed',
-					sessionBoundRefusal(),
-				);
-				return;
-			}
-
-			let catalogChanged = false;
-
-			if (!session.isGraphLocked()) {
-				const payload = buildSaveCurrentPayload(session);
-
-				if (payload !== null) {
-					const result = await context.workflowService.save(payload);
-
-					if (result.ok) {
-						session.activeWorkflow = result.document;
-						session.activeWorkflowId = result.document.workflowId;
-						session.savedWorkflowDocument = result.document;
-						session.markPristine();
-						catalogChanged = true;
-					}
-				}
-			}
-
-			await syncAfterWorkflowMutation(
-				bridge,
-				context,
-				session,
-				connected,
-				{
-					clearSelection: false,
-					catalog: catalogChanged
-						? { kind: 'broadcast' }
-						: { kind: 'none' },
-					workflowSessions,
-				},
-			);
-		}),
-	);
-
-	subscription.add(
-		bridge['workflow.renameCurrent.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<WorkflowRenameCurrentPayload>(raw)) {
-				return;
-			}
-
-			const connected = findClientById(bridge, raw.clientId);
-
-			if (connected === undefined) {
-				return;
-			}
-
-			if (session.binding.kind === 'workflowSession') {
-				bridgeEmit(
-					bridge,
-					'workflowSession.action.failed',
-					sessionBoundRefusal(),
-				);
-				return;
-			}
-
-			let catalogChanged = false;
-
-			if (!session.isGraphLocked()) {
-				const renamed = await renameActiveWorkflow(
-					session,
-					context.workflowService,
-					raw.payload.name,
-					workflowSessions,
-				);
-
-				if (renamed !== null) {
-					catalogChanged = renamed.catalogChanged;
-					await context.langflowerConfigService.setCurrentWorkflowId(
-						renamed.document.workflowId,
-					);
-				}
-			}
-
-			await syncAfterWorkflowMutation(
-				bridge,
-				context,
-				session,
-				connected,
-				{
-					clearSelection: false,
-					catalog: catalogChanged
-						? { kind: 'broadcast' }
-						: { kind: 'none' },
-					workflowSessions,
-				},
-			);
-		}),
-	);
-
-	subscription.add(
-		bridge['workflow.create.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<WorkflowCreatePayload>(raw)) {
-				return;
-			}
-
-			const connected = findClientById(bridge, raw.clientId);
-
-			if (connected === undefined) {
-				return;
-			}
-
-			let clearSelection = false;
-			let resetFeed = false;
-
-			if (!session.isGraphLocked() && (await leaveBoundSession())) {
-				const created = await createEmptyWorkflowInSession(
-					session,
-					context.workflowService,
-					context.resolveDefinition,
-				);
-				clearSelection = true;
-				resetFeed = created;
-				if (created) {
-					session.savedWorkflowDocument = null;
-				}
-			}
-
-			await syncAfterWorkflowMutation(
-				bridge,
-				context,
-				session,
-				connected,
-				{
-					clearSelection,
-					catalog: { kind: 'none' },
-					resetFeed,
-					workflowSessions,
-				},
-			);
-		}),
-	);
-
-	subscription.add(
-		bridge['workflow.copy.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<WorkflowCopyPayload>(raw)) {
-				return;
-			}
-
-			const connected = findClientById(bridge, raw.clientId);
-
-			if (connected === undefined) {
-				return;
-			}
-
-			let catalogChanged = false;
-			let clearSelection = false;
-			let resetFeed = false;
-
-			if (!session.isGraphLocked() && (await leaveBoundSession())) {
-				const copied = await copyWorkflowToSession(
+		if (!session.isGraphLocked()) {
+			// Leave a bound session before opening another workflow.
+			if (await leaveBoundSession()) {
+				const loaded = await loadWorkflowIntoSession(
 					session,
 					context.workflowService,
 					raw.payload.workflowId,
 					context.resolveDefinition,
 				);
 
-				if (copied && session.activeWorkflowId !== undefined) {
-					catalogChanged = true;
+				if (loaded.ok) {
 					resetFeed = true;
 					session.savedWorkflowDocument = session.activeWorkflow;
+					await bindLatestWorkflowSession(sessionDeps);
 					await context.langflowerConfigService.setCurrentWorkflowId(
-						session.activeWorkflowId,
+						raw.payload.workflowId,
 					);
+
+					if (loaded.repaired) {
+						const nodeCount = loaded.droppedNodeIds.length;
+						const edgeCount = loaded.droppedEdgeIds.length;
+						clientEmit(connected, 'workflow.load.repaired', {
+							workflowId: raw.payload.workflowId,
+							droppedNodeIds: loaded.droppedNodeIds,
+							droppedEdgeIds: loaded.droppedEdgeIds,
+							message: `Loaded with ${nodeCount} node(s) / ${edgeCount} edge(s) removed (invalid). Save to keep.`,
+						});
+					}
+				} else {
+					clientEmit(connected, 'workflow.load.failed', {
+						workflowId: raw.payload.workflowId,
+						code: loaded.code,
+						message: loaded.message,
+					});
 				}
 
 				clearSelection = true;
 			}
+		} else {
+			clientEmit(connected, 'workflow.load.failed', {
+				workflowId: raw.payload.workflowId,
+				code: 'GRAPH_LOCKED',
+				message: 'Cannot load workflow while the graph is locked',
+			});
+		}
 
-			await syncAfterWorkflowMutation(
-				bridge,
-				context,
-				session,
-				connected,
-				{
-					clearSelection,
-					resetFeed,
-					catalog: catalogChanged
-						? { kind: 'broadcast' }
-						: { kind: 'none' },
-					workflowSessions,
-				},
-			);
+		await syncAfterWorkflowMutation(bridge, context, session, connected, {
+			clearSelection,
+			catalog: { kind: 'none' },
+			resetFeed,
+			workflowSessions,
+		});
+	};
+
+	subscription.add(
+		bridge['workflow.load.requested'].subscribe((raw) => {
+			void handleWorkflowLoadRequested(raw);
 		}),
 	);
 
-	subscription.add(
-		bridge['workflow.delete.requested'].subscribe(async (raw) => {
-			if (!isInboundEvent<WorkflowDeletePayload>(raw)) {
-				return;
-			}
+	const handleWorkflowSaveCurrentRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (!isInboundEvent<Record<string, never>>(raw)) {
+			return;
+		}
 
-			const connected = findClientById(bridge, raw.clientId);
+		const connected = findClientById(bridge, raw.clientId);
 
-			if (connected === undefined) {
-				return;
-			}
+		if (connected === undefined) {
+			return;
+		}
 
-			if (session.binding.kind === 'workflowSession') {
-				bridgeEmit(
-					bridge,
-					'workflowSession.action.failed',
-					sessionBoundRefusal(),
-				);
-				return;
-			}
+		if (session.binding.kind === 'workflowSession') {
+			bridgeEmit(
+				bridge,
+				'workflowSession.action.failed',
+				sessionBoundRefusal(),
+			);
+			return;
+		}
 
-			let catalogChanged = false;
-			let clearSelection = false;
+		let catalogChanged = false;
 
-			if (!session.isGraphLocked()) {
-				const result = await context.workflowService.delete(
-					raw.payload.workflowId,
-				);
+		if (!session.isGraphLocked()) {
+			const payload = buildSaveCurrentPayload(session);
+
+			if (payload !== null) {
+				const result = await context.workflowService.save(payload);
 
 				if (result.ok) {
+					session.activeWorkflow = result.document;
+					session.activeWorkflowId = result.document.workflowId;
+					session.savedWorkflowDocument = result.document;
+					session.markPristine();
 					catalogChanged = true;
-					await workflowSessions.deleteAll(raw.payload.workflowId);
-
-					if (session.activeWorkflowId === raw.payload.workflowId) {
-						session.activeWorkflow = null;
-						session.activeWorkflowId = undefined;
-						session.binding = { kind: 'workflow' };
-						session.headNodeStates = {};
-						session.boundFeedSnapshot = undefined;
-						session.savedWorkflowDocument = null;
-						session.markPristine();
-						await context.langflowerConfigService.setCurrentWorkflowId(
-							undefined,
-						);
-						clearSelection = true;
-					}
 				}
 			}
+		}
 
-			await syncAfterWorkflowMutation(
+		await syncAfterWorkflowMutation(bridge, context, session, connected, {
+			clearSelection: false,
+			catalog: catalogChanged ? { kind: 'broadcast' } : { kind: 'none' },
+			workflowSessions,
+		});
+	};
+
+	subscription.add(
+		bridge['workflow.saveCurrent.requested'].subscribe((raw) => {
+			void handleWorkflowSaveCurrentRequested(raw);
+		}),
+	);
+
+	const handleWorkflowRenameCurrentRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (!isInboundEvent<WorkflowRenameCurrentPayload>(raw)) {
+			return;
+		}
+
+		const connected = findClientById(bridge, raw.clientId);
+
+		if (connected === undefined) {
+			return;
+		}
+
+		if (session.binding.kind === 'workflowSession') {
+			bridgeEmit(
 				bridge,
-				context,
-				session,
-				connected,
-				{
-					clearSelection,
-					catalog: catalogChanged
-						? { kind: 'broadcast' }
-						: { kind: 'emitToClient' },
-					workflowSessions,
-				},
+				'workflowSession.action.failed',
+				sessionBoundRefusal(),
 			);
+			return;
+		}
+
+		let catalogChanged = false;
+
+		if (!session.isGraphLocked()) {
+			const renamed = await renameActiveWorkflow(
+				session,
+				context.workflowService,
+				raw.payload.name,
+				workflowSessions,
+			);
+
+			if (renamed !== null) {
+				catalogChanged = renamed.catalogChanged;
+				await context.langflowerConfigService.setCurrentWorkflowId(
+					renamed.document.workflowId,
+				);
+			}
+		}
+
+		await syncAfterWorkflowMutation(bridge, context, session, connected, {
+			clearSelection: false,
+			catalog: catalogChanged ? { kind: 'broadcast' } : { kind: 'none' },
+			workflowSessions,
+		});
+	};
+
+	subscription.add(
+		bridge['workflow.renameCurrent.requested'].subscribe((raw) => {
+			void handleWorkflowRenameCurrentRequested(raw);
+		}),
+	);
+
+	const handleWorkflowCreateRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (!isInboundEvent<WorkflowCreatePayload>(raw)) {
+			return;
+		}
+
+		const connected = findClientById(bridge, raw.clientId);
+
+		if (connected === undefined) {
+			return;
+		}
+
+		let clearSelection = false;
+		let resetFeed = false;
+
+		if (!session.isGraphLocked() && (await leaveBoundSession())) {
+			const created = await createEmptyWorkflowInSession(
+				session,
+				context.workflowService,
+				context.resolveDefinition,
+			);
+			clearSelection = true;
+			resetFeed = created;
+			if (created) {
+				session.savedWorkflowDocument = null;
+			}
+		}
+
+		await syncAfterWorkflowMutation(bridge, context, session, connected, {
+			clearSelection,
+			catalog: { kind: 'none' },
+			resetFeed,
+			workflowSessions,
+		});
+	};
+
+	subscription.add(
+		bridge['workflow.create.requested'].subscribe((raw) => {
+			void handleWorkflowCreateRequested(raw);
+		}),
+	);
+
+	const handleWorkflowCopyRequested = async (raw: unknown): Promise<void> => {
+		if (!isInboundEvent<WorkflowCopyPayload>(raw)) {
+			return;
+		}
+
+		const connected = findClientById(bridge, raw.clientId);
+
+		if (connected === undefined) {
+			return;
+		}
+
+		let catalogChanged = false;
+		let clearSelection = false;
+		let resetFeed = false;
+
+		if (!session.isGraphLocked() && (await leaveBoundSession())) {
+			const copied = await copyWorkflowToSession(
+				session,
+				context.workflowService,
+				raw.payload.workflowId,
+				context.resolveDefinition,
+			);
+
+			if (copied && session.activeWorkflowId !== undefined) {
+				catalogChanged = true;
+				resetFeed = true;
+				session.savedWorkflowDocument = session.activeWorkflow;
+				await context.langflowerConfigService.setCurrentWorkflowId(
+					session.activeWorkflowId,
+				);
+			}
+
+			clearSelection = true;
+		}
+
+		await syncAfterWorkflowMutation(bridge, context, session, connected, {
+			clearSelection,
+			resetFeed,
+			catalog: catalogChanged ? { kind: 'broadcast' } : { kind: 'none' },
+			workflowSessions,
+		});
+	};
+
+	subscription.add(
+		bridge['workflow.copy.requested'].subscribe((raw) => {
+			void handleWorkflowCopyRequested(raw);
+		}),
+	);
+
+	const handleWorkflowDeleteRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (!isInboundEvent<WorkflowDeletePayload>(raw)) {
+			return;
+		}
+
+		const connected = findClientById(bridge, raw.clientId);
+
+		if (connected === undefined) {
+			return;
+		}
+
+		if (session.binding.kind === 'workflowSession') {
+			bridgeEmit(
+				bridge,
+				'workflowSession.action.failed',
+				sessionBoundRefusal(),
+			);
+			return;
+		}
+
+		let catalogChanged = false;
+		let clearSelection = false;
+
+		if (!session.isGraphLocked()) {
+			const result = await context.workflowService.delete(
+				raw.payload.workflowId,
+			);
+
+			if (result.ok) {
+				catalogChanged = true;
+				await workflowSessions.deleteAll(raw.payload.workflowId);
+
+				if (session.activeWorkflowId === raw.payload.workflowId) {
+					session.activeWorkflow = null;
+					session.activeWorkflowId = undefined;
+					session.binding = { kind: 'workflow' };
+					session.headNodeStates = {};
+					session.boundFeedSnapshot = undefined;
+					session.savedWorkflowDocument = null;
+					session.markPristine();
+					await context.langflowerConfigService.setCurrentWorkflowId(
+						undefined,
+					);
+					clearSelection = true;
+				}
+			}
+		}
+
+		await syncAfterWorkflowMutation(bridge, context, session, connected, {
+			clearSelection,
+			catalog: catalogChanged
+				? { kind: 'broadcast' }
+				: { kind: 'emitToClient' },
+			workflowSessions,
+		});
+	};
+
+	subscription.add(
+		bridge['workflow.delete.requested'].subscribe((raw) => {
+			void handleWorkflowDeleteRequested(raw);
 		}),
 	);
 

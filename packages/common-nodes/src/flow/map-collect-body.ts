@@ -28,8 +28,7 @@ const stringifyLoopValue = (value: unknown): string => {
 	try {
 		return JSON.stringify(value);
 	} catch {
-		// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-		return String(value);
+		return Object.prototype.toString.call(value);
 	}
 };
 

@@ -22,23 +22,21 @@ const createFakeWebSocket = (): {
 		this: FakeSocket,
 		url: string,
 	) {
-		// TODO(lint): no-this-alias — test aliases this for a callback; rewriting needs a test refactor.
-		const self = this;
-		self.url = url;
-		self.onopen = null;
-		self.onerror = null;
-		self.onclose = null;
-		self.close = vi.fn();
-		self.triggerOpen = () => {
-			self.onopen?.(new Event('open'));
+		this.url = url;
+		this.onopen = null;
+		this.onerror = null;
+		this.onclose = null;
+		this.close = vi.fn();
+		this.triggerOpen = () => {
+			this.onopen?.(new Event('open'));
 		};
-		self.triggerError = () => {
-			self.onerror?.(new Event('error'));
+		this.triggerError = () => {
+			this.onerror?.(new Event('error'));
 		};
-		self.triggerClose = () => {
-			self.onclose?.(new CloseEvent('close'));
+		this.triggerClose = () => {
+			this.onclose?.(new CloseEvent('close'));
 		};
-		sockets.push(self);
+		sockets.push(this);
 	} as unknown as WsProbeSocketConstructor;
 
 	return { WebSocketImpl, sockets };
@@ -131,8 +129,7 @@ describe('startWsServerPoke', () => {
 		handle.stop();
 		handle.stop();
 
-		// TODO(lint): unbound-method — method reference passed unbound; binding changes the call shape.
-		expect(sockets[0]?.close).toHaveBeenCalled();
+		expect(vi.spyOn(sockets[0]!, 'close')).toHaveBeenCalled();
 		vi.advanceTimersByTime(10_000);
 		expect(sockets).toHaveLength(1);
 		expect(onReachable).not.toHaveBeenCalled();

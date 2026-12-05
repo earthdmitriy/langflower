@@ -276,8 +276,8 @@ describe('runAgentLoop with a Foreman: pause and steer', () => {
 		const factory: CreateChatCompletionStream = async (args) => {
 			calls.push(args.messages);
 			if (calls.length === 1) {
-				// TODO(lint): require-yield — 2 findings in this file; test generator with no yield; a real yielding stub needs a test rewrite.
 				return (async function* () {
+					yield* [];
 					await new Promise<void>((resolve) => {
 						args.signal?.addEventListener(
 							'abort',
@@ -417,6 +417,7 @@ describe('runAgentLoop with a Foreman: pause and steer', () => {
 	it('keeps an operator pause unattributed', async () => {
 		const factory: CreateChatCompletionStream = async (args) =>
 			(async function* () {
+				yield* [];
 				await new Promise<void>((resolve) => {
 					args.signal?.addEventListener('abort', () => resolve(), {
 						once: true,

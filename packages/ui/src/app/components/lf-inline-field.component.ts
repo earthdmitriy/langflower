@@ -23,12 +23,20 @@ function formatPreviewValue(value: unknown): string {
 		try {
 			return JSON.stringify(value, null, 2);
 		} catch {
-			// TODO(lint): no-base-to-string — 3 findings in this file; value is untyped; String() on objects needs a typed source.
-			return String(value);
+			return Object.prototype.toString.call(value);
 		}
 	}
 
-	return String(value);
+	if (
+		typeof value === 'number' ||
+		typeof value === 'boolean' ||
+		typeof value === 'bigint' ||
+		typeof value === 'symbol'
+	) {
+		return String(value);
+	}
+
+	return '';
 }
 
 /** Text / textarea display. Objects JSON.stringify — `String({})` is `[object Object]`. */
@@ -49,7 +57,16 @@ export const asDisplayString = (value: unknown): string => {
 		}
 	}
 
-	return String(value);
+	if (
+		typeof value === 'number' ||
+		typeof value === 'boolean' ||
+		typeof value === 'bigint' ||
+		typeof value === 'symbol'
+	) {
+		return String(value);
+	}
+
+	return '';
 };
 
 type InlineKind =
@@ -101,7 +118,7 @@ export const withOrphanSelectOptions = (
 	options: readonly SelectOption[],
 	value: unknown,
 ): readonly SelectOption[] => {
-	const orphanValues = Array.isArray(value)
+	const orphanValues: readonly unknown[] = Array.isArray(value)
 		? value.filter(
 				(entry) =>
 					entry !== undefined &&
@@ -122,7 +139,6 @@ export const withOrphanSelectOptions = (
 
 	return [
 		...orphanValues.map((orphan) => ({
-			// TODO(lint): no-unsafe-assignment — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 			value: orphan,
 			title: `${String(orphan)} (missing)`,
 			description:
@@ -238,7 +254,6 @@ function sameValue(a: unknown, b: unknown): boolean {
 							#control
 							rows="2"
 							[value]="textValue()"
-							autofocus
 							(change)="valueChange.emit(control.value)"
 							(keyup)="valueChange.emit(control.value)"
 							(blur)="stopMarkdownEdit()"
@@ -248,7 +263,6 @@ function sameValue(a: unknown, b: unknown): boolean {
 							data-no-pan="true"
 						></textarea>
 					} @else {
-						<!-- TODO(lint): template/click-events-have-key-events — adding key handlers changes the template interaction model; needs an a11y pass. -->
 						<div
 							class="lf-inline-preview lf-scroll prose prose-xs max-w-full dark:prose-invert"
 							[class.lf-inline-preview--expand]="showExpand()"
@@ -256,6 +270,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 							data-no-drag="true"
 							data-no-pan="true"
 							(click)="startMarkdownEdit()"
+							(keydown.enter)="startMarkdownEdit()"
 							(focus)="startMarkdownEdit()"
 						>
 							@if (textValue()) {
@@ -720,12 +735,11 @@ export class LfInlineFieldComponent {
 
 	onMultiselectToggle(optionValue: unknown): void {
 		const current = this.value();
-		const list = Array.isArray(current) ? current : [];
+		const list: readonly unknown[] = Array.isArray(current) ? current : [];
 
 		const next = this.isSelected(optionValue)
 			? list.filter((entry) => !sameValue(entry, optionValue))
-			: // TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-				[...list, optionValue];
+			: [...list, optionValue];
 
 		this.valueChange.emit(next);
 	}

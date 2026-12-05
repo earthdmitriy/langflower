@@ -58,6 +58,9 @@ const withOrphanProviderOption = (
 	return rows;
 };
 
+const NO_CATALOGS: Readonly<Record<string, LangflowerProviderModelsCatalog>> =
+	{};
+
 @Component({
 	selector: 'lf-settings-panel',
 	standalone: true,
@@ -840,9 +843,7 @@ export class LfSettingsPanelComponent implements OnDestroy {
 	readonly bootstrapMessageIsError = signal(false);
 
 	private readonly catalogs = toSignal(this.modelsCatalog.catalogs$, {
-		initialValue: {} as Readonly<
-			Record<string, LangflowerProviderModelsCatalog>
-		>,
+		initialValue: NO_CATALOGS,
 	});
 
 	readonly globalPath = computed(
@@ -885,9 +886,7 @@ export class LfSettingsPanelComponent implements OnDestroy {
 			return [];
 		}
 		const staticIds = defaultProviderStaticModelIds(draft);
-		// TODO(lint): no-unsafe-assignment — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const fetched: readonly ProviderModelEntry[] | undefined =
-			// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 			this.catalogs()[providerId]?.models;
 		return mergeProviderModelOptions(staticIds, fetched);
 	});
@@ -1033,7 +1032,6 @@ export class LfSettingsPanelComponent implements OnDestroy {
 		};
 		const options = mergeProviderModelOptions(
 			defaultProviderStaticModelIds(nextDraft),
-			// TODO(lint): no-unsafe-argument — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 			this.catalogs()[nextProvider]?.models,
 		);
 		const modelStillValid = options.some(

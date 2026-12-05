@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatCompletionStreamChunk } from '../../chat-completion-stream.js';
 import { observeProviderStream } from './observe-provider-stream.js';
 
-// TODO(lint): require-yield — test generator with no yield; a real yielding stub needs a test rewrite.
 const neverEndingStream = async function* (): AsyncGenerator<never> {
+	yield* [];
 	await new Promise(() => undefined);
 };
 

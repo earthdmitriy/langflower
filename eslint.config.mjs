@@ -72,7 +72,11 @@ export default tseslint.config(
 	},
 	{
 		// Package tsconfigs exclude tests, so the project service cannot type them.
-		files: ['packages/*/**/*.test.ts'],
+		files: [
+			'packages/*/**/*.test.ts',
+			'packages/*/**/*.test-d.ts',
+			'packages/*/**/test/samples/**/*.ts',
+		],
 		ignores: nodeTsIgnores,
 		extends: [tseslint.configs.disableTypeChecked],
 		languageOptions: {

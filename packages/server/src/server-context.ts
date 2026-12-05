@@ -18,9 +18,8 @@ export type ServerContext = {
 	readonly customNodeRegistry: CustomNodeRegistry;
 };
 
-export const createServerContext = async (
+export const createServerContext = (
 	projectDir: string,
-	// TODO(lint): require-await — createServerContext is declared Promise-returning; dropping async changes its error contract.
 ): Promise<ServerContext> => {
 	const customNodeRegistry = new CustomNodeRegistry();
 
@@ -34,7 +33,7 @@ export const createServerContext = async (
 		return resolveWorkflowNodeDefinition(node);
 	};
 
-	return {
+	return Promise.resolve({
 		projectDir,
 		resolveDefinition,
 		configService: new ConfigService(projectDir),
@@ -43,5 +42,5 @@ export const createServerContext = async (
 		paletteService: new PaletteService(),
 		customPaletteService: new CustomPaletteService(customNodeRegistry),
 		customNodeRegistry,
-	};
+	});
 };

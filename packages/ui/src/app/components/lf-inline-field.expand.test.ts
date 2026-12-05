@@ -52,6 +52,7 @@ const dialogTextarea = (): HTMLTextAreaElement => {
 
 describe('lf-inline-field expand', () => {
 	let fixture: ComponentFixture<LfInlineFieldComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const emitted: unknown[] = [];
 
 	beforeAll(() => {
@@ -86,17 +87,16 @@ describe('lf-inline-field expand', () => {
 	it('hides Expand on single-line, preview, and palette stubs', () => {
 		fixture.componentRef.setInput('config', 'text');
 		fixture.detectChanges();
-		// TODO(lint): no-unsafe-argument — 12 findings in this file; value is any from an untyped source; needs a typed boundary.
-		expect(expandButton(fixture.nativeElement)).toBeNull();
+		expect(expandButton(rootEl())).toBeNull();
 
 		fixture.componentRef.setInput('config', 'preview');
 		fixture.detectChanges();
-		expect(expandButton(fixture.nativeElement)).toBeNull();
+		expect(expandButton(rootEl())).toBeNull();
 
 		fixture.componentRef.setInput('config', 'text-multiline');
 		fixture.componentRef.setInput('expandable', false);
 		fixture.detectChanges();
-		expect(expandButton(fixture.nativeElement)).toBeNull();
+		expect(expandButton(rootEl())).toBeNull();
 	});
 
 	it('opens a separate textarea for multiline and markdown', () => {
@@ -105,13 +105,10 @@ describe('lf-inline-field expand', () => {
 		fixture.componentRef.setInput('expandLabel', 'System');
 		fixture.detectChanges();
 
-		expect(expandButton(fixture.nativeElement)).not.toBeNull();
-		// TODO(lint): no-unsafe-call — 5 findings in this file; call on an any value; needs a typed boundary.
-		expect(fixture.nativeElement.querySelectorAll('textarea')).toHaveLength(
-			1,
-		);
+		expect(expandButton(rootEl())).not.toBeNull();
+		expect(rootEl().querySelectorAll('textarea')).toHaveLength(1);
 
-		expandButton(fixture.nativeElement)?.click();
+		expandButton(rootEl())?.click();
 		fixture.detectChanges();
 
 		const modal = dialogTextarea();
@@ -120,9 +117,7 @@ describe('lf-inline-field expand', () => {
 			'max-w-[700px]',
 		);
 		expect(document.body.textContent).toContain('System');
-		expect(fixture.nativeElement.querySelectorAll('textarea')).toHaveLength(
-			1,
-		);
+		expect(rootEl().querySelectorAll('textarea')).toHaveLength(1);
 
 		fixture.componentInstance.expanded.set(false);
 		fixture.detectChanges();
@@ -130,20 +125,20 @@ describe('lf-inline-field expand', () => {
 		fixture.componentRef.setInput('value', '**hello**');
 		fixture.detectChanges();
 
-		expect(expandButton(fixture.nativeElement)).not.toBeNull();
-		expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+		expect(expandButton(rootEl())).not.toBeNull();
+		expect(rootEl().querySelector('textarea')).toBeNull();
 
-		expandButton(fixture.nativeElement)?.click();
+		expandButton(rootEl())?.click();
 		fixture.detectChanges();
 		expect(dialogTextarea().value).toBe('**hello**');
-		expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+		expect(rootEl().querySelector('textarea')).toBeNull();
 	});
 
 	it('emits keyup and change immediately and follows the value input', () => {
 		fixture.componentRef.setInput('config', 'text-multiline');
 		fixture.componentRef.setInput('value', 'before');
 		fixture.detectChanges();
-		expandButton(fixture.nativeElement)?.click();
+		expandButton(rootEl())?.click();
 		fixture.detectChanges();
 
 		const modal = dialogTextarea();
@@ -165,7 +160,7 @@ describe('lf-inline-field expand', () => {
 		fixture.componentRef.setInput('value', 'locked');
 		fixture.componentRef.setInput('disabled', true);
 		fixture.detectChanges();
-		expandButton(fixture.nativeElement)?.click();
+		expandButton(rootEl())?.click();
 		fixture.detectChanges();
 
 		const modal = dialogTextarea();
@@ -191,6 +186,7 @@ describe('lf-inline-field expand', () => {
 
 describe('canvas port row expand', () => {
 	let fixture: ComponentFixture<LfNodePortRowComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
 	beforeEach(async () => {
 		await TestBed.resetTestingModule()
@@ -232,7 +228,7 @@ describe('canvas port row expand', () => {
 		});
 		fixture.detectChanges();
 
-		expandButton(fixture.nativeElement)?.click();
+		expandButton(rootEl())?.click();
 		fixture.detectChanges();
 
 		expect(document.body.textContent).toContain('value');
@@ -247,13 +243,14 @@ describe('canvas port row expand', () => {
 		fixture.componentRef.setInput('expandable', false);
 		fixture.detectChanges();
 
-		expect(expandButton(fixture.nativeElement)).toBeNull();
-		expect(fixture.nativeElement.querySelector('textarea')).not.toBeNull();
+		expect(expandButton(rootEl())).toBeNull();
+		expect(rootEl().querySelector('textarea')).not.toBeNull();
 	});
 });
 
 describe('palette preview expand', () => {
 	let fixture: ComponentFixture<PaletteNodePreviewComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
 	beforeEach(async () => {
 		await TestBed.resetTestingModule()
@@ -271,13 +268,12 @@ describe('palette preview expand', () => {
 
 	it('does not offer Expand on a multiline catalog stub', () => {
 		const { getInstance: _ignored, ...definition } = stringMultilineNode;
-		// TODO(lint): no-unnecessary-type-assertion — double cast needed for the types; lint flags only the inner part.
 		fixture.componentRef.setInput('node', {
 			...definition,
 			source: 'system',
-		} as unknown);
+		});
 		fixture.detectChanges();
 
-		expect(expandButton(fixture.nativeElement)).toBeNull();
+		expect(expandButton(rootEl())).toBeNull();
 	});
 });

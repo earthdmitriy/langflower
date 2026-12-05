@@ -181,8 +181,7 @@ export const connectMcpStdioFromCli = async (
 			child.stdin.write(`${JSON.stringify(payload)}\n`, (error) => {
 				if (error !== null) {
 					pending.delete(id);
-					// TODO(lint): prefer-promise-reject-errors — rejects with a non-Error; wrapping changes the caller's error handling.
-					reject(error);
+					reject(error ?? new Error('MCP stdin write failed.'));
 				}
 			});
 		});

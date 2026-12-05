@@ -43,8 +43,11 @@ export const sessionUploadFileName = (
 	header: string | string[] | undefined,
 ): string | undefined => {
 	const name = firstHeader(header);
-	// TODO(lint): no-control-regex — the control-character range is intentional; the rule flags it.
-	if (name.length === 0 || /[\u0000-\u001F\u007F]/.test(name)) {
+	const hasControlChar = [...name].some((char) => {
+		const code = char.codePointAt(0) ?? 0;
+		return code < 0x20 || code === 0x7f;
+	});
+	if (name.length === 0 || hasControlChar) {
 		return undefined;
 	}
 	return name;

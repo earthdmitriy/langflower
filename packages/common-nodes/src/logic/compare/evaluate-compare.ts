@@ -47,12 +47,19 @@ export const evaluateCompare = (
 		case 'gte':
 			return toComparableNumber(a) >= toComparableNumber(b);
 		case 'contains':
-			// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
-			return String(a ?? '').includes(String(b ?? ''));
+			return toComparableText(a).includes(toComparableText(b));
 		case 'matches':
-			return matchesRegex(String(a ?? ''), String(b ?? ''));
+			return matchesRegex(toComparableText(a), toComparableText(b));
 	}
 };
+
+const toComparableText = (value: unknown): string =>
+	typeof value === 'string' ||
+	typeof value === 'number' ||
+	typeof value === 'boolean' ||
+	typeof value === 'bigint'
+		? String(value)
+		: '';
 
 const toComparableNumber = (value: unknown): number => {
 	if (typeof value === 'number') {

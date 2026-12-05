@@ -701,8 +701,7 @@ export const wireRunnerHandlers = (
 
 	subscription.add(
 		bridge['runner.executionFeed.clear.requested'].subscribe((raw) => {
-			// TODO(lint): no-empty-object-type — isInboundEvent<{}> needs a real payload type per event; {} would change the narrowed type.
-			if (!isInboundEvent<{}>(raw)) {
+			if (!isInboundEvent<Record<string, never>>(raw)) {
 				return;
 			}
 

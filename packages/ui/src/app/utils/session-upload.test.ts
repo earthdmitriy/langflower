@@ -63,15 +63,17 @@ describe('acceptUploadFiles', () => {
 			uploaded('wav-1', 'voice.wav', 'audio/wav'),
 		];
 		const post = vi.fn(
-			// TODO(lint): require-await — 2 findings in this file; dropping async changes the Promise contract the caller relies on.
-			async (file: { readonly name: string; readonly type: string }) => {
+			(file: { readonly name: string; readonly type: string }) => {
 				const match = responses.find(
 					(entry) => entry.name === file.name,
 				);
 				if (match === undefined) {
-					return { ok: false as const, message: 'missing' };
+					return Promise.resolve({
+						ok: false as const,
+						message: 'missing',
+					});
 				}
-				return { ok: true as const, file: match };
+				return Promise.resolve({ ok: true as const, file: match });
 			},
 		);
 
@@ -106,8 +108,8 @@ describe('acceptUploadFiles', () => {
 
 describe('postSessionUpload', () => {
 	it('POSTs raw bytes with Content-Type and the file-name header', async () => {
-		const fetchMock = vi.fn(
-			async () =>
+		const fetchMock = vi.fn(() =>
+			Promise.resolve(
 				new Response(
 					JSON.stringify(uploaded('id-1', 'photo.png', 'image/png')),
 					{
@@ -115,6 +117,7 @@ describe('postSessionUpload', () => {
 						headers: { 'Content-Type': 'application/json' },
 					},
 				),
+			),
 		);
 		vi.stubGlobal('fetch', fetchMock);
 

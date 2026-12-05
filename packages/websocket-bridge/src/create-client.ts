@@ -3,6 +3,7 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import NodeWebSocket from 'ws';
 import { defaultWsBridgeCodec } from './bridge-codec.js';
 import { decodeInboundFrame } from './bridge-frame.js';
+import { decodeRawData } from './decode-raw-data.js';
 import {
 	completeSubjects,
 	createSubjectMap,
@@ -89,8 +90,7 @@ function connectSocket(url: string): WsBridgeSocket {
 		},
 		onMessage: (callback) => {
 			ws.on('message', (data) => {
-				// TODO(lint): no-base-to-string — ws RawData union is stringified via String(); a Buffer/ArrayBuffer-aware decode is needed instead.
-				callback(String(data));
+				callback(decodeRawData(data));
 			});
 		},
 		onClose: (callback) => {

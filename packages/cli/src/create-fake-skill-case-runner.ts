@@ -60,6 +60,38 @@ const scoreOverlap = (
 	return contextTokens.filter((token) => inputSet.has(token)).length;
 };
 
+/** The skill token that best matches the case input; throws when none does. */
+const pickToken = ({
+	case: evalCase,
+	skillMarkdown,
+}: Parameters<EvalCaseRunner>[0]): string => {
+	if (skillMarkdown === null || skillMarkdown.trim().length === 0) {
+		throw new Error(
+			'Fake skill agent requires pack skillPath markdown; use --replay for packs without a skill',
+		);
+	}
+	const rules = parseSkillTokenRules(skillMarkdown);
+	if (rules.length === 0) {
+		throw new Error(
+			'Fake skill agent found no "answer exactly: `TOKEN`" rules in skill markdown',
+		);
+	}
+	const inputTokens = tokenize(evalCase.input);
+	const ranked = rules
+		.map((rule) => ({
+			rule,
+			score: scoreOverlap(inputTokens, tokenize(rule.context)),
+		}))
+		.sort((a, b) => b.score - a.score);
+	const best = ranked[0];
+	if (best === undefined || best.score <= 0) {
+		throw new Error(
+			`Fake skill agent could not match case "${evalCase.id}" input to a skill token rule`,
+		);
+	}
+	return best.rule.token;
+};
+
 /**
  * Fake agent-under-test for CLI eval when `--replay` is omitted.
  *
@@ -67,33 +99,6 @@ const scoreOverlap = (
  * picks the token whose line context best overlaps the case input. No LLM —
  * composed in the CLI, not inside `@langflower/eval`.
  */
-export const createFakeSkillCaseRunner = (): EvalCaseRunner => {
-	// TODO(lint): require-await — runner must return a Promise (EvalCaseRunner); dropping async turns its throw into a sync throw.
-	return async ({ case: evalCase, skillMarkdown }) => {
-		if (skillMarkdown === null || skillMarkdown.trim().length === 0) {
-			throw new Error(
-				'Fake skill agent requires pack skillPath markdown; use --replay for packs without a skill',
-			);
-		}
-		const rules = parseSkillTokenRules(skillMarkdown);
-		if (rules.length === 0) {
-			throw new Error(
-				'Fake skill agent found no "answer exactly: `TOKEN`" rules in skill markdown',
-			);
-		}
-		const inputTokens = tokenize(evalCase.input);
-		const ranked = rules
-			.map((rule) => ({
-				rule,
-				score: scoreOverlap(inputTokens, tokenize(rule.context)),
-			}))
-			.sort((a, b) => b.score - a.score);
-		const best = ranked[0];
-		if (best === undefined || best.score <= 0) {
-			throw new Error(
-				`Fake skill agent could not match case "${evalCase.id}" input to a skill token rule`,
-			);
-		}
-		return best.rule.token;
-	};
-};
+export const createFakeSkillCaseRunner = (): EvalCaseRunner => (args) =>
+	// The executor turns a throw into a rejection, as `async` did.
+	new Promise((resolve) => resolve(pickToken(args)));

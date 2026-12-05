@@ -74,92 +74,106 @@ export const wireConfigHandlers = (
 	draftController: SettingsDraftController,
 	options: WireConfigHandlersOptions = {},
 ): Subscription => {
+	const handleLangflowerConfigSaveRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (
+			!isInboundEvent<LangflowerConfigSaveRequestedPayload>(raw) ||
+			!isConfigScope(raw.payload.scope)
+		) {
+			return;
+		}
+
+		const effective = await draftController.commitSave(
+			raw.payload.scope,
+			raw.payload,
+		);
+		if (effective === null) {
+			return;
+		}
+
+		options.onEffectiveConfig?.(effective);
+		await broadcastModelsCatalog(bridge, context);
+	};
+
 	const subscription = bridge['langflower.config.save.requested'].subscribe(
-		// TODO(lint): no-misused-promises — 4 findings in this file; async handler passed where the bridge expects a void-returning callback.
-		async (raw) => {
-			if (
-				!isInboundEvent<LangflowerConfigSaveRequestedPayload>(raw) ||
-				!isConfigScope(raw.payload.scope)
-			) {
-				return;
-			}
-
-			const effective = await draftController.commitSave(
-				raw.payload.scope,
-				raw.payload,
-			);
-			if (effective === null) {
-				return;
-			}
-
-			options.onEffectiveConfig?.(effective);
-			await broadcastModelsCatalog(bridge, context);
+		(raw) => {
+			void handleLangflowerConfigSaveRequested(raw);
 		},
 	);
 
+	const handleLangflowerSecretsSaveRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (
+			!isInboundEvent<LangflowerSecretsSaveRequestedPayload>(raw) ||
+			!isSecretsSavePayload(raw.payload)
+		) {
+			return;
+		}
+
+		const written = await context.langflowerConfigService.writeSecrets({
+			...(raw.payload.secretIds !== undefined
+				? { secretIds: raw.payload.secretIds }
+				: {}),
+			...(raw.payload.secretValues !== undefined
+				? { secretValues: raw.payload.secretValues }
+				: {}),
+		});
+		if (!written.ok) {
+			return;
+		}
+
+		await draftController.syncGlobalSecrets();
+		const snapshot = await buildLangflowerConfigSnapshot(context);
+		bridgeEmit(bridge, 'langflower.config.snapshot', snapshot);
+	};
+
 	subscription.add(
-		bridge['langflower.secrets.save.requested'].subscribe(async (raw) => {
-			if (
-				!isInboundEvent<LangflowerSecretsSaveRequestedPayload>(raw) ||
-				!isSecretsSavePayload(raw.payload)
-			) {
-				return;
-			}
-
-			const written = await context.langflowerConfigService.writeSecrets({
-				...(raw.payload.secretIds !== undefined
-					? { secretIds: raw.payload.secretIds }
-					: {}),
-				...(raw.payload.secretValues !== undefined
-					? { secretValues: raw.payload.secretValues }
-					: {}),
-			});
-			if (!written.ok) {
-				return;
-			}
-
-			await draftController.syncGlobalSecrets();
-			const snapshot = await buildLangflowerConfigSnapshot(context);
-			bridgeEmit(bridge, 'langflower.config.snapshot', snapshot);
+		bridge['langflower.secrets.save.requested'].subscribe((raw) => {
+			void handleLangflowerSecretsSaveRequested(raw);
 		}),
 	);
 
-	subscription.add(
-		bridge['langflower.config.draft.patch.requested'].subscribe(
-			async (raw) => {
-				if (
-					!isInboundEvent<LangflowerConfigDraftPatchRequestedPayload>(
-						raw,
-					) ||
-					!isConfigScope(raw.payload.scope) ||
-					!isSettingsDraft(raw.payload.draft)
-				) {
-					return;
-				}
+	const handleLangflowerConfigDraftPatchRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (
+			!isInboundEvent<LangflowerConfigDraftPatchRequestedPayload>(raw) ||
+			!isConfigScope(raw.payload.scope) ||
+			!isSettingsDraft(raw.payload.draft)
+		) {
+			return;
+		}
 
-				await draftController.patch(
-					raw.payload.scope,
-					raw.payload.draft,
-				);
-			},
-		),
+		await draftController.patch(raw.payload.scope, raw.payload.draft);
+	};
+
+	subscription.add(
+		bridge['langflower.config.draft.patch.requested'].subscribe((raw) => {
+			void handleLangflowerConfigDraftPatchRequested(raw);
+		}),
 	);
 
-	subscription.add(
-		bridge['langflower.config.draft.discard.requested'].subscribe(
-			async (raw) => {
-				if (
-					!isInboundEvent<LangflowerConfigDraftDiscardRequestedPayload>(
-						raw,
-					) ||
-					!isConfigScope(raw.payload.scope)
-				) {
-					return;
-				}
+	const handleLangflowerConfigDraftDiscardRequested = async (
+		raw: unknown,
+	): Promise<void> => {
+		if (
+			!isInboundEvent<LangflowerConfigDraftDiscardRequestedPayload>(
+				raw,
+			) ||
+			!isConfigScope(raw.payload.scope)
+		) {
+			return;
+		}
 
-				await draftController.discard(raw.payload.scope);
-			},
-		),
+		await draftController.discard(raw.payload.scope);
+	};
+
+	subscription.add(
+		bridge['langflower.config.draft.discard.requested'].subscribe((raw) => {
+			void handleLangflowerConfigDraftDiscardRequested(raw);
+		}),
 	);
 
 	return subscription;

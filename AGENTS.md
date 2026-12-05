@@ -188,6 +188,8 @@ node build/tools/agent-run.mjs check-exports
 - `npm run format` (changed files; `npm run format --all` formats the whole tree)
 - `npm run typecheck` or `node build/tools/agent-run.mjs typecheck` (all
   packages)
+- `npm run lint` with 0 findings (full `verify` runs it; `npm run test` does
+  not)
 - `npm run test` or full `verify`: **all three** Vitest projects, run one
   after another — `unit`, then `docs-boundaries`, then `integration`. Run test
   commands one at a time: never concurrently, never in the background beside

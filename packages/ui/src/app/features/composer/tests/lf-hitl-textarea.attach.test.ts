@@ -20,6 +20,7 @@ const pngItem = () => ({
 
 describe('lf-hitl-textarea paste and drop', () => {
 	let fixture: ComponentFixture<LfHitlTextareaComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const addAttachments = vi.fn();
 	const uploading = vi.fn(() => false);
 
@@ -71,8 +72,7 @@ describe('lf-hitl-textarea paste and drop', () => {
 	const fire = (type: string, key: string, payload: object): Event => {
 		const event = new Event(type, { bubbles: true, cancelable: true });
 		Object.defineProperty(event, key, { value: payload });
-		// TODO(lint): no-unsafe-call — 3 findings in this file; call on an any value; needs a typed boundary.
-		fixture.nativeElement.querySelector('textarea').dispatchEvent(event);
+		rootEl().querySelector('textarea')!.dispatchEvent(event);
 		return event;
 	};
 
@@ -101,13 +101,13 @@ describe('lf-hitl-textarea paste and drop', () => {
 
 		fire('dragover', 'dataTransfer', dataTransfer);
 		fixture.detectChanges();
-		expect(fixture.nativeElement.querySelector('.ring-2')).not.toBeNull();
+		expect(rootEl().querySelector('.ring-2')).not.toBeNull();
 
 		const event = fire('drop', 'dataTransfer', dataTransfer);
 		fixture.detectChanges();
 		expect(event.defaultPrevented).toBe(true);
 		expect(addAttachments).toHaveBeenCalledWith('chat', 'message', files);
-		expect(fixture.nativeElement.querySelector('.ring-2')).toBeNull();
+		expect(rootEl().querySelector('.ring-2')).toBeNull();
 	});
 
 	it('ignores paste and drop when attachments are off or an upload runs', () => {

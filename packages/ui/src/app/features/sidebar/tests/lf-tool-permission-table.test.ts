@@ -29,13 +29,11 @@ const rows: readonly ToolPermissionTableRow[] = [
 
 describe('LfToolPermissionTableComponent locked state', () => {
 	let fixture: ComponentFixture<LfToolPermissionTableComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const emitted: unknown[] = [];
 
 	const radios = (): HTMLInputElement[] =>
-		Array.from(
-			// TODO(lint): no-unsafe-argument — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
-			fixture.nativeElement.querySelectorAll('input[type="radio"]'),
-		);
+		Array.from(rootEl().querySelectorAll('input[type="radio"]'));
 
 	beforeAll(() => {
 		try {
@@ -107,12 +105,10 @@ describe('LfToolPermissionTableComponent locked state', () => {
 	});
 
 	it('renders a ? tip with the agent-facing description only when known', () => {
-		// TODO(lint): no-unsafe-assignment — 3 findings in this file; value is any from an untyped source; needs a typed boundary.
-		const tips = fixture.nativeElement.querySelectorAll('lf-hover-tip');
+		const tips = rootEl().querySelectorAll('lf-hover-tip');
 
 		expect(tips).toHaveLength(1);
 		expect(
-			// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
 			tips[0]?.querySelector('button')?.getAttribute('aria-label'),
 		).toBe('read tool description');
 

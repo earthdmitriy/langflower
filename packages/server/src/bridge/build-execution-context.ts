@@ -655,8 +655,7 @@ export const buildExecutionContext = async (
 
 	const resolved = await capsFor(definition, run, node);
 	if (!resolved.ok) {
-		// TODO(lint): only-throw-error — resolved.error is a result payload, not an Error; wrapping it changes the thrown shape.
-		throw resolved.error;
+		throw new Error(resolved.error.message, { cause: resolved.error });
 	}
 
 	const uiSchema =

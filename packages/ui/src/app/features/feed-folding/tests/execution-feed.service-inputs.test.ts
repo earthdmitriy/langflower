@@ -18,8 +18,7 @@ const readPortIds = async (node: NodeFeedItem): Promise<readonly string[]> => {
 };
 
 describe('ExecutionFeedService unmarked inputs', () => {
-	// TODO(lint): require-await — 5 findings in this file; dropping async changes the Promise contract the caller relies on.
-	it('omits unmarked input values from the feed', async () => {
+	it('omits unmarked input values from the feed', () => {
 		const agent = paletteDefinition('agent', [
 			{ portId: 'prompt', direction: 'in' },
 			{
@@ -115,9 +114,7 @@ describe('ExecutionFeedService unmarked inputs', () => {
 		expect(
 			items.every(
 				(item) =>
-					item.value !== undefined &&
-					// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-					String(item.value) !== 'undefined',
+					item.value !== undefined && item.value !== 'undefined',
 			),
 		).toBe(true);
 	});
@@ -149,7 +146,7 @@ describe('ExecutionFeedService unmarked inputs', () => {
 		expect((await readItems(visit, 'draft'))[0]?.value).toBe('visible');
 	});
 
-	it('omits event feed.role none even when palette marks the port', async () => {
+	it('omits event feed.role none even when palette marks the port', () => {
 		const agent = paletteDefinition('agent', [
 			{
 				portId: 'draft',
@@ -167,7 +164,7 @@ describe('ExecutionFeedService unmarked inputs', () => {
 		expect(harness.latestNodes()).toEqual([]);
 	});
 
-	it('omits empty FeedPortMeta on the event', async () => {
+	it('omits empty FeedPortMeta on the event', () => {
 		const agent = paletteDefinition('agent', [
 			{ portId: 'prompt', direction: 'in', role: 'result' },
 		]);
@@ -180,7 +177,7 @@ describe('ExecutionFeedService unmarked inputs', () => {
 		expect(harness.latestNodes()).toEqual([]);
 	});
 
-	it('omits empty palette FeedPortMeta when the event feed slot is null', async () => {
+	it('omits empty palette FeedPortMeta when the event feed slot is null', () => {
 		const agent = paletteDefinition('agent', [
 			{ portId: 'prompt', direction: 'in', emptyFeed: true },
 		]);
@@ -211,7 +208,7 @@ describe('ExecutionFeedService unmarked inputs', () => {
 		expect((await readItems(visit, 'b'))[0]?.value).toBe('B');
 	});
 
-	it('omits unmarked ports when the event feed slot is null', async () => {
+	it('omits unmarked ports when the event feed slot is null', () => {
 		const agent = paletteDefinition('agent', [
 			{ portId: 'prompt', direction: 'in' },
 		]);

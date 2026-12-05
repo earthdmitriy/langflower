@@ -64,8 +64,9 @@ export const typecheckPack = (
 		return emptyTypecheck();
 	}
 
-	// TODO(lint): unbound-method — ts.sys.readFile is passed as an unbound method reference.
-	const readResult = ts.readConfigFile(configPath, ts.sys.readFile);
+	const readResult = ts.readConfigFile(configPath, (file) =>
+		ts.sys.readFile(file),
+	);
 	if (readResult.error !== undefined) {
 		return {
 			byEntry: new Map(),

@@ -72,6 +72,7 @@ const selectedNode = {
 
 describe('LfInspectorPanelComponent groups', () => {
 	let fixture: ComponentFixture<LfInspectorPanelComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const activeGraph = signal<WorkflowPersistedGraph | null>(null);
 	let updateNode: Subject<{
 		readonly nodeId: string;
@@ -153,8 +154,7 @@ describe('LfInspectorPanelComponent groups', () => {
 
 	it('renders General open, collapsed groups closed, and keeps fields in the DOM', () => {
 		const details = Array.from<HTMLDetailsElement>(
-			// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
-			fixture.nativeElement.querySelectorAll('details'),
+			rootEl().querySelectorAll('details'),
 		);
 
 		expect(

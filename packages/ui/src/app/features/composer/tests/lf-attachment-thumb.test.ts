@@ -20,6 +20,7 @@ const png = () => new File(['x'], 'shot.png', { type: 'image/png' });
 
 describe('lf-attachment-thumb', () => {
 	let fixture: ComponentFixture<LfAttachmentThumbComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const created: string[] = [];
 	const revoked: string[] = [];
 
@@ -62,9 +63,7 @@ describe('lf-attachment-thumb', () => {
 		fixture.componentRef.setInput('file', png());
 		fixture.detectChanges();
 
-		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-		const img = fixture.nativeElement.querySelector('img');
-		// TODO(lint): no-unsafe-call — 3 findings in this file; call on an any value; needs a typed boundary.
+		const img = rootEl().querySelector('img');
 		expect(img?.getAttribute('src')).toBe(created[0]);
 
 		fixture.destroy();
@@ -78,9 +77,8 @@ describe('lf-attachment-thumb', () => {
 		);
 		fixture.detectChanges();
 
-		expect(fixture.nativeElement.querySelector('img')).toBeNull();
-		// TODO(lint): no-unsafe-member-access — value is any from an untyped source; needs a typed boundary.
-		expect(fixture.nativeElement.textContent).toContain('PDF');
+		expect(rootEl().querySelector('img')).toBeNull();
+		expect(rootEl().textContent).toContain('PDF');
 		expect(created).toEqual([]);
 	});
 
@@ -88,7 +86,7 @@ describe('lf-attachment-thumb', () => {
 		fixture.componentRef.setInput('file', png());
 		fixture.detectChanges();
 
-		fixture.nativeElement.querySelector('button').click();
+		rootEl().querySelector('button')!.click();
 		fixture.detectChanges();
 		const dialog = document.querySelector('lf-attachment-preview-dialog');
 		expect(dialog?.querySelector('[role="dialog"]')).not.toBeNull();

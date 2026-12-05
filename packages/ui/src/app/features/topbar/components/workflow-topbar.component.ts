@@ -225,11 +225,11 @@ import {
 						class="w-full"
 						[class.cursor-not-allowed]="navigationLocked()"
 					>
-						<!-- TODO(lint): template/role-has-required-aria — required ARIA attributes need values from component state; needs an a11y pass. -->
 						<button
 							type="button"
 							class="flex w-full items-center px-3 py-2 text-left text-sm font-medium text-zinc-900 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-100 dark:hover:bg-zinc-800"
 							role="option"
+							[attr.aria-selected]="false"
 							[disabled]="navigationLocked()"
 							(click)="createWorkflow()"
 						>

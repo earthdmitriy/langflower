@@ -236,18 +236,18 @@ export const connectMcpHttpClient = async (
 				};
 			}
 		},
-		// TODO(lint): require-await — 2 findings in this file; dropping async changes the Promise contract the caller relies on.
-		close: async () => {
+		close: () => {
 			closed = true;
+			return Promise.resolve();
 		},
 	};
 };
 
-const spawnLaunchProcess = async (options: {
+const spawnLaunchProcess = (options: {
 	readonly commandLine: string;
 	readonly cwd?: string;
 	readonly env?: Readonly<Record<string, string>>;
-}): Promise<{ readonly close: () => Promise<void> }> => {
+}): { readonly close: () => Promise<void> } => {
 	const child: ChildProcess = spawn(options.commandLine, [], {
 		cwd: options.cwd,
 		env: envWithShellComSpec({
@@ -297,7 +297,7 @@ export const connectMcpHttpWithOptionalLaunch = async (options: {
 	let launched: { readonly close: () => Promise<void> } | undefined;
 
 	if (options.command !== undefined && options.command.trim().length > 0) {
-		launched = await spawnLaunchProcess({
+		launched = spawnLaunchProcess({
 			commandLine: options.command.trim(),
 			...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
 			...(options.env !== undefined ? { env: options.env } : {}),
@@ -347,6 +347,10 @@ export const connectMcpHttpWithOptionalLaunch = async (options: {
 
 	throw lastError instanceof Error
 		? lastError
-		: // TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-			new Error(String(lastError ?? 'MCP HTTP connect failed'));
+		: new Error(
+				typeof lastError === 'string'
+					? lastError
+					: 'MCP HTTP connect failed',
+				{ cause: lastError },
+			);
 };

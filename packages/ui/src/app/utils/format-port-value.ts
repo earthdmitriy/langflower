@@ -15,7 +15,7 @@ const isCombineErrorTuple = (value: unknown): value is readonly unknown[] => {
 	}
 
 	return value.every(
-		(entry) =>
+		(entry: unknown) =>
 			entry === false ||
 			typeof entry === 'string' ||
 			entry instanceof Error ||
@@ -23,7 +23,6 @@ const isCombineErrorTuple = (value: unknown): value is readonly unknown[] => {
 			(typeof entry === 'object' &&
 				entry !== null &&
 				!Array.isArray(entry) &&
-				// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 				Object.keys(entry).length === 0),
 	);
 };
@@ -105,10 +104,18 @@ export const formatPortValue = (value: unknown): string => {
 		try {
 			return JSON.stringify(value, null, 2);
 		} catch {
-			// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
-			return String(value);
+			return Object.prototype.toString.call(value);
 		}
 	}
 
-	return String(value);
+	if (
+		typeof value === 'number' ||
+		typeof value === 'boolean' ||
+		typeof value === 'bigint' ||
+		typeof value === 'symbol'
+	) {
+		return String(value);
+	}
+
+	return '';
 };

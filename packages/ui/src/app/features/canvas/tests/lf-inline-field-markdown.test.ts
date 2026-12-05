@@ -36,6 +36,7 @@ function createRaw() {
 
 describe('lf-inline-field markdown', () => {
 	let fixture: ComponentFixture<LfNodePortRowComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
 	beforeAll(() => {
 		try {
@@ -81,12 +82,10 @@ describe('lf-inline-field markdown', () => {
 		fixture.componentRef.setInput('value', '**hello**');
 		fixture.detectChanges();
 
-		// TODO(lint): no-unsafe-call — 8 findings in this file; call on an any value; needs a typed boundary.
-		const preview = fixture.nativeElement.querySelector(
-			'.lf-inline-preview',
-		) as HTMLElement | null;
+		const preview =
+			rootEl().querySelector<HTMLElement>('.lf-inline-preview');
 		expect(preview).not.toBeNull();
-		expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+		expect(rootEl().querySelector('textarea')).toBeNull();
 		expect(preview?.innerHTML).toContain('<strong>hello</strong>');
 	});
 
@@ -94,33 +93,30 @@ describe('lf-inline-field markdown', () => {
 		fixture.componentRef.setInput('value', '');
 		fixture.detectChanges();
 
-		// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
-		expect(fixture.nativeElement.textContent).toContain('Write a hint…');
+		expect(rootEl().textContent).toContain('Write a hint…');
 	});
 
 	it('opens a textarea on click and returns to preview on blur', () => {
 		fixture.componentRef.setInput('value', '**hello**');
 		fixture.detectChanges();
 
-		const preview = fixture.nativeElement.querySelector(
+		const preview = rootEl().querySelector(
 			'.lf-inline-preview',
 		) as HTMLElement;
 		preview.click();
 		fixture.detectChanges();
 
-		const textarea = fixture.nativeElement.querySelector(
-			'textarea',
-		) as HTMLTextAreaElement | null;
+		const textarea =
+			rootEl().querySelector<HTMLTextAreaElement>('textarea');
 		expect(textarea).not.toBeNull();
 		expect(textarea?.value).toBe('**hello**');
 
 		textarea?.dispatchEvent(new Event('blur'));
 		fixture.detectChanges();
 
-		expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+		expect(rootEl().querySelector('textarea')).toBeNull();
 		expect(
-			fixture.nativeElement.querySelector('.lf-inline-preview')
-				?.innerHTML,
+			rootEl().querySelector('.lf-inline-preview')?.innerHTML,
 		).toContain('<strong>hello</strong>');
 	});
 
@@ -129,13 +125,13 @@ describe('lf-inline-field markdown', () => {
 		fixture.componentRef.setInput('disabled', true);
 		fixture.detectChanges();
 
-		const preview = fixture.nativeElement.querySelector(
+		const preview = rootEl().querySelector(
 			'.lf-inline-preview',
 		) as HTMLElement;
 		preview.click();
 		fixture.detectChanges();
 
-		expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+		expect(rootEl().querySelector('textarea')).toBeNull();
 		expect(preview.innerHTML).toContain('<strong>hello</strong>');
 	});
 });

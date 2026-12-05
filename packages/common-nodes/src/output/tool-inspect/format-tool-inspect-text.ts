@@ -30,9 +30,8 @@ const exampleFromSchema = (schema: unknown): unknown => {
 		return schema.enum[0];
 	}
 
-	const rawType = schema.type;
-	// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
-	const type = Array.isArray(rawType) ? rawType[0] : rawType;
+	const rawType: unknown = schema.type;
+	const type: unknown = Array.isArray(rawType) ? rawType[0] : rawType;
 
 	if (
 		type === 'object' ||
@@ -100,8 +99,7 @@ export const formatToolInspectText = (
 	toolIdFilter?: unknown,
 ): string => {
 	const handles = lastWinsToolHandles(wired);
-	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
-	const needle = String(toolIdFilter ?? '').trim();
+	const needle = typeof toolIdFilter === 'string' ? toolIdFilter.trim() : '';
 	const filtered =
 		needle.length === 0
 			? handles

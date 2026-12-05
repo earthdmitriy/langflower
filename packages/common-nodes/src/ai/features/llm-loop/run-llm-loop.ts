@@ -1426,8 +1426,7 @@ const prepareAndStream = <Chunk>(
 					}),
 				);
 				const streamPackets = observeProviderStream({
-					// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
-					createStream: async () => preparedResult.stream,
+					createStream: () => Promise.resolve(preparedResult.stream),
 					pause$,
 					cancel$,
 					idleTimeoutMs: options.recovery.streamIdleTimeoutMs,

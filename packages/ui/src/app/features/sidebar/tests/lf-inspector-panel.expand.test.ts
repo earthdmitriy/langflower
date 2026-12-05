@@ -76,6 +76,7 @@ const dialogTextarea = (): HTMLTextAreaElement => {
 
 describe('LfInspectorPanelComponent expand', () => {
 	let fixture: ComponentFixture<LfInspectorPanelComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	const activeGraph = signal<WorkflowPersistedGraph | null>(null);
 	let updateNode: Subject<{
 		readonly nodeId: string;
@@ -157,14 +158,12 @@ describe('LfInspectorPanelComponent expand', () => {
 
 	it('sends params from a panel textarea dialog', () => {
 		const spy = vi.spyOn(updateNode, 'next');
-		// TODO(lint): no-unsafe-assignment — 4 findings in this file; value is any from an untyped source; needs a typed boundary.
-		const buttons = fixture.nativeElement.querySelectorAll(
+		const buttons = rootEl().querySelectorAll<HTMLButtonElement>(
 			'button[aria-label="Expand"]',
 		);
 		expect(buttons).toHaveLength(2);
 
-		// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
-		buttons[0].click();
+		buttons[0]!.click();
 		fixture.detectChanges();
 
 		expect(document.body.textContent).toContain('System');
@@ -181,11 +180,11 @@ describe('LfInspectorPanelComponent expand', () => {
 
 	it('sends inputs from an input-port textarea dialog', () => {
 		const spy = vi.spyOn(updateNode, 'next');
-		const buttons = fixture.nativeElement.querySelectorAll(
+		const buttons = rootEl().querySelectorAll<HTMLButtonElement>(
 			'button[aria-label="Expand"]',
 		);
 
-		buttons[1].click();
+		buttons[1]!.click();
 		fixture.detectChanges();
 
 		expect(document.body.textContent).toContain('Prompt');
@@ -212,15 +211,14 @@ describe('LfInspectorPanelComponent expand', () => {
 		} as unknown as WorkflowPersistedGraph);
 		fixture.detectChanges();
 
-		const buttons = fixture.nativeElement.querySelectorAll(
+		const buttons = rootEl().querySelectorAll<HTMLButtonElement>(
 			'button[aria-label="Expand"]',
 		);
 		expect(buttons).toHaveLength(1);
 		expect(document.body.textContent).toContain('System');
 
-		const textareas = fixture.nativeElement.querySelectorAll('textarea');
-		// TODO(lint): no-unsafe-member-access — value is any from an untyped source; needs a typed boundary.
-		expect(textareas[1].disabled).toBe(true);
+		const textareas = rootEl().querySelectorAll('textarea');
+		expect(textareas[1]!.disabled).toBe(true);
 
 		const spy = vi.spyOn(updateNode, 'next');
 		fixture.componentInstance.onInputChange('prompt', 'wired overwrite');

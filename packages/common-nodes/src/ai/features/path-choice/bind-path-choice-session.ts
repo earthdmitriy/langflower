@@ -38,6 +38,7 @@ import {
 	runPathChoiceToolLoop,
 	type ReviewLoopChunk,
 } from './run-reactive-path-choice-loop.js';
+import { promptText } from '../prompt/prompt-text.js';
 
 type PathChoiceChunk =
 	| Exclude<ReviewLoopChunk, { kind: 'accept' }>
@@ -239,18 +240,14 @@ export const bindPathChoiceSession = (
 			appendUserFeedbackToHistory: false,
 			session: undefined,
 		}),
-		(context, turnPayload, history) =>
-			withTurnActivity(
+		(context, turnPayload, history) => {
+			const feedbackText = promptText(turnPayload);
+			return withTurnActivity(
 				context.foreman !== undefined,
-				// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
-				{ source: 'feedback', text: String(turnPayload ?? '') },
-				runPathChoiceTurn(
-					context,
-					String(turnPayload ?? ''),
-					history,
-					options,
-				),
-			),
+				{ source: 'feedback', text: feedbackText },
+				runPathChoiceTurn(context, feedbackText, history, options),
+			);
+		},
 		{ primeTurn0: false },
 	);
 

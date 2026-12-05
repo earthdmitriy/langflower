@@ -91,6 +91,7 @@ const sessionSnapshot = {
 
 describe('EditorShellComponent palette chrome', () => {
 	let fixture: ComponentFixture<EditorShellComponent>;
+	const rootEl = (): HTMLElement => fixture.nativeElement as HTMLElement;
 	let paletteVisible$: BehaviorSubject<boolean>;
 	let connectionStatus$: BehaviorSubject<string>;
 	let requestShow: ReturnType<typeof vi.fn>;
@@ -187,12 +188,9 @@ describe('EditorShellComponent palette chrome', () => {
 	});
 
 	it('shows the left palette aside while visible', () => {
+		expect(rootEl().querySelector('lf-palette-sidebar')).not.toBeNull();
 		expect(
-			// TODO(lint): no-unsafe-call — 9 findings in this file; call on an any value; needs a typed boundary.
-			fixture.nativeElement.querySelector('lf-palette-sidebar'),
-		).not.toBeNull();
-		expect(
-			fixture.nativeElement.querySelector('[aria-label="Show palette"]'),
+			rootEl().querySelector('[aria-label="Show palette"]'),
 		).toBeNull();
 	});
 
@@ -200,27 +198,21 @@ describe('EditorShellComponent palette chrome', () => {
 		paletteVisible$.next(false);
 		fixture.detectChanges();
 
+		expect(rootEl().querySelector('lf-palette-sidebar')).toBeNull();
 		expect(
-			fixture.nativeElement.querySelector('lf-palette-sidebar'),
-		).toBeNull();
-		expect(
-			fixture.nativeElement.querySelector(
-				'[aria-label="Resize left sidebar"]',
-			),
+			rootEl().querySelector('[aria-label="Resize left sidebar"]'),
 		).toBeNull();
 
-		const show = fixture.nativeElement.querySelector(
+		const show = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-label="Show palette"]',
-		) as HTMLButtonElement | null;
+		);
 		expect(show).not.toBeNull();
 		show?.click();
 		expect(requestShow).toHaveBeenCalledOnce();
 	});
 
 	it('shows connection text only while not connected', () => {
-		const status = fixture.nativeElement.querySelector(
-			'[role="status"]',
-		) as HTMLElement | null;
+		const status = rootEl().querySelector<HTMLElement>('[role="status"]');
 		expect(status?.getAttribute('aria-label')).toBe(
 			'Connection status: connected',
 		);
@@ -234,18 +226,18 @@ describe('EditorShellComponent palette chrome', () => {
 	});
 
 	it('shows the product mark from the asset', () => {
-		const mark = fixture.nativeElement.querySelector(
+		const mark = rootEl().querySelector<HTMLImageElement>(
 			'img[alt="Langflower"]',
-		) as HTMLImageElement | null;
+		);
 		expect(mark?.getAttribute('src')).toBe('assets/langflower-mark.svg');
 		expect(mark?.className).toContain('h-6');
-		expect(fixture.nativeElement.querySelector('h1')).toBeNull();
+		expect(rootEl().querySelector('h1')).toBeNull();
 	});
 
 	it('uses a sun icon to leave dark theme', () => {
-		const theme = fixture.nativeElement.querySelector(
+		const theme = rootEl().querySelector<HTMLButtonElement>(
 			'[aria-label="Switch to light theme"]',
-		) as HTMLButtonElement | null;
+		);
 		expect(theme).toBeInstanceOf(HTMLButtonElement);
 		expect(theme?.textContent?.trim()).toBe('');
 		expect(theme?.querySelector('svg')).toBeInstanceOf(SVGElement);

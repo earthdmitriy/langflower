@@ -16,14 +16,18 @@ type SdkReasoningEffort = Exclude<OpenAI.ReasoningEffort, null>;
 
 type MissingSdkEffort = Exclude<SdkReasoningEffort, ReasoningEffortValue>;
 
+/** Fails typecheck unless `T` is `never`. */
+type AssertNever<T extends never> = T;
+
+/** Fails typecheck when the SDK has an effort this list lacks. */
+type _SdkEffortsCovered = AssertNever<MissingSdkEffort>;
+
 /**
  * Inspector / request values for `reasoning_effort`. The `satisfies` clause
- * fails typecheck when this list drifts from `OpenAI.ReasoningEffort`.
+ * fails typecheck when this list has an effort the SDK lacks.
  */
 export const REASONING_EFFORT_VALUES =
-	REASONING_EFFORT_VALUE_LIST satisfies readonly SdkReasoningEffort[] &
-		// TODO(lint): no-redundant-type-constituents — unknown inside a conditional type is deliberate; needs a type redesign.
-		([MissingSdkEffort] extends [never] ? unknown : never);
+	REASONING_EFFORT_VALUE_LIST satisfies readonly SdkReasoningEffort[];
 
 export const normalizeReasoningEffort = (
 	value: unknown,

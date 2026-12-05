@@ -99,31 +99,31 @@ node build/verify.mjs --quick
 
 ## Command map
 
-| Task                 | Command                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| Full build (ordered) | `bash build/run.sh build-all`                                                                     |
-| Build shared only    | `bash build/run.sh build-shared`                                                                  |
-| Build server only    | `bash build/run.sh build-server`                                                                  |
-| Build UI only        | `bash build/run.sh build-ui`                                                                      |
-| Build CLI only       | `bash build/run.sh build-cli`                                                                     |
-| Build one package    | `bash build/run.sh build-package <shared\|server\|ui\|cli> [script]`                              |
-| Typecheck all        | `bash build/run.sh typecheck`                                                                     |
-| Clean artifacts      | `bash build/run.sh clean`                                                                         |
-| Wipe deps + lockfile | `bash build/run.sh cleanup` or `npm run cleanup:install`                                          |
-| Install deps         | `bash build/run.sh install`                                                                       |
-| Format (Prettier)    | `bash build/run.sh format` (changed files; `--all` for the tree)                                  |
-| Format check         | `bash build/run.sh format --check` (add `--all` to check the tree)                                |
-| Lint (ESLint)        | `bash build/run.sh lint`                                                                          |
-| Lint fix             | `bash build/run.sh lint --fix`                                                                    |
-| Test (all)           | `bash build/run.sh test`                                                                          |
-| Unit tests only      | `bash build/run.sh test --unit`                                                                   |
-| Docs boundaries      | `bash build/run.sh test --docs-boundaries`                                                        |
-| Integration tests    | `bash build/run.sh test --integration`                                                            |
-| Test watch           | `bash build/run.sh test --watch`                                                                  |
-| Verify (recommended) | `bash build/run.sh verify` — build + unit + docs-boundaries + integration; does **not** typecheck |
-| Verify (quick)       | `bash build/run.sh verify --quick` — build + unit only                                            |
-| Dead code list       | `node build/dead-code.mjs` or `npm run check:dead-code`                                           |
-| Orphan exports only  | `node build/check-exports.mjs` (included in `verify`)                                             |
+| Task                 | Command                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| Full build (ordered) | `bash build/run.sh build-all`                                                                            |
+| Build shared only    | `bash build/run.sh build-shared`                                                                         |
+| Build server only    | `bash build/run.sh build-server`                                                                         |
+| Build UI only        | `bash build/run.sh build-ui`                                                                             |
+| Build CLI only       | `bash build/run.sh build-cli`                                                                            |
+| Build one package    | `bash build/run.sh build-package <shared\|server\|ui\|cli> [script]`                                     |
+| Typecheck all        | `bash build/run.sh typecheck`                                                                            |
+| Clean artifacts      | `bash build/run.sh clean`                                                                                |
+| Wipe deps + lockfile | `bash build/run.sh cleanup` or `npm run cleanup:install`                                                 |
+| Install deps         | `bash build/run.sh install`                                                                              |
+| Format (Prettier)    | `bash build/run.sh format` (changed files; `--all` for the tree)                                         |
+| Format check         | `bash build/run.sh format --check` (add `--all` to check the tree)                                       |
+| Lint (ESLint)        | `bash build/run.sh lint`                                                                                 |
+| Lint fix             | `bash build/run.sh lint --fix`                                                                           |
+| Test (all)           | `bash build/run.sh test`                                                                                 |
+| Unit tests only      | `bash build/run.sh test --unit`                                                                          |
+| Docs boundaries      | `bash build/run.sh test --docs-boundaries`                                                               |
+| Integration tests    | `bash build/run.sh test --integration`                                                                   |
+| Test watch           | `bash build/run.sh test --watch`                                                                         |
+| Verify (recommended) | `bash build/run.sh verify` — build + lint + unit + docs-boundaries + integration; does **not** typecheck |
+| Verify (quick)       | `bash build/run.sh verify --quick` — build + unit only                                                   |
+| Dead code list       | `node build/dead-code.mjs` or `npm run check:dead-code`                                                  |
+| Orphan exports only  | `node build/check-exports.mjs` (included in `verify`)                                                    |
 
 Build order: **shared → server → ui → cli**.
 

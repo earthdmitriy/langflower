@@ -4,6 +4,7 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { defaultWsBridgeCodec } from './bridge-codec.js';
 import { decodeInboundFrame } from './bridge-frame.js';
+import { decodeRawData } from './decode-raw-data.js';
 import {
 	completeSubjects,
 	createSubjectMap,
@@ -151,8 +152,7 @@ export function createServer<C extends WsBridgeConfig>(
 			const frame = decodeInboundFrame(
 				config,
 				codec,
-				// TODO(lint): no-base-to-string — ws RawData union is stringified via String(); a Buffer/ArrayBuffer-aware decode is needed instead.
-				String(raw),
+				decodeRawData(raw),
 				'fromClientToServer',
 			);
 

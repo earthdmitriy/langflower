@@ -57,7 +57,7 @@ import {
 	`,
 })
 export class LfHoverTipComponent {
-	private readonly host = inject(ElementRef<HTMLElement>);
+	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
 	/** Tooltip copy; empty string hides the tip. */
 	readonly tip = input.required<string>();
@@ -85,7 +85,6 @@ export class LfHoverTipComponent {
 	protected placeTip(): void {
 		this.tipStyle.set(
 			hoverTipStyle(
-				// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 				this.host.nativeElement.getBoundingClientRect(),
 				this.side(),
 				this.align(),
