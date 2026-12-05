@@ -107,6 +107,88 @@ describe('editWorkflow', () => {
 		expect((await saved('open'))?.graph.nodes).toHaveLength(1);
 	});
 
+	it('keeps the ids it reports, and the planned wire ids', async () => {
+		const result = await editWorkflow(deps, {
+			edits: [
+				{ op: 'addNode', ref: 'show', type: 'common-preview' },
+				{ op: 'addWire', from: 'Text.value', to: 'show.input' },
+			],
+		});
+
+		const reported = /show = (\S+)/.exec(result.text)?.[1];
+		const graph = deps.session.activeWorkflow?.graph;
+		expect(graph?.nodes.map((node) => node.id)).toContain(reported);
+		expect(graph?.edges.map((edge) => edge.edgeId)).toEqual(
+			deps.session.runtime.editor.getEdges().map((edge) => edge.edgeId),
+		);
+		expect(graph?.edges[0]?.toNodeId).toBe(reported);
+	});
+
+	it('swaps only the node whose input values change', async () => {
+		await editWorkflow(deps, {
+			edits: [{ op: 'addNode', ref: 'show', type: 'common-preview' }],
+		});
+		const editor = deps.session.runtime.editor;
+		const [text, show] = ['text', 'show'].map((label) =>
+			editor
+				.getNodes()
+				.find((node) =>
+					label === 'text'
+						? node.nodeId === 'text'
+						: node.nodeId !== 'text',
+				),
+		);
+
+		const result = await editWorkflow(deps, {
+			edits: [
+				{ op: 'updateNode', node: 'Text', inputs: { value: 'new' } },
+			],
+		});
+
+		expect(result.ok).toBe(true);
+		expect(editor.getNode(text!.nodeId)).not.toBe(text);
+		expect(editor.getNode(show!.nodeId)).toBe(show);
+		expect(
+			deps.session.activeWorkflow?.graph.nodes.find(
+				(node) => node.id === 'text',
+			)?.inputs,
+		).toEqual({ value: 'new' });
+	});
+
+	it('replaces a wire into a single input in one batch', async () => {
+		await editWorkflow(deps, {
+			edits: [
+				{ op: 'addNode', ref: 'show', type: 'common-preview' },
+				{
+					op: 'addNode',
+					ref: 'other',
+					type: 'common-string',
+					label: 'Other',
+				},
+				{ op: 'addWire', from: 'Text.value', to: 'show.input' },
+			],
+		});
+		const show = deps.session.activeWorkflow?.graph.nodes.find(
+			(node) => node.type === 'common-preview',
+		);
+
+		const result = await editWorkflow(deps, {
+			edits: [
+				{
+					op: 'removeWire',
+					from: 'Text.value',
+					to: `${show!.id}.input`,
+				},
+				{ op: 'addWire', from: 'Other.value', to: `${show!.id}.input` },
+			],
+		});
+
+		expect(result.ok).toBe(true);
+		const edges = deps.session.runtime.editor.getEdges();
+		expect(edges).toHaveLength(1);
+		expect(edges[0]?.fromNodeId).not.toBe('text');
+	});
+
 	it('changes nothing when one edit fails', async () => {
 		const result = await editWorkflow(deps, {
 			edits: [

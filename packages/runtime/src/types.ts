@@ -403,7 +403,8 @@ export type RuntimeLiveEdit = {
 
 /**
  * One batch of graph changes, applied in this order: add nodes → swap nodes →
- * remove nodes → remove edges → add edges. All or nothing; see
+ * remove edges → remove nodes → add edges. A removed node splices only the
+ * wires it still has. All or nothing; see
  * {@link RuntimeEditorApi.apply}.
  */
 export type RuntimeGraphEdit = {

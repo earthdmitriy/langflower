@@ -262,7 +262,11 @@ export const wireEditorHandlers = (
 				session.runtime.editor.getEdges().map((edge) => edge.edgeId),
 			);
 
-			const delta = applyEditorRemoveNode(session, raw.payload as NodeId);
+			const delta = applyEditorRemoveNode(
+				session,
+				raw.payload as NodeId,
+				context.resolveDefinition,
+			);
 
 			bridgeEmit(bridge, 'editor.deleteNodes', delta);
 

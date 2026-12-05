@@ -60,15 +60,16 @@ const applySteps = (
 		}
 	}
 
-	for (const nodeId of edit.removeNodes ?? []) {
-		if (!steps.removeNode(nodeId)) {
-			return `There is no node ${nodeId}.`;
-		}
-	}
-
+	// Edges first: a node whose wires were all removed leaves no splice.
 	for (const edgeId of edit.removeEdges ?? []) {
 		if (!steps.removeEdge(edgeId)) {
 			return `There is no edge ${edgeId}.`;
+		}
+	}
+
+	for (const nodeId of edit.removeNodes ?? []) {
+		if (!steps.removeNode(nodeId)) {
+			return `There is no node ${nodeId}.`;
 		}
 	}
 

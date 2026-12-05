@@ -236,7 +236,8 @@ To change the wiring of an active run, call `RuntimeRunner.applyLiveEdit`
 Every graph change goes through `editor.apply(edit, { whileLocked?, check? })`;
 the single-step methods above are one-step edits through it. The transaction
 (`graph-transaction.ts`) runs over the editor's raw steps: add nodes → swap
-nodes → remove nodes → remove edges → add edges. It snapshots the graph,
+nodes → remove edges → remove nodes → add edges, so a removed node splices only
+the wires the edit left it. It snapshots the graph,
 applies the steps, then settles once: wires whose types no longer match the
 final graph are dropped. It compares the graph with the snapshot, runs the
 caller's `check` on that difference, then keeps it or restores the snapshot

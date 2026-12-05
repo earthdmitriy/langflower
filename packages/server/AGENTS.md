@@ -100,18 +100,28 @@ algorithm does not live here. The Langflower Tools RPC
 (`bridge/langflower-tools-rpc.ts`) injects the same intent in-process.
 Arrange changes positions only, so it also runs during a run.
 
-**Live tool edits.** `apply-editor-mutation.ts` refuses edits during a run, except
-two that agents read from the live graph: adding a self-contained tool pack, and
-adding or removing an agent's `tools` wire (`@langflower/shared/workflow/live-tool-edit`,
-also used by the canvas).
+**One edit path.** Every change to the open workflow goes through
+`applySessionGraphEdit` (`workflow/apply-editor-mutation.ts`): run policy →
+runtime instances → one `editor.apply` transaction → the saved workflow follows
+the editor. All or nothing. The canvas composers (`applyEditorAddNode`,
+`…AddEdge`, `…Paste`, `…UpdateNode`, `…RemoveEdge`, `…RemoveNode`) and the
+custom-node hot swap only build a batch for it. A changed input value swaps
+that one node's instance; settings alone change the saved node only.
+
+**Live tool edits.** The run policy in `applySessionGraphEdit` refuses graph
+edits during a run, except two that agents read from the live graph: adding a
+self-contained tool pack, and adding or removing an agent's `tools` wire
+(`@langflower/shared/workflow/live-tool-edit`, also used by the canvas).
+Settings may change; they apply at the next start.
 
 **Workflow editing tools.** `workflow/edit/` serves the Langflower Tools
 `list_workflows`, `read_workflow`, `describe_node_types` and `edit_workflow`.
 `parseWorkflowEdits` checks the batch shape; `planWorkflowEdits` checks every
 edit on a scratch `RuntimeEditor` (the canvas checks plus the run rules) and
 returns a reason per failure; `editWorkflow` then writes the file of a workflow
-that is not open, or applies the edits to the open one through the
-`applyEditor*` composers. Nothing changes unless every edit passes. The RPC
+that is not open, or sends the open one the difference between its graph and
+the checked one as one `applySessionGraphEdit`, with the planner's node and
+wire ids. Nothing changes unless every edit passes. The RPC
 broadcasts the open workflow's diff to every tab, then `editor.fit`.
 `tryNode` (`workflow/edit/try-node.ts`) serves `try_node`: a private instance of
 one custom node with a context from `buildExecutionContext`, never added to the

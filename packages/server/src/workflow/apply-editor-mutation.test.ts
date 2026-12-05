@@ -323,6 +323,43 @@ describe('applyEditorPaste', () => {
 		expect(session.currentStatus).toBe('dirty');
 	});
 
+	it('pastes nothing when one wire does not fit', () => {
+		const session = new LangflowerSession();
+		seedActiveWorkflow(session, []);
+
+		const result = applyEditorPaste(
+			session,
+			{
+				nodes: [
+					{
+						clientId: 'tmp-src',
+						type: 'common-string',
+						position: { x: 0, y: 0 },
+					},
+					{
+						clientId: 'tmp-sink',
+						type: 'common-preview',
+						position: { x: 240, y: 0 },
+					},
+				],
+				edges: [
+					{
+						fromClientId: 'tmp-src',
+						fromPort: ['value', 0],
+						toClientId: 'tmp-sink',
+						toPort: ['nope', 0],
+					},
+				],
+			},
+			resolveDefinition,
+		);
+
+		expect(result).toEqual({ nodes: [], edges: [] });
+		expect(session.runtime.editor.getNodes()).toHaveLength(0);
+		expect(session.activeWorkflow?.graph.nodes).toEqual([]);
+		expect(session.currentStatus).toBe('pristine');
+	});
+
 	it('returns empty when graph is locked', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, []);

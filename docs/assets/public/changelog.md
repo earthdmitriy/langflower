@@ -37,6 +37,10 @@ What changed in each version of the `langflower` npm package. The
 - An object wired into an agent's prompt, feedback or observation input is no
   longer sent to the model as `[object Object]`; it is left out. Numbers and
   booleans still arrive as text.
+- A workflow edit by an agent applies completely or not at all; it no longer
+  stops halfway. A paste whose wires do not fit adds nothing.
+- Changing a node's input value on the canvas no longer drops wires of other
+  nodes whose types no longer matched; only the changed node is rebuilt.
 
 ## 0.5.0 (2026-12-03)
 

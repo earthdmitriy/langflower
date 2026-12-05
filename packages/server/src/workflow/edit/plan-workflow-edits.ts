@@ -29,24 +29,17 @@ export type EditTarget = 'file' | 'idle' | 'running';
 
 type Endpoints = Omit<RuntimeEdge, 'edgeId'>;
 
-/** A checked edit. Node ids are those of the scratch graph. */
+/**
+ * A checked edit, for the result text. The change itself is the planned
+ * `graph`; new nodes keep the ids they have there.
+ */
 export type PlannedEdit = { readonly summary: string } & (
 	| {
 			readonly op: 'addNode';
 			readonly nodeId: string;
 			readonly ref: string;
-			readonly payload: EditorAddNodeRequestedPayload;
 	  }
-	| {
-			readonly op: 'updateNode';
-			readonly nodeId: string;
-			readonly params?: Readonly<Record<string, unknown>>;
-			readonly inputs?: Readonly<Record<string, unknown>>;
-			readonly label?: string;
-	  }
-	| { readonly op: 'removeNode'; readonly nodeId: string }
-	| { readonly op: 'addWire'; readonly edge: Endpoints }
-	| { readonly op: 'removeWire'; readonly edges: readonly Endpoints[] }
+	| { readonly op: 'updateNode' | 'removeNode' | 'addWire' | 'removeWire' }
 );
 
 export type EditPlan =
@@ -449,7 +442,6 @@ export const planWorkflowEdits = (options: {
 					op: 'addNode',
 					nodeId: persisted.id,
 					ref: edit.ref,
-					payload,
 					summary: `added ${titleOf(persisted)} (${edit.type}) as "${edit.ref}"`,
 				});
 				return;
@@ -506,10 +498,6 @@ export const planWorkflowEdits = (options: {
 				});
 				planned.push({
 					op: 'updateNode',
-					nodeId: node.id,
-					...(params !== undefined ? { params } : {}),
-					...(inputs !== undefined ? { inputs } : {}),
-					...(label !== undefined ? { label } : {}),
 					summary: `updated ${titleOf(node)}${
 						running && params !== undefined
 							? ' (settings apply at the next start)'
@@ -534,7 +522,6 @@ export const planWorkflowEdits = (options: {
 				nodes.delete(node.id);
 				planned.push({
 					op: 'removeNode',
-					nodeId: node.id,
 					summary: `removed ${titleOf(node)} and its wires`,
 				});
 				return;
@@ -616,7 +603,6 @@ export const planWorkflowEdits = (options: {
 
 				planned.push({
 					op: 'addWire',
-					edge,
 					summary: `wired ${wireText(edge)}${running ? ' (live now)' : ''}`,
 				});
 				return;
@@ -661,7 +647,6 @@ export const planWorkflowEdits = (options: {
 				matches.forEach((edge) => scratch.removeEdge(edge.edgeId));
 				planned.push({
 					op: 'removeWire',
-					edges: matches,
 					summary: `removed ${matches.map(wireText).join(', ')}${running ? ' (live now)' : ''}`,
 				});
 				return;

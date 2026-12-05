@@ -175,7 +175,9 @@ A second gate goes between the first one and the next node. The user can do the 
 on the canvas.
 
 What the runner must learn: **insert a node after an output during a run.** This is
-its own epic: [Runtime live rewiring](runtime-live-rewiring.md). General
+its own epic: [Runtime live rewiring](runtime-live-rewiring.md). Its step 4a gave the
+server one edit path: every change to the open workflow is one transaction, so a
+gate insert can go to the runner as one batch. General
 enough for any check, still far short of phase 3.
 
 - The new node's inputs take existing outputs and do not get their last value again.

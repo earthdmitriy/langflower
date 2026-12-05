@@ -7,7 +7,7 @@ status: current
 
 # Runtime live rewiring — add nodes and wires to a running graph
 
-**Status:** steps 1–3 done. `RuntimeRunner.applyLiveEdit` adds nodes and wires
+**Status:** steps 1–3 and 4a done. `RuntimeRunner.applyLiveEdit` adds nodes and wires
 to an active run; proven by
 [runtime-live-edit.test.ts](../../../../packages/runtime/src/runtime-live-edit.test.ts)
 and [live-gate.workflow.test.ts](../../../../packages/runtime/src/testing/workflows/live-gate.workflow.test.ts).
@@ -68,7 +68,7 @@ runner.applyLiveEdit({ addNodes?, removeEdges?, addEdges? }): RuntimeLiveEditRes
    `replaceEdge`, `swapNode`, `removeNode` and `removeEdge` are one-step edits
    through it, so there is one edit path. The transaction
    (`graph-transaction.ts`) runs over the editor's raw steps: snapshot → add /
-   swap / remove nodes, remove / add edges → settle once (drop wires whose types
+   swap nodes, remove edges, remove nodes, add edges → settle once (drop wires whose types
    no longer match the final graph) → compare with the snapshot → the caller's
    check → keep, or restore with the same edge ids. The difference includes the
    editor's own drops and a removed node's splices. The live edit
@@ -97,6 +97,16 @@ wiring.
    `fail` as the agent's feedback, a second gate after the first, interrupt and
    the next start.
 4. **Hand-off** — Live edit 1d calls `applyLiveEdit` from the server.
+    - 4a. **One server edit path** — done: every change to the open workflow
+      is one `applySessionGraphEdit` (`apply-editor-mutation.ts`): run policy →
+      runtime instances → one `editor.apply` → the saved workflow follows.
+      Canvas composers and the custom-node hot swap build batches for it;
+      `edit_workflow` sends the difference between the open graph and the
+      planner's checked graph, with its ids. No replay, no id mapping, no
+      partial apply. A changed input value swaps one node instead of rebinding
+      the whole graph. The transaction now removes edges before nodes, so a
+      node removed with its wires leaves no splice.
+    - 4b. Gate inserts during a run go through `applyLiveEdit`.
 
 ## Open questions
 
@@ -118,12 +128,9 @@ wiring.
    node whose tool call asked for the edit.
 6. Answered: the transaction restores side removals on a refusal and unwires
    them on success.
-7. The server still sends one step at a time (each a one-step transaction): canvas edits and
-   Live edit 1a (`apply-editor-mutation.ts`), and `edit_workflow`, which checks
-   on a scratch editor, then replays on the real one and can stop halfway. In
-   1d the server sends batches to `editor.apply` (or `applyLiveEdit` during a
-   run): no scratch replay, no id mapping, no partial
-   apply. Single adds and removals are one-step edits. Open: tool wires carry
+7. Answered for idle edits (step 4a): the server sends one batch per change.
+   Running edits still go to `editor.apply` as graph-only changes, as in Live
+   edit 1a. Open for 4b: tool wires carry
    state (tool handles), not events. Agents read tool wires from the live graph
    today; if a tool pack's handle must also reach the agent's `tools` input,
    fresh-only wiring would drop it, and such wires need a "replay last value"

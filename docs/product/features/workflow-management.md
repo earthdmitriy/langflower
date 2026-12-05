@@ -108,7 +108,8 @@ automatically reloaded the next time the project is opened.
   § Workflow Topbar, and [docs/architecture/ARCHITECTURE.md](../../architecture/ARCHITECTURE.md) §
   Workflow management / § State sync.
 - Canvas edit → server graph mutation path:
-  `packages/server/src/workflow/apply-editor-mutation.ts`.
+  `packages/server/src/workflow/apply-editor-mutation.ts`; every edit is one
+  `applySessionGraphEdit` transaction.
 - Workflow file CRUD on disk: `packages/server/src/workflow/workflow.service.ts`
   (files under `<project>/.langflower/workflows/`). `save()` accepts an
   optional `previousWorkflowId`: passing it deletes the old file after writing

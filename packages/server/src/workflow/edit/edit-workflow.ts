@@ -8,13 +8,10 @@ import { arrangeWorkflow } from '@langflower/shared/workflow/arrange/arrange-wor
 import type { ArrangeCatalog } from '@langflower/shared/workflow/arrange/arrange-types.js';
 import type { LangflowerSession } from '../../session/langflower-session.js';
 import {
-	applyEditorAddEdge,
-	applyEditorAddNode,
 	applyEditorArrange,
-	applyEditorRemoveEdge,
-	applyEditorRemoveNode,
-	applyEditorUpdateNode,
+	applySessionGraphEdit,
 	isRunActive,
+	type SessionGraphEdit,
 } from '../apply-editor-mutation.js';
 import type { ResolveNodeDefinition } from '../workflow-document.js';
 import { allocateWorkflowId, slugifyWorkflowId } from '../workflow-id.js';
@@ -148,95 +145,39 @@ export const resolveWorkflow = async (
 		: { ok: false, message: loaded.message };
 };
 
-/** Apply checked edits through the canvas composers, so tabs and runs see them. */
-const applyToOpenWorkflow = (
-	deps: WorkflowToolDeps,
-	edits: readonly PlannedEdit[],
-):
-	| { readonly ok: true; readonly ids: ReadonlyMap<string, string> }
-	| { readonly ok: false; readonly summary: string } => {
-	const { session, resolveDefinition } = deps;
-	const ids = new Map<string, string>();
-	const real = (nodeId: string): NodeId =>
-		(ids.get(nodeId) ?? nodeId) as NodeId;
+const sameJson = (left: unknown, right: unknown): boolean =>
+	JSON.stringify(left) === JSON.stringify(right);
 
-	const applyOne = (edit: PlannedEdit): boolean => {
-		switch (edit.op) {
-			case 'addNode': {
-				const [node] = applyEditorAddNode(
-					session,
-					edit.payload,
-					resolveDefinition,
-				);
-				if (node !== undefined) {
-					ids.set(edit.nodeId, node.id);
-				}
-				return node !== undefined;
-			}
-			case 'updateNode':
-				return (
-					applyEditorUpdateNode(
-						session,
-						{
-							nodeId: real(edit.nodeId),
-							...(edit.params !== undefined
-								? { params: edit.params }
-								: {}),
-							...(edit.inputs !== undefined
-								? { inputs: edit.inputs }
-								: {}),
-							...(edit.label !== undefined
-								? { ui: { label: edit.label } }
-								: {}),
-						},
-						resolveDefinition,
-					).length > 0
-				);
-			case 'removeNode':
-				return (
-					applyEditorRemoveNode(session, real(edit.nodeId)).length > 0
-				);
-			case 'addWire':
-				return (
-					applyEditorAddEdge(
-						session,
-						{
-							...edit.edge,
-							fromNodeId: real(edit.edge.fromNodeId),
-							toNodeId: real(edit.edge.toNodeId),
-						},
-						resolveDefinition,
-					).added.length > 0
-				);
-			case 'removeWire':
-				return edit.edges.every((wire) => {
-					const found = session.runtime.editor
-						.getEdges()
-						.find(
-							(edge) =>
-								edge.fromNodeId === real(wire.fromNodeId) &&
-								edge.fromPort[0] === wire.fromPort[0] &&
-								edge.toNodeId === real(wire.toNodeId) &&
-								edge.toPort[0] === wire.toPort[0] &&
-								edge.toPort[1] === wire.toPort[1],
-						);
-					return (
-						found !== undefined &&
-						applyEditorRemoveEdge(
-							session,
-							found.edgeId,
-							resolveDefinition,
-						).length > 0
-					);
-				});
-		}
+/**
+ * The checked graph as one edit of the open one. Ids carry over, so new nodes
+ * and wires keep the ids the planner gave them. A removed node loses its wires
+ * first, so the planner's own splices arrive as added wires.
+ */
+const editToReach = (
+	before: WorkflowPersistedGraph,
+	after: WorkflowPersistedGraph,
+): SessionGraphEdit => {
+	const beforeNodes = new Map(before.nodes.map((node) => [node.id, node]));
+	const afterNodeIds = new Set(after.nodes.map((node) => node.id));
+	const beforeEdgeIds = new Set(before.edges.map((edge) => edge.edgeId));
+	const afterEdgeIds = new Set(after.edges.map((edge) => edge.edgeId));
+
+	return {
+		addNodes: after.nodes.filter((node) => !beforeNodes.has(node.id)),
+		updateNodes: after.nodes.flatMap((node) => {
+			const old = beforeNodes.get(node.id);
+			return old === undefined || sameJson(old, node)
+				? []
+				: [{ node, rebind: !sameJson(old.inputs, node.inputs) }];
+		}),
+		removeNodes: before.nodes
+			.filter((node) => !afterNodeIds.has(node.id))
+			.map((node) => node.id as NodeId),
+		removeEdges: before.edges
+			.filter((edge) => !afterEdgeIds.has(edge.edgeId))
+			.map((edge) => edge.edgeId),
+		addEdges: after.edges.filter((edge) => !beforeEdgeIds.has(edge.edgeId)),
 	};
-
-	const broken = edits.find((edit) => !applyOne(edit));
-
-	return broken === undefined
-		? { ok: true, ids }
-		: { ok: false, summary: broken.summary };
 };
 
 const arrangeGraph = (
@@ -255,12 +196,9 @@ const arrangeGraph = (
 	return arranged.ok ? arranged.graph : graph;
 };
 
-const newIdsLine = (
-	edits: readonly PlannedEdit[],
-	idOf: (nodeId: string) => string,
-): readonly string[] => {
+const newIdsLine = (edits: readonly PlannedEdit[]): readonly string[] => {
 	const added = edits.flatMap((edit) =>
-		edit.op === 'addNode' ? [`${edit.ref} = ${idOf(edit.nodeId)}`] : [],
+		edit.op === 'addNode' ? [`${edit.ref} = ${edit.nodeId}`] : [],
 	);
 	return added.length > 0 ? [`New node ids: ${added.join(', ')}`] : [];
 };
@@ -338,35 +276,34 @@ export const editWorkflow = async (
 					text: [
 						`${workflow.created ? 'Created' : 'Saved'} "${name}" (${workflow.document.workflowId}):`,
 						...lines,
-						...newIdsLine(plan.edits, (nodeId) => nodeId),
+						...newIdsLine(plan.edits),
 					].join('\n'),
 				}
 			: failed(`Nothing changed. ${saved.message}`);
 	}
 
-	// 4b. The open workflow: the same paths as canvas edits
-	const applied = applyToOpenWorkflow(deps, plan.edits);
+	// 4b. The open workflow: one edit, the same path as canvas edits
+	const applied = applySessionGraphEdit(
+		deps.session,
+		editToReach(workflow.document.graph, plan.graph),
+		deps.resolveDefinition,
+	);
+
+	if (!applied.ok) {
+		return failed(`Nothing changed. ${applied.reason}`);
+	}
 
 	if (changesLayout(plan.edits)) {
 		applyEditorArrange(deps.session, deps.resolveDefinition);
 	}
 
-	return applied.ok
-		? {
-				ok: true,
-				openChanged: true,
-				text: [
-					`Changed the open workflow "${name}"${target === 'running' ? ' during its run' : ''}. Not saved; the user saves it.`,
-					...lines,
-					...newIdsLine(
-						plan.edits,
-						(nodeId) => applied.ids.get(nodeId) ?? nodeId,
-					),
-				].join('\n'),
-			}
-		: {
-				ok: false,
-				openChanged: true,
-				text: `Passed the checks but "${applied.summary}" could not be applied. The edits before it were applied.`,
-			};
+	return {
+		ok: true,
+		openChanged: true,
+		text: [
+			`Changed the open workflow "${name}"${target === 'running' ? ' during its run' : ''}. Not saved; the user saves it.`,
+			...lines,
+			...newIdsLine(plan.edits),
+		].join('\n'),
+	};
 };

@@ -5,6 +5,9 @@ import {
 	type NodeId,
 	type RuntimeEdge,
 	type RuntimeEditor,
+	type RuntimeGraphChange,
+	type RuntimeGraphEdit,
+	type RuntimeGraphEditResult,
 } from '@langflower/runtime';
 import type {
 	EditorAddEdgeRequestedPayload,
@@ -37,25 +40,6 @@ const emptyAddEdgeResult: EditorAddEdgeResult = {
 	added: [],
 };
 
-const persistedEdgeEndpointsMatch = (
-	left: Pick<RuntimeEdge, 'fromNodeId' | 'fromPort' | 'toNodeId' | 'toPort'>,
-	right: Pick<RuntimeEdge, 'fromNodeId' | 'fromPort' | 'toNodeId' | 'toPort'>,
-): boolean =>
-	left.fromNodeId === right.fromNodeId &&
-	left.fromPort[0] === right.fromPort[0] &&
-	left.fromPort[1] === right.fromPort[1] &&
-	left.toNodeId === right.toNodeId &&
-	left.toPort[0] === right.toPort[0] &&
-	left.toPort[1] === right.toPort[1];
-
-const findRuntimeEdgeByEndpoints = (
-	editor: RuntimeEditor,
-	edgeInput: Omit<RuntimeEdge, 'edgeId'>,
-): RuntimeEdge | undefined =>
-	editor
-		.getEdges()
-		.find((edge) => persistedEdgeEndpointsMatch(edge, edgeInput));
-
 const defaultParamsFromDefinition = (
 	definition: ReactiveNodeDefinition,
 ): Readonly<Record<string, unknown>> => {
@@ -77,18 +61,6 @@ const hasUpdateNodeFields = (
 	payload.position !== undefined ||
 	payload.ui !== undefined ||
 	payload.params !== undefined ||
-	payload.inputs !== undefined;
-
-/**
- * Topology / seed-input fields blocked while `runnerStatus === 'running'`.
- * Panel `params` are session-document only (next-run ctx seeds) and are never
- * gated by this lock — see applyEditorUpdateNode.
- */
-const hasGraphLockedBlockedFields = (
-	payload: EditorUpdateNodeRequestedPayload,
-): boolean =>
-	payload.position !== undefined ||
-	payload.ui !== undefined ||
 	payload.inputs !== undefined;
 
 const patchPersistedNodeUi = (
@@ -367,32 +339,235 @@ const emptyPasteResult: EditorPasteResult = {
 export const isRunActive = (session: LangflowerSession): boolean =>
 	session.runtime.runner.status === 'running';
 
-const canRewireNow = (
+/** One change to the open workflow: saved nodes and runtime graph together. */
+export type SessionGraphEdit = {
+	/** New nodes as saved; their ids are kept. */
+	readonly addNodes?: readonly WorkflowNodePersisted[];
+	/** Changed saved nodes. `rebind` swaps the runtime instance (inputs changed). */
+	readonly updateNodes?: readonly {
+		readonly node: WorkflowNodePersisted;
+		readonly rebind: boolean;
+	}[];
+	readonly removeNodes?: readonly NodeId[];
+	readonly removeEdges?: readonly EdgeId[];
+	readonly addEdges?: RuntimeGraphEdit['addEdges'];
+};
+
+export type SessionGraphEditResult =
+	| {
+			readonly ok: true;
+			readonly change: RuntimeGraphChange;
+			readonly added: readonly WorkflowNodePersisted[];
+			readonly updated: readonly WorkflowNodePersisted[];
+			readonly removed: readonly WorkflowNodePersisted[];
+	  }
+	| { readonly ok: false; readonly reason: string };
+
+const sameJson = (left: unknown, right: unknown): boolean =>
+	JSON.stringify(left) === JSON.stringify(right);
+
+const noGraphChange: RuntimeGraphEditResult = {
+	ok: true,
+	addedNodes: [],
+	swappedNodes: [],
+	removedNodes: [],
+	addedEdges: [],
+	removedEdges: [],
+};
+
+/** True when the edit changes the runtime graph, not only saved fields. */
+const touchesGraph = (edit: SessionGraphEdit): boolean =>
+	(edit.addNodes ?? []).length > 0 ||
+	(edit.updateNodes ?? []).some(({ rebind }) => rebind) ||
+	(edit.removeNodes ?? []).length > 0 ||
+	(edit.removeEdges ?? []).length > 0 ||
+	(edit.addEdges ?? []).length > 0;
+
+/**
+ * What a running workflow can take (Live edit 1a): self-contained tool packs,
+ * agent tool wires, and settings, which apply at the next start.
+ */
+const runPolicyProblem = (
 	session: LangflowerSession,
-	edge: {
-		readonly fromNodeId: NodeId;
-		readonly fromPort: readonly [string, number];
-		readonly toNodeId: NodeId;
-		readonly toPort: readonly [string, number];
-	},
+	edit: SessionGraphEdit,
 	resolveDefinition: ResolveNodeDefinition,
-): boolean => {
-	const definitionOf = (nodeId: NodeId) => {
-		const node = session.activeWorkflow?.graph.nodes.find(
-			(item) => item.id === nodeId,
-		);
+): string | undefined => {
+	const saved = new Map(
+		[
+			...(session.activeWorkflow?.graph.nodes ?? []),
+			...(edit.addNodes ?? []),
+		].map((node) => [node.id, node] as const),
+	);
+	const definitionOf = (nodeId: string) => {
+		const node = saved.get(nodeId);
 		return node === undefined ? undefined : resolveDefinition(node);
 	};
-
-	return (
-		isRunActive(session) &&
-		isLiveToolWire({
-			from: definitionOf(edge.fromNodeId),
-			fromPortId: edge.fromPort[0],
-			to: definitionOf(edge.toNodeId),
-			toPortId: edge.toPort[0],
-		})
+	const edgesById = new Map(
+		session.runtime.editor.getEdges().map((edge) => [edge.edgeId, edge]),
 	);
+	const wires = [
+		...(edit.removeEdges ?? []).flatMap((edgeId) => {
+			const edge = edgesById.get(edgeId);
+			return edge === undefined ? [] : [edge];
+		}),
+		...(edit.addEdges ?? []),
+	];
+
+	if (
+		(edit.updateNodes ?? []).some(({ node, rebind }) => {
+			const before = saved.get(node.id);
+			return (
+				rebind ||
+				before === undefined ||
+				!sameJson(before.ui, node.ui) ||
+				!sameJson(before.inputs, node.inputs)
+			);
+		})
+	) {
+		return 'While the workflow runs, only settings can change; they apply at the next start.';
+	}
+
+	if (!touchesGraph(edit)) {
+		return undefined;
+	}
+
+	if (!isRunActive(session)) {
+		return 'The workflow is starting; try again in a moment.';
+	}
+
+	if ((edit.removeNodes ?? []).length > 0) {
+		return 'Nodes cannot be removed while the workflow runs.';
+	}
+
+	if (
+		(edit.addNodes ?? []).some((node) => {
+			const definition = resolveDefinition(node);
+			return (
+				definition === undefined || !isSelfContainedToolPack(definition)
+			);
+		})
+	) {
+		return 'While the workflow runs, only tool nodes without inputs or settings can be added.';
+	}
+
+	if (
+		!wires.every((edge) =>
+			isLiveToolWire({
+				from: definitionOf(edge.fromNodeId),
+				fromPortId: edge.fromPort[0],
+				to: definitionOf(edge.toNodeId),
+				toPortId: edge.toPort[0],
+			}),
+		)
+	) {
+		return 'While the workflow runs, only agent tool wires can change.';
+	}
+
+	return undefined;
+};
+
+/**
+ * Composer: run policy → runtime instances → one editor transaction → saved
+ * workflow from the editor. Every change to the open workflow goes through
+ * here, so it is all or nothing. `hotSwap` (recompiled custom nodes) skips the
+ * run policy: it only swaps instances.
+ */
+export const applySessionGraphEdit = (
+	session: LangflowerSession,
+	edit: SessionGraphEdit,
+	resolveDefinition: ResolveNodeDefinition,
+	options: { readonly hotSwap?: true } = {},
+): SessionGraphEditResult => {
+	const active = session.activeWorkflow;
+
+	if (active === null) {
+		return { ok: false, reason: 'No workflow is open.' };
+	}
+
+	const locked = session.isGraphLocked();
+	const problem =
+		locked && options.hotSwap !== true
+			? runPolicyProblem(session, edit, resolveDefinition)
+			: undefined;
+
+	if (problem !== undefined) {
+		return { ok: false, reason: problem };
+	}
+
+	// 1. Runtime instances for new and rebound nodes
+	const addNodes = (edit.addNodes ?? []).map((node) =>
+		materializeRuntimeNode(node, resolveDefinition),
+	);
+	const rebound = (edit.updateNodes ?? []).filter(({ rebind }) => rebind);
+	const swaps = rebound.map(({ node }) =>
+		materializeRuntimeNode(node, resolveDefinition),
+	);
+	const missing = [
+		...(edit.addNodes ?? []).filter((_, index) => !addNodes[index]),
+		...rebound.flatMap(({ node }, index) =>
+			swaps[index] === undefined ? [node] : [],
+		),
+	][0];
+
+	if (missing !== undefined) {
+		return {
+			ok: false,
+			reason: `Node type ${missing.type} is not available.`,
+		};
+	}
+
+	// 2. One transaction on the runtime graph; settings alone skip it
+	const applied: RuntimeGraphEditResult = !touchesGraph(edit)
+		? noGraphChange
+		: session.runtime.editor.apply(
+				{
+					addNodes: addNodes.flatMap((node) =>
+						node === undefined ? [] : [node],
+					),
+					swapNodes: swaps.flatMap((node) => {
+						if (node === undefined) {
+							return [];
+						}
+						const { nodeId, ...next } = node;
+						return [{ nodeId, next }];
+					}),
+					removeNodes: edit.removeNodes ?? [],
+					removeEdges: edit.removeEdges ?? [],
+					addEdges: edit.addEdges ?? [],
+				},
+				{ whileLocked: locked },
+			);
+
+	if (!applied.ok) {
+		return applied;
+	}
+
+	// 3. Saved workflow follows the editor, when anything changed
+	const savedById = new Map(
+		active.graph.nodes.map((node) => [node.id, node] as const),
+	);
+	const added = edit.addNodes ?? [];
+	const updated = (edit.updateNodes ?? [])
+		.map(({ node }) => node)
+		.filter((node) => !sameJson(savedById.get(node.id), node));
+	const removed = applied.removedNodes.flatMap(
+		(node) => savedById.get(node.nodeId) ?? [],
+	);
+	const { ok: _ok, ...change } = applied;
+
+	if (
+		added.length > 0 ||
+		updated.length > 0 ||
+		removed.length > 0 ||
+		change.addedEdges.length > 0 ||
+		change.removedEdges.length > 0
+	) {
+		syncActiveWorkflowTopologyFromEditor(session, {
+			upsertNodes: [...added, ...updated],
+		});
+	}
+
+	return { ok: true, change, added, updated, removed };
 };
 
 /** A new node as it is saved: setting defaults, then the given values. */
@@ -413,18 +588,12 @@ export const buildPersistedNode = (
 	},
 });
 
-/**
- * Composer: resolve defaults → materialize → runtime add → sync session from editor.
- * During a run only a self-contained tool pack can be added.
- */
+/** Composer: defaults → saved node → one-node edit. */
 export const applyEditorAddNode = (
 	session: LangflowerSession,
 	payload: EditorAddNodeRequestedPayload,
 	resolveDefinition: ResolveNodeDefinition,
 ): WorkflowNodePersisted[] => {
-	const whileLocked = session.isGraphLocked();
-
-	// 1. Resolve definition + build persisted node
 	const definition = resolveDefinition({
 		type: payload.type,
 		params: payload.params ?? {},
@@ -434,47 +603,18 @@ export const applyEditorAddNode = (
 		return [];
 	}
 
-	if (
-		whileLocked &&
-		!(isRunActive(session) && isSelfContainedToolPack(definition))
-	) {
-		return [];
-	}
+	const result = applySessionGraphEdit(
+		session,
+		{ addNodes: [buildPersistedNode(definition, payload)] },
+		resolveDefinition,
+	);
 
-	const persisted = buildPersistedNode(definition, payload);
-
-	// 2. Materialize runtime node
-	const runtimeNode = materializeRuntimeNode(persisted, resolveDefinition);
-
-	if (runtimeNode === undefined) {
-		return [];
-	}
-
-	// 3. Add to runtime editor
-	const added = session.runtime.editor.addNode(runtimeNode, {
-		whileLocked,
-	});
-
-	if (added === false) {
-		return [];
-	}
-
-	const settledNode =
-		added.nodeId === persisted.id
-			? persisted
-			: { ...persisted, id: added.nodeId };
-
-	// 4. Sync session topology from editor (+ upsert persisted payload)
-	syncActiveWorkflowTopologyFromEditor(session, {
-		upsertNodes: [settledNode],
-	});
-
-	return [settledNode];
+	return result.ok ? [...result.added] : [];
 };
 
 /**
- * Composer: batch paste nodes then edges with clientId → server id remap.
- * Single `markDirty` when anything lands. Locked graph → empty result.
+ * Composer: saved nodes with their own ids → wires between them → one edit.
+ * Client ids map to the new ids up front. A locked graph takes no paste.
  */
 export const applyEditorPaste = (
 	session: LangflowerSession,
@@ -485,83 +625,81 @@ export const applyEditorPaste = (
 		return emptyPasteResult;
 	}
 
-	const clientToServerId = new Map<string, NodeId>();
-	const addedNodes: WorkflowNodePersisted[] = [];
+	const pasted = payload.nodes.flatMap((node) => {
+		const definition = resolveDefinition({
+			type: node.type,
+			params: node.params ?? {},
+		});
 
-	for (const node of payload.nodes) {
-		const added = applyEditorAddNode(
-			session,
-			{
-				type: node.type,
-				position: {
-					x: node.position.x,
-					y: node.position.y,
-					...(node.position.width !== undefined
-						? { width: node.position.width }
-						: {}),
-					...(node.position.height !== undefined
-						? { height: node.position.height }
-						: {}),
-				},
-				...(node.params !== undefined ? { params: node.params } : {}),
-				...(node.inputs !== undefined ? { inputs: node.inputs } : {}),
-				...(node.label !== undefined ? { label: node.label } : {}),
-			},
-			resolveDefinition,
-		);
+		return definition === undefined
+			? []
+			: [
+					{
+						clientId: node.clientId,
+						saved: buildPersistedNode(definition, {
+							type: node.type,
+							position: {
+								x: node.position.x,
+								y: node.position.y,
+								...(node.position.width !== undefined
+									? { width: node.position.width }
+									: {}),
+								...(node.position.height !== undefined
+									? { height: node.position.height }
+									: {}),
+							},
+							...(node.params !== undefined
+								? { params: node.params }
+								: {}),
+							...(node.inputs !== undefined
+								? { inputs: node.inputs }
+								: {}),
+							...(node.label !== undefined
+								? { label: node.label }
+								: {}),
+						}),
+					},
+				];
+	});
+	const idOf = new Map(
+		pasted.map(({ clientId, saved }) => [clientId, saved.id as NodeId]),
+	);
+	const addEdges = payload.edges.flatMap((edge) => {
+		const fromNodeId = idOf.get(edge.fromClientId);
+		const toNodeId = idOf.get(edge.toClientId);
 
-		const settled = added[0];
+		return fromNodeId === undefined || toNodeId === undefined
+			? []
+			: [
+					{
+						fromNodeId,
+						fromPort: [...edge.fromPort] as [string, number],
+						toNodeId,
+						toPort: [...edge.toPort] as [string, number],
+					},
+				];
+	});
 
-		if (settled === undefined) {
-			continue;
-		}
-
-		clientToServerId.set(node.clientId, settled.id as NodeId);
-		addedNodes.push(settled);
-	}
-
-	const addedEdges: RuntimeEdge[] = [];
-
-	for (const edge of payload.edges) {
-		const fromNodeId = clientToServerId.get(edge.fromClientId);
-		const toNodeId = clientToServerId.get(edge.toClientId);
-
-		if (fromNodeId === undefined || toNodeId === undefined) {
-			continue;
-		}
-
-		const { added } = applyEditorAddEdge(
-			session,
-			{
-				fromNodeId,
-				fromPort: edge.fromPort,
-				toNodeId,
-				toPort: edge.toPort,
-			},
-			resolveDefinition,
-		);
-
-		addedEdges.push(...added);
-	}
-
-	if (addedNodes.length === 0 && addedEdges.length === 0) {
+	if (pasted.length === 0) {
 		return emptyPasteResult;
 	}
 
-	// applyEditorAddNode / AddEdge already sync+markDirty per item.
-	return { nodes: addedNodes, edges: addedEdges };
+	const result = applySessionGraphEdit(
+		session,
+		{ addNodes: pasted.map(({ saved }) => saved), addEdges },
+		resolveDefinition,
+	);
+
+	return result.ok
+		? { nodes: result.added, edges: result.change.addedEdges }
+		: emptyPasteResult;
 };
 
 /**
- * Composer: patch persisted → optional rebind → sync session from editor.
- * Session document owns payload fields (params/inputs/ui); editor owns topology.
- *
- * Panel `params` always patch the session document only — no
- * `bindWorkflowToSessionEditor`. A prior params→full-rebind path returned
- * silent `[]` whenever rebind failed (e.g. `RuntimeEditor.locked` even when
- * session looked idle). Params take effect on the next run via ctx seeds.
- * `inputs` / position / ui stay blocked while `runnerStatus === 'running'`;
- * `inputs` still rebind the runtime mirror when unlocked.
+ * Composer: patch saved fields → one edit; changed input values swap the
+ * node's runtime instance. Session document owns payload fields
+ * (params/inputs/ui); the editor owns topology. During a run only settings
+ * change, and they take effect at the next start.
  */
 export const applyEditorUpdateNode = (
 	session: LangflowerSession,
@@ -572,17 +710,7 @@ export const applyEditorUpdateNode = (
 		return [];
 	}
 
-	if (session.isGraphLocked() && hasGraphLockedBlockedFields(payload)) {
-		return [];
-	}
-
-	const active = session.activeWorkflow;
-
-	if (active === null) {
-		return [];
-	}
-
-	const existing = active.graph.nodes.find(
+	const existing = session.activeWorkflow?.graph.nodes.find(
 		(node) => node.id === payload.nodeId,
 	);
 
@@ -590,66 +718,38 @@ export const applyEditorUpdateNode = (
 		return [];
 	}
 
-	const previousWorkflow = active;
-	const needsRuntimeRebind = payload.inputs !== undefined;
+	const patched = patchPersistedNodeUi(existing, payload);
+	const node: WorkflowNodePersisted = {
+		...patched,
+		...(payload.params !== undefined
+			? {
+					params: normalizeNodeParams(
+						existing.type,
+						payload.params,
+						resolveDefinition,
+						existing,
+					),
+				}
+			: {}),
+		...(payload.inputs !== undefined
+			? {
+					inputs: normalizeNodeInputs(
+						existing.type,
+						payload.inputs,
+						resolveDefinition,
+						existing,
+					),
+				}
+			: {}),
+	};
 
-	// 1. Patch persisted node fields
-	let updatedNode = patchPersistedNodeUi(existing, payload);
+	const result = applySessionGraphEdit(
+		session,
+		{ updateNodes: [{ node, rebind: payload.inputs !== undefined }] },
+		resolveDefinition,
+	);
 
-	if (payload.params !== undefined) {
-		updatedNode = {
-			...updatedNode,
-			params: normalizeNodeParams(
-				existing.type,
-				payload.params,
-				resolveDefinition,
-				existing,
-			),
-		};
-	}
-
-	if (payload.inputs !== undefined) {
-		updatedNode = {
-			...updatedNode,
-			inputs: normalizeNodeInputs(
-				existing.type,
-				payload.inputs,
-				resolveDefinition,
-				existing,
-			),
-		};
-	}
-
-	// 2. Rebind runtime when inputs changed (rollback on failure)
-	if (needsRuntimeRebind) {
-		session.activeWorkflow = {
-			...active,
-			graph: {
-				...active.graph,
-				nodes: active.graph.nodes.map((node) =>
-					node.id === updatedNode.id ? updatedNode : node,
-				),
-			},
-		};
-
-		const bindResult = bindWorkflowToSessionEditor(
-			session.runtime.editor,
-			session.activeWorkflow,
-			resolveDefinition,
-		);
-
-		if (!bindResult.ok) {
-			session.activeWorkflow = previousWorkflow;
-			return [];
-		}
-	}
-
-	// 3. Sync topology from editor + upsert persisted payload + dirty
-	syncActiveWorkflowTopologyFromEditor(session, {
-		upsertNodes: [updatedNode],
-	});
-
-	return [updatedNode];
+	return result.ok ? [node] : [];
 };
 
 /**
@@ -695,179 +795,125 @@ export const applyEditorArrange = (
 	return [...changed];
 };
 
+const sameEndpoints = (
+	left: Omit<RuntimeEdge, 'edgeId'>,
+	right: Omit<RuntimeEdge, 'edgeId'>,
+): boolean =>
+	left.fromNodeId === right.fromNodeId &&
+	left.fromPort[0] === right.fromPort[0] &&
+	left.fromPort[1] === right.fromPort[1] &&
+	left.toNodeId === right.toNodeId &&
+	left.toPort[0] === right.toPort[0] &&
+	left.toPort[1] === right.toPort[1];
+
 /**
- * Composer: try add → else replace; sync session topology from editor.
- * During a run only an agent's tool wires can be added, and none replaced.
+ * Composer: a wire into an occupied slot replaces the one there, in the same
+ * edit. An identical wire changes nothing.
  */
 export const applyEditorAddEdge = (
 	session: LangflowerSession,
 	payload: EditorAddEdgeRequestedPayload,
 	resolveDefinition: ResolveNodeDefinition,
 ): EditorAddEdgeResult => {
-	const whileLocked = session.isGraphLocked();
-
-	if (whileLocked && !canRewireNow(session, payload, resolveDefinition)) {
-		return emptyAddEdgeResult;
-	}
-
 	const edgeInput = {
 		fromNodeId: payload.fromNodeId,
 		fromPort: [...payload.fromPort] as [string, number],
 		toNodeId: payload.toNodeId,
 		toPort: [...payload.toPort] as [string, number],
 	};
+	const occupying = session.runtime.editor
+		.getEdges()
+		.find(
+			(edge) =>
+				edge.toNodeId === edgeInput.toNodeId &&
+				edge.toPort[0] === edgeInput.toPort[0] &&
+				edge.toPort[1] === edgeInput.toPort[1],
+		);
 
-	// Path A: plain add
-	const added = session.runtime.editor.addEdge(edgeInput, {
-		whileLocked,
-	});
-
-	if (added !== false) {
-		syncActiveWorkflowTopologyFromEditor(session);
-		return { removed: [], added: [added] };
-	}
-
-	// Path B: replace occupying edge
-	const replaced = session.runtime.editor.replaceEdge(edgeInput);
-
-	if (replaced === false) {
+	if (occupying !== undefined && sameEndpoints(occupying, edgeInput)) {
 		return emptyAddEdgeResult;
 	}
 
-	// Editor already mutated — sync even if endpoint lookup fails.
-	syncActiveWorkflowTopologyFromEditor(session);
-
-	const addedRuntime = findRuntimeEdgeByEndpoints(
-		session.runtime.editor,
-		edgeInput,
+	const result = applySessionGraphEdit(
+		session,
+		{
+			removeEdges: occupying === undefined ? [] : [occupying.edgeId],
+			addEdges: [edgeInput],
+		},
+		resolveDefinition,
 	);
 
-	if (addedRuntime === undefined) {
-		return { removed: [replaced], added: [] };
-	}
-
-	return { removed: [replaced], added: [addedRuntime] };
+	return result.ok
+		? {
+				removed: result.change.removedEdges,
+				added: result.change.addedEdges,
+			}
+		: emptyAddEdgeResult;
 };
 
-/**
- * Composer: snapshot → runtime remove → sync session topology from editor.
- * During a run only an agent's tool wires can be removed.
- */
+/** Composer: one-wire edit; returns every wire that went, the editor's drops included. */
 export const applyEditorRemoveEdge = (
 	session: LangflowerSession,
 	edgeId: EdgeId,
 	resolveDefinition: ResolveNodeDefinition,
 ): RuntimeEdge[] => {
-	const whileLocked = session.isGraphLocked();
-	const beforeEdges = session.runtime.editor.getEdges();
-	const beforeById = new Map(beforeEdges.map((edge) => [edge.edgeId, edge]));
-
-	const edge = beforeById.get(edgeId);
-
-	if (
-		edge === undefined ||
-		(whileLocked && !canRewireNow(session, edge, resolveDefinition))
-	) {
-		return [];
-	}
-
-	// 1. Runtime remove
-	session.runtime.editor.removeEdge(edgeId, { whileLocked });
-
-	const afterIds = new Set(
-		session.runtime.editor.getEdges().map((edge) => edge.edgeId),
-	);
-	const removedEdgeIds = [...beforeById.keys()].filter(
-		(id) => !afterIds.has(id),
+	const result = applySessionGraphEdit(
+		session,
+		{ removeEdges: [edgeId] },
+		resolveDefinition,
 	);
 
-	// 2. Sync session edges from editor
-	syncActiveWorkflowTopologyFromEditor(session);
-
-	return removedEdgeIds
-		.map((id) => beforeById.get(id))
-		.filter((edge): edge is RuntimeEdge => edge !== undefined);
+	return result.ok ? [...result.change.removedEdges] : [];
 };
 
-/**
- * Composer: snapshot → runtime remove → sync session topology from editor.
- */
+/** Composer: one-node edit; the editor splices wires across the node. */
 export const applyEditorRemoveNode = (
 	session: LangflowerSession,
 	nodeId: NodeId,
+	resolveDefinition: ResolveNodeDefinition,
 ): WorkflowNodePersisted[] => {
-	if (session.isGraphLocked()) {
-		return [];
-	}
-
-	const nodeSnapshot = session.activeWorkflow?.graph.nodes.find(
-		(node) => node.id === nodeId,
+	const result = applySessionGraphEdit(
+		session,
+		{ removeNodes: [nodeId] },
+		resolveDefinition,
 	);
 
-	// 1. Runtime remove
-	const removed = session.runtime.editor.removeNode(nodeId);
-
-	if (removed === false) {
-		return [];
-	}
-
-	// 2. Sync session (drops node + incident edges)
-	syncActiveWorkflowTopologyFromEditor(session);
-
-	return nodeSnapshot !== undefined ? [nodeSnapshot] : [];
+	return result.ok ? [...result.removed] : [];
 };
 
 /**
- * Replace live editor instances whose persisted `type` is in `customTypes`.
- * Types missing from the set keep the old instance. Allowed while locked.
+ * Replace live editor instances whose persisted `type` is in `customTypes`,
+ * in one edit. Allowed during a run. Returns the wires the swap dropped.
  */
 export const swapCustomNodesInEditor = (
 	session: LangflowerSession,
 	resolveDefinition: ResolveNodeDefinition,
 	customTypes: ReadonlySet<string>,
 ): readonly RuntimeEdge[] => {
-	const active = session.activeWorkflow;
+	const inEditor = new Set(
+		session.runtime.editor.getNodes().map((node) => node.nodeId as string),
+	);
+	const updateNodes = (session.activeWorkflow?.graph.nodes ?? [])
+		.filter(
+			(node) =>
+				inEditor.has(node.id) &&
+				customTypes.has(node.type) &&
+				resolveDefinition(node) !== undefined,
+		)
+		.map((node) => ({ node, rebind: true }));
 
-	if (active === null) {
+	if (updateNodes.length === 0) {
 		return [];
 	}
 
-	const persistedById = new Map(
-		active.graph.nodes.map((node) => [node.id, node] as const),
+	const result = applySessionGraphEdit(
+		session,
+		{ updateNodes },
+		resolveDefinition,
+		{ hotSwap: true },
 	);
-	const droppedEdges: RuntimeEdge[] = [];
 
-	for (const runtimeNode of session.runtime.editor.getNodes()) {
-		const persisted = persistedById.get(runtimeNode.nodeId);
-
-		if (persisted === undefined || !customTypes.has(persisted.type)) {
-			continue;
-		}
-
-		const next = materializeRuntimeNode(persisted, resolveDefinition);
-
-		if (next === undefined) {
-			continue;
-		}
-
-		const { nodeId: _nodeId, ...rest } = next;
-		const swapped = session.runtime.editor.swapNode(
-			runtimeNode.nodeId,
-			rest,
-		);
-
-		if (swapped === false) {
-			continue;
-		}
-
-		droppedEdges.push(...swapped.droppedEdges);
-	}
-
-	if (droppedEdges.length > 0) {
-		syncActiveWorkflowTopologyFromEditor(session);
-	}
-
-	return droppedEdges;
+	return result.ok ? result.change.removedEdges : [];
 };
 
 export type BindWorkflowResult =

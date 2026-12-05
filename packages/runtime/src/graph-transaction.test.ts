@@ -132,6 +132,23 @@ describe('RuntimeEditor.apply (graph transaction)', () => {
 		).toEqual(['src→sink']);
 	});
 
+	it('a node removed with all its wires leaves no splice', () => {
+		const editor = new RuntimeEditor();
+		editor.addNode(createPushableTestNode({ nodeId: 'src' }).node);
+		editor.addNode(passNode('pass'));
+		editor.addNode(createPreviewTestNode({ nodeId: 'sink' }));
+		editor.addEdge(edge('src', 'pass', 'value'));
+		editor.addEdge(edge('pass', 'sink'));
+
+		const result = editor.apply({
+			removeEdges: editor.getEdges().map((item) => item.edgeId),
+			removeNodes: [id('pass')],
+		});
+
+		expect(result.ok && result.addedEdges).toEqual([]);
+		expect(editor.getEdges()).toEqual([]);
+	});
+
 	it('a swap that drops a wire can be refused, and the old instance comes back', () => {
 		const editor = sampleEditor();
 		const before = editor.getAll();
