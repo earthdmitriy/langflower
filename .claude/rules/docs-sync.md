@@ -6,6 +6,10 @@ For "where is X specified / how does X behave", call the `langflower-kb`
 MCP `kb_search` first (see [AGENTS.md](../../AGENTS.md)); re-run `kb_ingest`
 after you change docs.
 
+Subagents do not inherit these rules. For doc or decision research, use the
+`kb-researcher` agent, or paste the delegation prompt from
+[AGENTS.md](../../AGENTS.md) into the subagent prompt.
+
 Do not search these by default:
 
 - `docs/_archive/`
