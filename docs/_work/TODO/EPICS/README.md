@@ -18,7 +18,8 @@ Unscheduled: [Live edit](live-edit.md) (next),
 [Eval kit](eval-kit.md) with its prerequisite
 [LLM usage port](llm-usage-port.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
-[Dynamic agent swarm](dynamic-agent-swarm.md),
+[Dynamic agent swarm](dynamic-agent-swarm.md) (outcomes in
+[Swarm outcomes](swarm-outcomes.md)),
 [Dynamic pipelines](dynamic-pipelines.md). Epics 51 (multimodal), 52 (loop
 handle), 53 (context handover) and 54 (Foreman) landed — see
 [51](../../../_archive/DONE/EPICS/51-multimodal.md),
