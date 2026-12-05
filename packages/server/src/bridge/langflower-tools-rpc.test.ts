@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Subject } from 'rxjs';
 import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
+import { LangflowerSession } from '../session/langflower-session.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 import { createLangflowerToolsRpc } from './langflower-tools-rpc.js';
+
+const createRpc = (bridge: LangflowerBridge) =>
+	createLangflowerToolsRpc(bridge, new LangflowerSession(), () => undefined);
 
 describe('createLangflowerToolsRpc', () => {
 	it('injects customPalette.update.requested and returns non-compiling snapshot', async () => {
@@ -38,7 +42,7 @@ describe('createLangflowerToolsRpc', () => {
 			'customPalette.snapshot': snapshots,
 		} as unknown as LangflowerBridge;
 
-		const request = createLangflowerToolsRpc(bridge);
+		const request = createRpc(bridge);
 		const result = await request('customPalette.update.requested', {});
 
 		expect(requested).toHaveLength(1);
@@ -73,7 +77,7 @@ describe('createLangflowerToolsRpc', () => {
 			'customPalette.snapshot': snapshots,
 		} as unknown as LangflowerBridge;
 
-		const request = createLangflowerToolsRpc(bridge);
+		const request = createRpc(bridge);
 		const pending = request('customPalette.update.requested', {});
 		await Promise.resolve();
 
@@ -108,7 +112,7 @@ describe('createLangflowerToolsRpc', () => {
 			'customPalette.snapshot': new Subject(),
 		} as unknown as LangflowerBridge;
 
-		const request = createLangflowerToolsRpc(bridge);
+		const request = createRpc(bridge);
 		await expect(request('editor.addNode.requested', {})).rejects.toThrow(
 			/does not allow intent/,
 		);
@@ -130,10 +134,7 @@ describe('createLangflowerToolsRpc', () => {
 			'editor.updateNodes': updates,
 		} as unknown as LangflowerBridge;
 
-		const result = await createLangflowerToolsRpc(bridge)(
-			'editor.arrange.requested',
-			{},
-		);
+		const result = await createRpc(bridge)('editor.arrange.requested', {});
 
 		expect(requested).toEqual([
 			{

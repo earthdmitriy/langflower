@@ -199,6 +199,8 @@ describe('common-langflower-tools', () => {
 			expect(tools.map((tool) => tool.toolId)).toEqual([
 				'compile_custom_nodes',
 				'arrange_canvas',
+				'connect_tool',
+				'disconnect_tool',
 			]);
 			expect(
 				tools.find((tool) => tool.toolId === 'arrange_canvas')
@@ -232,6 +234,90 @@ describe('common-langflower-tools', () => {
 
 			expect(text).toContain('{ ok: false }');
 			expect(text).toContain('boom');
+		});
+	});
+
+	describe('connect_tool and disconnect_tool', () => {
+		const call = async (
+			toolId: string,
+			args: Record<string, unknown>,
+			request: (intent: string, payload: unknown) => Promise<unknown>,
+		): Promise<string> => {
+			const instance = langflowerToolsNode.getInstance();
+			seedNodeCtx(
+				instance,
+				attachRunHostServices(
+					{
+						projectDir: '/tmp/p',
+						runId: 'run-1',
+						requestLangflowerBus: request,
+					},
+					{ requestLangflowerBus: request },
+				),
+			);
+			const tools = (await firstValueFrom(
+				instance.outputs.tools.value$,
+			)) as readonly ToolHandle[];
+			return tools
+				.find((tool) => tool.toolId === toolId)!
+				.invoke(args, {
+					projectDir: '/tmp/agent',
+					runId: 'agent-run',
+					nodeId: 'caller',
+				});
+		};
+
+		it('connects to the calling agent by default and lists the new tools', async () => {
+			const request = vi.fn(async () => ({
+				ok: true,
+				agent: 'Helper',
+				toolIds: ['echo'],
+				removedEdges: [],
+			}));
+
+			const text = await call(
+				'connect_tool',
+				{ nodeType: 'my-tools' },
+				request,
+			);
+
+			expect(request).toHaveBeenCalledWith('agentTool.connect', {
+				nodeType: 'my-tools',
+				agent: 'caller',
+			});
+			expect(text).toContain('Connected to Helper');
+			expect(text).toContain('echo');
+		});
+
+		it('uses the named agent', async () => {
+			const request = vi.fn(async () => ({
+				ok: true,
+				agent: 'Writer',
+				toolIds: [],
+				removedEdges: [{}],
+			}));
+
+			const text = await call(
+				'disconnect_tool',
+				{ nodeType: 'my-tools', agent: 'Writer' },
+				request,
+			);
+
+			expect(request).toHaveBeenCalledWith('agentTool.disconnect', {
+				nodeType: 'my-tools',
+				agent: 'Writer',
+			});
+			expect(text).toContain('Disconnected from Writer');
+		});
+
+		it('passes the reason of a refusal on', async () => {
+			const text = await call(
+				'connect_tool',
+				{ nodeType: 'nope' },
+				async () => ({ ok: false, message: 'not a known node type' }),
+			);
+
+			expect(text).toBe('{ ok: false }\nnot a known node type');
 		});
 	});
 });

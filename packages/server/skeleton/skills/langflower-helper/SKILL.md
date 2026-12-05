@@ -285,7 +285,7 @@ do not say coding pipelines “don’t exist” or are unavailable.
   or steered agent cannot hand over. At most 3 handovers per turn.
 - **Cannot:** Switch, rename, delete, copy, or create a workflow while a run
   is active — Stop first. Same lock: inspector / canvas inline / palette
-  drag (`cursor-not-allowed`).
+  drag (`cursor-not-allowed`). Exception: agent tools, see live edit below.
 - **Cannot:** Tell users to press plain **Run** to start a Chat Input graph.
 - **Cannot:** Claim the feed after reload must be **richer** than live.
 - **Can:** Work log shows opted-in roles (`reasoning` / `draft` / `result` /
@@ -394,6 +394,13 @@ These four are **not** the same thing.
   is unsafe — not ambient on every agent. The same node also gives
   **`arrange_canvas`** (no args): lays out every node on the canvas like the
   Arrange button (positions only; does nothing while a run is active).
+- **Can:** Live edit. During a run **`connect_tool`** `{ nodeType, agent? }` adds
+  a tool node and wires it to an agent (default: you), callable from the next
+  step. **`disconnect_tool`** takes it away. The user does the same with
+  **Unlock live edit** (lock button on the canvas). Nothing is saved to the
+  workflow file until the user saves.
+- **Cannot:** Change the workflow without Langflower Tools wired, or add other
+  kinds of nodes and wires during a run.
 - **Can:** First-run `langflower.jsonc` seeds `permission` allow-all (project
   **floor**). Inspector **Tool permissions** table (`tool` / `deny` / `ask` /
   `allow`) sets per-agent `toolPermissions` (cannot loosen past floor). Presets
@@ -502,8 +509,8 @@ When the user asks to “create a project wiki”, “build a knowledge base”,
   composer. On starter you already have the tool (Langflower Tools wired).
   Stop is not required for already-placed custom types (hot-swap).
   An already-wired custom tools pack can be invoked later in the **same run**
-  after compile. New types appear under **Custom**; Langflower does **not**
-  auto-place or auto-wire them mid-run.
+  after compile. New types appear under **Custom**. Connect a new tools
+  pack with `connect_tool`; other new types wait until the run is stopped.
   Packs under `.langflower/nodes/<pack>/`; user runs `npm install` in the pack
   when adding author deps. See `instructions.md` and `nodes/my-nodes/README.md`.
   Pack `tsconfig.json` gates compile (`tsc --noEmit`). `from './file.ts'`
@@ -572,10 +579,10 @@ these steps are tool calls. A checklist in your reply does not replace them.
    `COMPILATION_ERRORS.md`. If tsc rejects `.ts` import paths, add
    `allowImportingTsExtensions` next to `noEmit` in the pack `tsconfig.json`
    (copy hello-embed), then compile again.
-3. **Already on the canvas** → live now, no Stop. **New type** → user places
-   it from Custom and wires it; this tool does not drop nodes on the canvas.
-4. If a custom tools pack is already wired into this agent, you may call those
-   `toolId`s later in **this run** after compile.
+3. **Already on the canvas** → live now, no Stop. **New tools pack** →
+   call `connect_tool` with its node type. **Other new type** → user places it
+   from Custom and wires it after Stop.
+4. Test the tool: call its `toolId` now, in **this run**, and report the result.
 
 Do **not** treat Custom → Update as the only reload path on starter.
 

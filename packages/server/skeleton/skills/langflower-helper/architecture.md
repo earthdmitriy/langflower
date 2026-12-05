@@ -156,14 +156,15 @@ Project product data for Langflower lives under **`.langflower/`**.
 - **Langflower Tools** also provides `arrange_canvas` (canvas Arrange button
   equivalent; positions only, no-op while a run is active).
   An already-wired custom tools pack can be invoked later in the same run
-  after compile. Do not auto-place or auto-wire a new type mid-run.
+  after compile. Connect a new tools pack mid-run with `connect_tool`
+  (`disconnect_tool` reverses it). Other new types wait until Stop.
   Tool handlers return short pass/fail text (not raw logs). Exclusive
   `ok`/`fail` gates: seed pulse is boolean `true` on `ok`; continue-the-graph
   gates passthrough `trigger` (`inferTypeFrom`). No shell Cap on public
   `ExecutionContext` yet.
 - Plain JS / Go / Python are not the authoring path. Sandboxed arbitrary
-  user-node execution is **not** shipped. Canvas add/remove node or edge
-  tools are **not** shipped (later rows on Langflower Tools).
+  user-node execution is **not** shipped. Agent tools for free canvas
+  editing (any node or wire) are **not** shipped.
 
 ## What stays local
 

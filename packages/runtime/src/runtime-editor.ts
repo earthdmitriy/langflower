@@ -12,6 +12,7 @@ import {
 	resolveClusterForNode,
 } from './runtime-helpers.js';
 import {
+	LiveEditOptions,
 	RuntimeEdge,
 	RuntimeEditorApi,
 	RuntimeNode,
@@ -35,10 +36,11 @@ export class RuntimeEditor implements RuntimeEditorApi {
 	addNode(
 		node: Omit<RuntimeNode, 'nodeId'> &
 			Partial<Pick<RuntimeNode, 'nodeId'>>,
+		options?: LiveEditOptions,
 	): RuntimeNode | false {
 		if (this.disposed) return false;
 
-		if (this.locked) {
+		if (this.locked && options?.whileLocked !== true) {
 			return false;
 		}
 
@@ -77,9 +79,9 @@ export class RuntimeEditor implements RuntimeEditorApi {
 	 */
 	addEdge(
 		edgeInput: Omit<RuntimeEdge, 'edgeId'>,
-		options?: { readonly edgeId?: EdgeId },
+		options?: LiveEditOptions & { readonly edgeId?: EdgeId },
 	): RuntimeEdge | false {
-		if (this.disposed || this.locked) {
+		if (this.disposed || (this.locked && options?.whileLocked !== true)) {
 			return false;
 		}
 
@@ -233,12 +235,12 @@ export class RuntimeEditor implements RuntimeEditorApi {
 		return node;
 	}
 
-	removeEdge(edgeId: EdgeId): RuntimeNode[] {
+	removeEdge(edgeId: EdgeId, options?: LiveEditOptions): RuntimeNode[] {
 		if (this.disposed) {
 			return [];
 		}
 
-		if (this.locked) {
+		if (this.locked && options?.whileLocked !== true) {
 			return [];
 		}
 

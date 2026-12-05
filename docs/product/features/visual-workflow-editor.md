@@ -70,6 +70,10 @@ The editor screen has four areas:
   with a generated id and default name. While a run is active, palette rows
   are not draggable (`cursor-not-allowed`) and canvas drop does not add a
   node.
+- **Unlock live edit** (lock button, bottom right, shown during a run) allows the
+  edits a run can take: adding a tool node that has no inputs or settings, and
+  connecting or disconnecting an agent's tools. The agent uses the change on its
+  next step. Everything else stays locked. The button applies to the current tab.
 - Dragging from an output port to an input port creates a connection, if the
   two port types are compatible. Incompatible connections are refused with
   no edge drawn.

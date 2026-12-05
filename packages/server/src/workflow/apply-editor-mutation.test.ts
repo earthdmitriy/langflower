@@ -3,6 +3,7 @@ import { resolveWorkflowNodeDefinition } from '@langflower/common-nodes';
 import {
 	defineNode,
 	defineReactiveNode,
+	defineToolRegistrations,
 	type NodeStateHook,
 	type NodeStateJson,
 } from '@langflower/node-sdk';
@@ -16,7 +17,7 @@ import type {
 	WorkflowLoadedPayload,
 	WorkflowNodePersisted,
 } from '@langflower/shared/types/langflower-workflow.js';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LangflowerSession } from '../session/langflower-session.js';
 import {
 	applyEditorAddEdge,
@@ -367,7 +368,7 @@ describe('applyEditorAddEdge', () => {
 			toPort: ['input', 0],
 		};
 
-		const result = applyEditorAddEdge(session, payload);
+		const result = applyEditorAddEdge(session, payload, resolveDefinition);
 
 		expect(result.added).toHaveLength(1);
 		expect(result.removed).toEqual([]);
@@ -378,12 +379,16 @@ describe('applyEditorAddEdge', () => {
 	it('returns empty result when graph is locked', () => {
 		session.runnerStatus = 'running';
 
-		const result = applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const result = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
 		expect(result).toEqual({ removed: [], added: [] });
 	});
@@ -395,19 +400,27 @@ describe('applyEditorAddEdge', () => {
 			previewNode('preview-1'),
 		]);
 
-		const first = applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const first = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
-		const result = applyEditorAddEdge(session, {
-			fromNodeId: 'string-2' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const result = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-2' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
 		expect(result.removed).toEqual([first.added[0]]);
 		expect(result.added).toHaveLength(1);
@@ -426,27 +439,39 @@ describe('applyEditorAddEdge', () => {
 			delayNode('delay-1'),
 		]);
 
-		const incoming = applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
-		const downstream = applyEditorAddEdge(session, {
-			fromNodeId: 'preview-1' as NodeId,
-			fromPort: ['text', 0],
-			toNodeId: 'delay-1' as NodeId,
-			toPort: ['value', 0],
-		});
+		const incoming = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
+		const downstream = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'preview-1' as NodeId,
+				fromPort: ['text', 0],
+				toNodeId: 'delay-1' as NodeId,
+				toPort: ['value', 0],
+			},
+			resolveDefinition,
+		);
 
 		expect(downstream.added).toHaveLength(1);
 
-		const result = applyEditorAddEdge(session, {
-			fromNodeId: 'string-2' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const result = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-2' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
 		expect(result.removed).toEqual([incoming.added[0]]);
 		expect(result.added).toHaveLength(1);
@@ -468,19 +493,27 @@ describe('applyEditorAddEdge', () => {
 	});
 
 	it('returns empty result for duplicate edge request', () => {
-		applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
-		const result = applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const result = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
 		expect(result).toEqual({ removed: [], added: [] });
 	});
@@ -514,18 +547,26 @@ describe('applyEditorRemoveNode', () => {
 			previewNode('preview-1'),
 			delayNode('delay-1'),
 		]);
-		applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
-		applyEditorAddEdge(session, {
-			fromNodeId: 'preview-1' as NodeId,
-			fromPort: ['output', 0],
-			toNodeId: 'delay-1' as NodeId,
-			toPort: ['value', 0],
-		});
+		applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
+		applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'preview-1' as NodeId,
+				fromPort: ['output', 0],
+				toNodeId: 'delay-1' as NodeId,
+				toPort: ['value', 0],
+			},
+			resolveDefinition,
+		);
 
 		applyEditorRemoveNode(session, 'preview-1' as NodeId);
 
@@ -550,15 +591,23 @@ describe('applyEditorRemoveEdge', () => {
 			stringNode('string-1'),
 			previewNode('preview-1'),
 		]);
-		const { added } = applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const { added } = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 		const edge = added[0]!;
 
-		const result = applyEditorRemoveEdge(session, edge.edgeId);
+		const result = applyEditorRemoveEdge(
+			session,
+			edge.edgeId,
+			resolveDefinition,
+		);
 
 		expect(result).toEqual([edge]);
 		expect(session.runtime.editor.getEdges()).toEqual([]);
@@ -569,7 +618,11 @@ describe('applyEditorRemoveEdge', () => {
 		seedActiveWorkflow(session, [stringNode('string-1')]);
 
 		expect(
-			applyEditorRemoveEdge(session, 'missing-edge' as EdgeId),
+			applyEditorRemoveEdge(
+				session,
+				'missing-edge' as EdgeId,
+				resolveDefinition,
+			),
 		).toEqual([]);
 	});
 });
@@ -860,12 +913,16 @@ describe('editor ↔ session topology single-writer', () => {
 		expect(preview).toBeDefined();
 		expectEditorSessionTopologyMatch(session);
 
-		const { added: edges } = applyEditorAddEdge(session, {
-			fromNodeId: added!.id as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: preview!.id as NodeId,
-			toPort: ['input', 0],
-		});
+		const { added: edges } = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: added!.id as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: preview!.id as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 		expect(edges).toHaveLength(1);
 		expectEditorSessionTopologyMatch(session);
 
@@ -880,7 +937,7 @@ describe('editor ↔ session topology single-writer', () => {
 		);
 		expectEditorSessionTopologyMatch(session);
 
-		applyEditorRemoveEdge(session, edges[0]!.edgeId);
+		applyEditorRemoveEdge(session, edges[0]!.edgeId, resolveDefinition);
 		expectEditorSessionTopologyMatch(session);
 
 		applyEditorRemoveNode(session, preview!.id as NodeId);
@@ -896,20 +953,28 @@ describe('editor ↔ session topology single-writer', () => {
 		]);
 		expectEditorSessionTopologyMatch(session);
 
-		applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 		expectEditorSessionTopologyMatch(session);
 
-		applyEditorAddEdge(session, {
-			fromNodeId: 'string-2' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-2' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 		expectEditorSessionTopologyMatch(session);
 
 		applyEditorPaste(
@@ -999,18 +1064,26 @@ describe('swapCustomNodesInEditor', () => {
 			resolveSwapFixture(v1),
 		);
 
-		const trigger = applyEditorAddEdge(session, {
-			fromNodeId: 'string-1' as NodeId,
-			fromPort: ['value', 0],
-			toNodeId: 'swap-1' as NodeId,
-			toPort: ['trigger', 0],
-		});
-		const extra = applyEditorAddEdge(session, {
-			fromNodeId: 'swap-1' as NodeId,
-			fromPort: ['extra', 0],
-			toNodeId: 'preview-1' as NodeId,
-			toPort: ['input', 0],
-		});
+		const trigger = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'string-1' as NodeId,
+				fromPort: ['value', 0],
+				toNodeId: 'swap-1' as NodeId,
+				toPort: ['trigger', 0],
+			},
+			resolveDefinition,
+		);
+		const extra = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId: 'swap-1' as NodeId,
+				fromPort: ['extra', 0],
+				toNodeId: 'preview-1' as NodeId,
+				toPort: ['input', 0],
+			},
+			resolveDefinition,
+		);
 
 		expect(trigger.added).toHaveLength(1);
 		expect(extra.added).toHaveLength(1);
@@ -1136,5 +1209,111 @@ describe('materializeRuntimeNode state hook', () => {
 		}
 
 		expect(runtimeNode.state).toBe(hook);
+	});
+});
+
+describe('edits during a run', () => {
+	const toolPack = defineToolRegistrations({
+		type: 'test-tools',
+		displayName: 'Test tools',
+		category: 'Tools',
+		tools: [
+			{
+				toolId: 'echo',
+				description: 'Echo',
+				inputSchema: { type: 'object' },
+				handler: async () => 'ok',
+			},
+		],
+	});
+	const resolve: ResolveNodeDefinition = (node) =>
+		node.type === toolPack.type ? toolPack : resolveDefinition(node);
+	const agent: WorkflowNodePersisted = {
+		...stringNode('agent'),
+		type: 'common-fake-llm',
+		inputs: {},
+	};
+	const toolWire: EditorAddEdgeRequestedPayload = {
+		fromNodeId: 'tools' as NodeId,
+		fromPort: ['tools', 0],
+		toNodeId: 'agent' as NodeId,
+		toPort: ['tools', 0],
+	};
+
+	const runningSession = (runnerStatus: 'running' | 'idle' = 'running') => {
+		const session = new LangflowerSession();
+		seedActiveWorkflow(
+			session,
+			[
+				agent,
+				{ ...stringNode('tools'), type: toolPack.type, inputs: {} },
+				stringNode('text'),
+			],
+			[],
+			resolve,
+		);
+		session.runnerStatus = 'running';
+		session.runtime.editor.setLocked(true);
+		vi.spyOn(session.runtime.runner, 'status', 'get').mockReturnValue(
+			runnerStatus,
+		);
+		return session;
+	};
+
+	it('adds a self-contained tool pack and nothing else', () => {
+		const session = runningSession();
+		const add = (type: string) =>
+			applyEditorAddNode(
+				session,
+				{ type, position: { x: 0, y: 0 } },
+				resolve,
+			);
+
+		expect(add(toolPack.type)).toHaveLength(1);
+		expect(add('common-string')).toEqual([]);
+		expect(add('common-mcp-http')).toEqual([]);
+		expect(add('common-langflower-tools')).toEqual([]);
+		expectEditorSessionTopologyMatch(session);
+	});
+
+	it('connects and disconnects an agent tool wire and no other wire', () => {
+		const session = runningSession();
+
+		const { added } = applyEditorAddEdge(session, toolWire, resolve);
+		expect(added).toHaveLength(1);
+		expectEditorSessionTopologyMatch(session);
+
+		expect(
+			applyEditorAddEdge(
+				session,
+				{
+					fromNodeId: 'text' as NodeId,
+					fromPort: ['value', 0],
+					toNodeId: 'agent' as NodeId,
+					toPort: ['userPrompt', 0],
+				},
+				resolve,
+			).added,
+		).toEqual([]);
+
+		expect(
+			applyEditorRemoveEdge(session, added[0]!.edgeId, resolve),
+		).toHaveLength(1);
+		expectEditorSessionTopologyMatch(session);
+	});
+
+	it('refuses everything while the start is still preparing', () => {
+		const session = runningSession('idle');
+
+		expect(applyEditorAddEdge(session, toolWire, resolve).added).toEqual(
+			[],
+		);
+		expect(
+			applyEditorAddNode(
+				session,
+				{ type: toolPack.type, position: { x: 0, y: 0 } },
+				resolve,
+			),
+		).toEqual([]);
 	});
 });

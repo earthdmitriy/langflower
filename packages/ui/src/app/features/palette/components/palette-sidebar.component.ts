@@ -14,10 +14,12 @@ import type {
 	PaletteNodeDefinition,
 	PaletteNodeSource,
 } from '@langflower/shared/types/langflower-palette';
+import { isSelfContainedToolPack } from '@langflower/shared/workflow/live-tool-edit';
 import { combineLatest, map } from 'rxjs';
 import { LfHoverTipComponent } from '../../../components/lf-hover-tip.component';
 import { EditorPaletteVisibleProjectionService } from '../../../services/editor-palette-visible-projection.service';
 import { LangflowerBridgeService } from '../../../services/langflower-bridge.service';
+import { LiveEditService } from '../../../services/live-edit.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
 import {
 	ADVANCED_CATEGORY,
@@ -278,10 +280,14 @@ const CHEVRON_PATH =
 																		<button
 																			type="button"
 																			[attr.draggable]="
-																				!isRunning()
+																				canDrag(
+																					entry
+																				)
 																			"
 																			[class]="
-																				nodeRowClass()
+																				nodeRowClass(
+																					entry
+																				)
 																			"
 																			(dragstart)="
 																				startPaletteDrag(
@@ -328,10 +334,14 @@ const CHEVRON_PATH =
 															<button
 																type="button"
 																[attr.draggable]="
-																	!isRunning()
+																	canDrag(
+																		entry
+																	)
 																"
 																[class]="
-																	nodeRowClass()
+																	nodeRowClass(
+																		entry
+																	)
 																"
 																(dragstart)="
 																	startPaletteDrag(
@@ -388,6 +398,7 @@ const CHEVRON_PATH =
 export class PaletteSidebarComponent {
 	private readonly bridge = inject(LangflowerBridgeService);
 	private readonly execution = inject(WorkflowExecutionService);
+	private readonly liveEdit = inject(LiveEditService);
 	private readonly paletteChrome = inject(
 		EditorPaletteVisibleProjectionService,
 	);
@@ -398,10 +409,6 @@ export class PaletteSidebarComponent {
 
 	readonly categoryHeaderClass = CATEGORY_HEADER_CLASS;
 	readonly chevronPath = CHEVRON_PATH;
-	readonly isRunning = this.execution.isRunning;
-	readonly nodeRowClass = computed(() =>
-		this.isRunning() ? NODE_ROW_LOCKED_CLASS : NODE_ROW_CLASS,
-	);
 
 	readonly expandedSources = signal<ReadonlySet<PaletteNodeSource>>(
 		new Set(['system']),
@@ -593,8 +600,20 @@ export class PaletteSidebarComponent {
 		});
 	}
 
+	/** During a run: only tool packs, and only with live edit unlocked. */
+	canDrag(node: PaletteNodeDefinition): boolean {
+		return (
+			!this.execution.isRunning() ||
+			(this.liveEdit.canEdit() && isSelfContainedToolPack(node))
+		);
+	}
+
+	nodeRowClass(node: PaletteNodeDefinition): string {
+		return this.canDrag(node) ? NODE_ROW_CLASS : NODE_ROW_LOCKED_CLASS;
+	}
+
 	startPaletteDrag(node: PaletteNodeDefinition, event: DragEvent): void {
-		if (this.isRunning()) {
+		if (!this.canDrag(node)) {
 			event.preventDefault();
 			return;
 		}

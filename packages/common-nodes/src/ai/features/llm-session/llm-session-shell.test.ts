@@ -145,8 +145,47 @@ describe('assembleLlmAgentInventoryContext', () => {
 		expect(assembled.toolCtx).toEqual({
 			projectDir: '/p',
 			runId: 'r1',
+			nodeId: 'n1',
 		});
 		expect(assembled.resetSessionOnInput).toBe(false);
+	});
+
+	it('drops a tool disconnected during the run, keeps one never read live', () => {
+		const handle = (toolId: string): ToolHandle => ({
+			toolId,
+			name: toolId,
+			description: toolId,
+			inputSchema: { type: 'object' },
+			invoke: async () => 'ok',
+		});
+		let live: readonly ToolHandle[] = [handle('wired')];
+		const assembled = assembleLlmAgentInventoryContext(
+			'hello',
+			[handle('wired'), handle('routed')],
+			'',
+			{
+				projectDir: '/p',
+				runId: 'r1',
+				nodeId: 'n1',
+				params: {},
+				chat: async () =>
+					(async function* () {
+						yield { kind: 'done' as const, text: '' };
+					})(),
+				toolHandles: [],
+				skillMarkdown: '',
+				agentsMarkdown: '',
+				requestPermission: async () => 'allow',
+				getLiveWiredTools: () => live,
+			},
+		);
+		const ids = () =>
+			assembled.getTools?.().map((tool) => tool.toolId) ?? [];
+
+		expect([...ids()].sort()).toEqual(['routed', 'wired']);
+
+		live = [handle('added')];
+		expect([...ids()].sort()).toEqual(['added', 'routed']);
 	});
 
 	it('reads resetSessionOnInput only when the param is true', () => {

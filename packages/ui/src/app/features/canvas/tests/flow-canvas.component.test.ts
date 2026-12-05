@@ -18,6 +18,7 @@ import type {
 import { Subject } from 'rxjs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LangflowerBridgeService } from '../../../services/langflower-bridge.service';
+import { LiveEditService } from '../../../services/live-edit.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
 import { FlowCanvasComponent } from '../components/flow-canvas.component';
 import { NgDiagramModelService, NgDiagramSelectionService } from 'ng-diagram';
@@ -566,6 +567,130 @@ describe('FlowCanvasComponent', () => {
 		} as unknown as DragEvent);
 
 		expect(spy).not.toHaveBeenCalled();
+	});
+
+	describe('live edit', () => {
+		const definition = (
+			type: string,
+			outputPort: string,
+			requires: readonly string[] = [],
+		) =>
+			({
+				type,
+				category: 'core',
+				inputsConfigs: [],
+				outputsConfigs: [
+					{
+						portId: outputPort,
+						wireType:
+							outputPort === 'tools' ? 'tool-handle' : 'string',
+					},
+				],
+				bypassPorts: {},
+				uiSchema: [],
+				requires,
+				source: 'custom',
+			}) as unknown as PaletteNodeDefinition;
+		const toolEdge = {
+			id: 'e1',
+			source: 'pack',
+			sourcePort: 'out:tools',
+			target: 'agent',
+			targetPort: 'in:tools',
+		};
+		const toggleButton = (): HTMLButtonElement | null =>
+			fixture.nativeElement.querySelector(
+				'[aria-label="Unlock live edit"]',
+			);
+		const drop = (type: string) => {
+			const dt = new DataTransfer();
+			dt.setData(DRAG_MIME, type);
+			canvas.hostHandlers.handleDrop({
+				dataTransfer: dt,
+				preventDefault: vi.fn(),
+				stopPropagation: vi.fn(),
+				clientX: 100,
+				clientY: 200,
+			} as unknown as DragEvent);
+		};
+
+		beforeEach(() => {
+			host.palette.set(
+				paletteWith([
+					definition('my-tools', 'tools'),
+					definition('my-text', 'text'),
+					definition('my-agent', 'response', ['liveTools']),
+				]),
+			);
+			modelService.liveNodes = [
+				{ id: 'pack', data: { type: 'my-tools' } },
+				{ id: 'agent', data: { type: 'my-agent' } },
+			];
+			fixture.detectChanges();
+		});
+
+		it('offers the toggle only during a run', () => {
+			expect(toggleButton()).toBeNull();
+
+			raw['runner.started'].next('run-1');
+			fixture.detectChanges();
+			expect(toggleButton()?.getAttribute('aria-pressed')).toBe('false');
+
+			toggleButton()?.click();
+			fixture.detectChanges();
+			expect(toggleButton()?.getAttribute('aria-pressed')).toBe('true');
+		});
+
+		it('adds only tool packs once unlocked', () => {
+			const spy = vi.spyOn(raw['editor.addNode.requested'], 'next');
+			raw['runner.started'].next('run-1');
+
+			drop('my-tools');
+			expect(spy).not.toHaveBeenCalled();
+
+			TestBed.inject(LiveEditService).toggle();
+			drop('my-text');
+			expect(spy).not.toHaveBeenCalled();
+
+			drop('my-tools');
+			expect(spy).toHaveBeenCalledOnce();
+		});
+
+		it('puts a deleted wire back while locked, removes it once unlocked', () => {
+			const remove = vi.spyOn(raw['editor.removeEdge.requested'], 'next');
+			const restore = vi.spyOn(modelService, 'addEdges');
+			const removed = {
+				deletedNodes: [],
+				deletedEdges: [toolEdge],
+			} as any;
+			raw['runner.started'].next('run-1');
+
+			canvas.handlers.handleSelectionRemoved(removed);
+			expect(remove).not.toHaveBeenCalled();
+			expect(restore).toHaveBeenCalledWith([toolEdge]);
+
+			restore.mockClear();
+			TestBed.inject(LiveEditService).toggle();
+			canvas.handlers.handleSelectionRemoved(removed);
+			expect(remove).toHaveBeenCalledWith('e1');
+			expect(restore).not.toHaveBeenCalled();
+		});
+
+		it('never removes a node during a run', () => {
+			const remove = vi.spyOn(raw['editor.removeNode.requested'], 'next');
+			const restore = vi.spyOn(modelService, 'addNodes');
+			const node = modelService.liveNodes[0];
+			raw['runner.started'].next('run-1');
+			TestBed.inject(LiveEditService).toggle();
+
+			canvas.handlers.handleSelectionRemoved({
+				deletedNodes: [node],
+				deletedEdges: [toolEdge],
+			} as any);
+
+			expect(remove).not.toHaveBeenCalled();
+			expect(restore).toHaveBeenCalledWith([node]);
+		});
 	});
 
 	it('ignores handleEdgeDrawEnded when success is false', () => {

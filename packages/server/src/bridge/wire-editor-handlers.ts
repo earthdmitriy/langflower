@@ -168,7 +168,11 @@ export const wireEditorHandlers = (
 				return;
 			}
 
-			const { removed, added } = applyEditorAddEdge(session, raw.payload);
+			const { removed, added } = applyEditorAddEdge(
+				session,
+				raw.payload,
+				context.resolveDefinition,
+			);
 
 			if (removed.length > 0) {
 				bridgeEmit(bridge, 'editor.deleteEdges', removed);
@@ -228,7 +232,11 @@ export const wireEditorHandlers = (
 				return;
 			}
 
-			const delta = applyEditorRemoveEdge(session, raw.payload as EdgeId);
+			const delta = applyEditorRemoveEdge(
+				session,
+				raw.payload as EdgeId,
+				context.resolveDefinition,
+			);
 
 			bridgeEmit(bridge, 'editor.deleteEdges', delta);
 

@@ -7,6 +7,8 @@
 export type ToolHandlerContext = {
 	readonly projectDir: string;
 	readonly runId: string;
+	/** Canvas node of the agent that calls the tool. */
+	readonly nodeId?: string;
 };
 
 export type ToolHandler = (

@@ -378,6 +378,13 @@ export type SwapNodeResult = {
 	readonly droppedEdges: readonly RuntimeEdge[];
 };
 
+/**
+ * `whileLocked` applies one edit during a run. The active run keeps the wiring
+ * it started with: the edit changes the graph only. Callers must limit it to
+ * edits that are read from the live graph, such as an agent's tool wires.
+ */
+export type LiveEditOptions = { readonly whileLocked?: boolean };
+
 export type RuntimeEditorApi = {
 	/**
 	 * Register a node and its port observables (handler already bound).
@@ -385,13 +392,15 @@ export type RuntimeEditorApi = {
 	 * NodeId exist  => node being added from serizlized workflow
 	 * NodeId does not exist => new node from UI
 	 *
-	 * Must fail while {@link RuntimeRunnerApi.status$} is `'running'`.
+	 * Must fail while {@link RuntimeRunnerApi.status$} is `'running'`, unless
+	 * `whileLocked` is set.
 	 *
 	 * return false while running or node cant be added
 	 */
 	addNode(
 		node: Omit<RuntimeNode, 'nodeId'> &
 			Partial<Pick<RuntimeNode, 'nodeId'>>,
+		options?: LiveEditOptions,
 	): RuntimeNode | false;
 
 	/**
@@ -400,13 +409,14 @@ export type RuntimeEditorApi = {
 	 * Router bypass lanes use the same rules — their portIds live in
 	 * `inputs` / `outputs`; passthrough semantics belong in the node definition.
 	 *
-	 * Must fail while {@link RuntimeRunnerApi.status$} is `'running'`.
+	 * Must fail while {@link RuntimeRunnerApi.status$} is `'running'`, unless
+	 * `whileLocked` is set.
 	 *
 	 * return false while running or node cant be added
 	 */
 	addEdge(
 		edge: Omit<RuntimeEdge, 'edgeId'>,
-		options?: { readonly edgeId?: EdgeId },
+		options?: LiveEditOptions & { readonly edgeId?: EdgeId },
 	): RuntimeEdge | false;
 
 	/**
@@ -443,7 +453,7 @@ export type RuntimeEditorApi = {
 	/** Must fail while runner status is `'running'`.
 	 * return removed nodes or empty array
 	 */
-	removeEdge(edgeId: EdgeId): RuntimeNode[];
+	removeEdge(edgeId: EdgeId, options?: LiveEditOptions): RuntimeNode[];
 
 	getNode(nodeId: NodeId): RuntimeNode | false;
 	getEdge(edgeId: EdgeId): RuntimeEdge | false;

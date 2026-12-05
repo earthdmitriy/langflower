@@ -14,6 +14,10 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import type { EditorPasteRequestedPayload } from '@langflower/shared/types/langflower-editor';
 import type { PaletteConfigPayload } from '@langflower/shared/types/langflower-palette';
 import type { WorkflowPersistedGraph } from '@langflower/shared/types/langflower-workflow';
+import {
+	isLiveToolWire,
+	isSelfContainedToolPack,
+} from '@langflower/shared/workflow/live-tool-edit';
 import type { NodeId } from '@langflower/runtime';
 import {
 	ClipboardPastedEvent,
@@ -35,6 +39,7 @@ import {
 	provideNgDiagram,
 	SelectionChangedEvent,
 	SelectionRemovedEvent,
+	type Edge,
 	type Node,
 } from 'ng-diagram';
 import { Observable, ObservedValueOf } from 'rxjs';
@@ -62,6 +67,7 @@ import {
 } from '../../../services/bridge-diagram.js';
 import { paletteByType } from '../../../services/execution-catalog.js';
 import { LangflowerBridgeService } from '../../../services/langflower-bridge.service';
+import { LiveEditService } from '../../../services/live-edit.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
 import {
 	PALETTE_DRAG_ANCHOR_OFFSET_PX,
@@ -206,6 +212,54 @@ const FIT_TO_NODES_PADDING_PX = 24;
 				<div
 					class="pointer-events-auto absolute bottom-2 right-2 z-10 flex items-center gap-1"
 				>
+					@if (isRunning()) {
+						<lf-hover-tip
+							[tip]="
+								liveEdit.unlocked()
+									? 'Lock live edit'
+									: 'Unlock live edit: add tool nodes and connect or disconnect agent tools while running'
+							"
+							side="top"
+							align="center"
+						>
+							<button
+								type="button"
+								class="rounded p-1 text-zinc-500 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+								#liveEditButton
+								aria-label="Unlock live edit"
+								[attr.aria-pressed]="liveEdit.unlocked()"
+								(click)="
+									liveEdit.toggle(); liveEditButton.blur()
+								"
+							>
+								<svg
+									viewBox="0 0 20 20"
+									class="h-4 w-4"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<rect
+										x="4"
+										y="9"
+										width="12"
+										height="8"
+										rx="1"
+									/>
+									<path
+										[attr.d]="
+											liveEdit.unlocked()
+												? 'M7 9V6a3 3 0 0 1 5.8-1'
+												: 'M7 9V6a3 3 0 0 1 6 0v3'
+										"
+									/>
+								</svg>
+							</button>
+						</lf-hover-tip>
+					}
 					<lf-hover-tip
 						[tip]="
 							isRunning()
@@ -325,6 +379,7 @@ export class FlowCanvasComponent {
 	private readonly bridge = inject(LangflowerBridgeService);
 	private readonly execution = inject(WorkflowExecutionService);
 	protected readonly isRunning = this.execution.isRunning;
+	protected readonly liveEdit = inject(LiveEditService);
 	private readonly viewportService = inject(NgDiagramViewportService);
 	private readonly viewport$ = toObservable(this.viewportService.viewport);
 
@@ -601,18 +656,26 @@ export class FlowCanvasComponent {
 			}
 
 			event.preventDefault();
-			dataTransfer.dropEffect = this.execution.isRunning()
-				? 'none'
-				: 'copy';
+			dataTransfer.dropEffect = this.liveEdit.canEdit() ? 'copy' : 'none';
 		},
 
 		handleDrop: (event: DragEvent) => {
-			if (this.execution.isRunning()) {
-				event.preventDefault();
-				return;
-			}
-
 			const nodeType = event.dataTransfer?.getData(PALETTE_DRAG_MIME);
+
+			if (this.execution.isRunning()) {
+				const definition = paletteByType(this.palette().nodes).get(
+					nodeType ?? '',
+				);
+
+				if (
+					!this.liveEdit.canEdit() ||
+					definition === undefined ||
+					!isSelfContainedToolPack(definition)
+				) {
+					event.preventDefault();
+					return;
+				}
+			}
 
 			if (nodeType === undefined || nodeType.length === 0) {
 				return;
@@ -722,6 +785,10 @@ export class FlowCanvasComponent {
 			// 1. Strip optimistic preview edge from the local diagram
 			this.diagramModel.deleteEdges([event.edge.id]);
 
+			if (!this.liveEdit.canEdit()) {
+				return;
+			}
+
 			// 2. Build authoritative addEdge intent
 			const intent = buildAddEdgeIntentFromDrawEnded(event);
 
@@ -755,6 +822,11 @@ export class FlowCanvasComponent {
 		},
 
 		handleSelectionRemoved: (event: SelectionRemovedEvent) => {
+			if (this.execution.isRunning()) {
+				this.removeDuringRun(event);
+				return;
+			}
+
 			const deletedNodeIds = new Set(
 				event.deletedNodes.map((node) => node.id),
 			);
@@ -787,6 +859,51 @@ export class FlowCanvasComponent {
 			this.bridge.raw['editor.selectNode.requested'].next({ nodeId });
 		},
 	} as const;
+
+	/**
+	 * ngDiagram has already deleted the selection. A run can only lose agent tool
+	 * wires, so everything else goes back on the canvas.
+	 */
+	private removeDuringRun(event: SelectionRemovedEvent): void {
+		const isRemovable = (edge: Edge): boolean =>
+			event.deletedNodes.length === 0 &&
+			this.liveEdit.canEdit() &&
+			this.isLiveToolEdge(edge);
+		const kept = event.deletedEdges.filter((edge) => !isRemovable(edge));
+
+		if (event.deletedNodes.length > 0) {
+			this.diagramModel.addNodes(event.deletedNodes);
+		}
+
+		if (kept.length > 0) {
+			this.diagramModel.addEdges(kept);
+		}
+
+		event.deletedEdges.filter(isRemovable).forEach((edge) => {
+			this.bridge.raw['editor.removeEdge.requested'].next(edge.id);
+		});
+	}
+
+	private isLiveToolEdge(edge: Edge): boolean {
+		const catalog = paletteByType(this.palette().nodes);
+		const definitionOf = (nodeId: string) => {
+			const node = this.diagramModel
+				.nodes()
+				.find((item) => item.id === nodeId);
+			return node === undefined
+				? undefined
+				: catalog.get((node as Node<LfNodeData>).data.type);
+		};
+
+		return isLiveToolWire({
+			from: definitionOf(edge.source),
+			fromPortId: splitSlotHandle(fromOutputPortId(edge.sourcePort ?? ''))
+				.basePortId,
+			to: definitionOf(edge.target),
+			toPortId: splitSlotHandle(fromInputPortId(edge.targetPort ?? ''))
+				.basePortId,
+		});
+	}
 
 	/**
 	 * Apply a refreshed palette catalog to live diagram nodes without

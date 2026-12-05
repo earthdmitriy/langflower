@@ -16,9 +16,17 @@ Local `emitRegistrationTools` peeks this node’s seeded ExecutionContext
 for bus RPC. Other packs keep `defineToolRegistrations` (agent `toolCtx`);
 do not put that peek in the author SDK factory.
 
-This pack may grow more bus-backed tools later (`editor.addNode` /
-`removeNode` / `addEdge` / `removeEdge`). This release ships
-`compile_custom_nodes` and `arrange_canvas`.
+Tools: `compile_custom_nodes`, `arrange_canvas`, `connect_tool` and
+`disconnect_tool`. The wire is the user's consent: an agent without this node
+cannot change its own workflow.
+
+`connect_tool({ nodeType, agent? })` puts a tool node on the canvas when it is
+missing and wires it to the agent's `tools`. It works during a run, and the agent
+can call the new tools on its next step. `agent` is a node id or label and defaults
+to the caller. `disconnect_tool` takes the same arguments, removes the wire and
+leaves the node. Neither saves the workflow file. During a run only a
+**self-contained tool pack** can be added (`defineToolRegistrations`: no inputs, no
+settings, no host access). Other tool nodes must already be on the canvas.
 
 `arrange_canvas` (no args) emits `editor.arrange.requested` — same as the
 canvas **Arrange** button. The server lays out every node (no overlaps, loops

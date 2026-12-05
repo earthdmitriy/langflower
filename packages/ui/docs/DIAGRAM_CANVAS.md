@@ -256,6 +256,12 @@ canvas applies like any node move. The viewport is not changed; use Fit
 afterwards if nodes moved off-screen. Algorithm and limits:
 [auto-arrange](../../../docs/_work/TODO/TBD/auto-arrange.md).
 
+**Live edit.** `LiveEditService` holds the per-tab **Unlock live edit** toggle. During
+a run the canvas sends only edits the server would accept (`isSelfContainedToolPack`,
+`isLiveToolWire` from `@langflower/shared/workflow/live-tool-edit`). ngDiagram deletes a
+selection before `selectionRemoved` fires, so `removeDuringRun` puts refused deletions
+back into the model.
+
 **Fit to nodes.** The bottom-right button in `FlowCanvasComponent` calls
 `viewportService.zoomToFit({ padding: 24, edgeIds: [] })` (no-op on an empty
 graph). It does not publish anything itself: the viewport change goes through

@@ -18,6 +18,10 @@ import type {
 } from '@langflower/shared/types/langflower-workflow.js';
 import { arrangeWorkflow } from '@langflower/shared/workflow/arrange/arrange-workflow.js';
 import type { ArrangeCatalog } from '@langflower/shared/workflow/arrange/arrange-types.js';
+import {
+	isLiveToolWire,
+	isSelfContainedToolPack,
+} from '@langflower/shared/workflow/live-tool-edit.js';
 import { of } from 'rxjs';
 import type { LangflowerSession } from '../session/langflower-session.js';
 import type { ResolveNodeDefinition } from './workflow-document.js';
@@ -357,16 +361,50 @@ const emptyPasteResult: EditorPasteResult = {
 };
 
 /**
+ * The graph is locked while a start is still preparing, too. Nothing may change
+ * then: the runner would wire a node that has no run context.
+ */
+const isRunActive = (session: LangflowerSession): boolean =>
+	session.runtime.runner.status === 'running';
+
+const canRewireNow = (
+	session: LangflowerSession,
+	edge: {
+		readonly fromNodeId: NodeId;
+		readonly fromPort: readonly [string, number];
+		readonly toNodeId: NodeId;
+		readonly toPort: readonly [string, number];
+	},
+	resolveDefinition: ResolveNodeDefinition,
+): boolean => {
+	const definitionOf = (nodeId: NodeId) => {
+		const node = session.activeWorkflow?.graph.nodes.find(
+			(item) => item.id === nodeId,
+		);
+		return node === undefined ? undefined : resolveDefinition(node);
+	};
+
+	return (
+		isRunActive(session) &&
+		isLiveToolWire({
+			from: definitionOf(edge.fromNodeId),
+			fromPortId: edge.fromPort[0],
+			to: definitionOf(edge.toNodeId),
+			toPortId: edge.toPort[0],
+		})
+	);
+};
+
+/**
  * Composer: resolve defaults → materialize → runtime add → sync session from editor.
+ * During a run only a self-contained tool pack can be added.
  */
 export const applyEditorAddNode = (
 	session: LangflowerSession,
 	payload: EditorAddNodeRequestedPayload,
 	resolveDefinition: ResolveNodeDefinition,
 ): WorkflowNodePersisted[] => {
-	if (session.isGraphLocked()) {
-		return [];
-	}
+	const whileLocked = session.isGraphLocked();
 
 	// 1. Resolve definition + build persisted node
 	const definition = resolveDefinition({
@@ -375,6 +413,13 @@ export const applyEditorAddNode = (
 	});
 
 	if (definition === undefined) {
+		return [];
+	}
+
+	if (
+		whileLocked &&
+		!(isRunActive(session) && isSelfContainedToolPack(definition))
+	) {
 		return [];
 	}
 
@@ -400,7 +445,9 @@ export const applyEditorAddNode = (
 	}
 
 	// 3. Add to runtime editor
-	const added = session.runtime.editor.addNode(runtimeNode);
+	const added = session.runtime.editor.addNode(runtimeNode, {
+		whileLocked,
+	});
 
 	if (added === false) {
 		return [];
@@ -477,12 +524,16 @@ export const applyEditorPaste = (
 			continue;
 		}
 
-		const { added } = applyEditorAddEdge(session, {
-			fromNodeId,
-			fromPort: edge.fromPort,
-			toNodeId,
-			toPort: edge.toPort,
-		});
+		const { added } = applyEditorAddEdge(
+			session,
+			{
+				fromNodeId,
+				fromPort: edge.fromPort,
+				toNodeId,
+				toPort: edge.toPort,
+			},
+			resolveDefinition,
+		);
 
 		addedEdges.push(...added);
 	}
@@ -639,12 +690,16 @@ export const applyEditorArrange = (
 
 /**
  * Composer: try add → else replace; sync session topology from editor.
+ * During a run only an agent's tool wires can be added, and none replaced.
  */
 export const applyEditorAddEdge = (
 	session: LangflowerSession,
 	payload: EditorAddEdgeRequestedPayload,
+	resolveDefinition: ResolveNodeDefinition,
 ): EditorAddEdgeResult => {
-	if (session.isGraphLocked()) {
+	const whileLocked = session.isGraphLocked();
+
+	if (whileLocked && !canRewireNow(session, payload, resolveDefinition)) {
 		return emptyAddEdgeResult;
 	}
 
@@ -656,7 +711,9 @@ export const applyEditorAddEdge = (
 	};
 
 	// Path A: plain add
-	const added = session.runtime.editor.addEdge(edgeInput);
+	const added = session.runtime.editor.addEdge(edgeInput, {
+		whileLocked,
+	});
 
 	if (added !== false) {
 		syncActiveWorkflowTopologyFromEditor(session);
@@ -687,24 +744,28 @@ export const applyEditorAddEdge = (
 
 /**
  * Composer: snapshot → runtime remove → sync session topology from editor.
+ * During a run only an agent's tool wires can be removed.
  */
 export const applyEditorRemoveEdge = (
 	session: LangflowerSession,
 	edgeId: EdgeId,
+	resolveDefinition: ResolveNodeDefinition,
 ): RuntimeEdge[] => {
-	if (session.isGraphLocked()) {
-		return [];
-	}
-
+	const whileLocked = session.isGraphLocked();
 	const beforeEdges = session.runtime.editor.getEdges();
 	const beforeById = new Map(beforeEdges.map((edge) => [edge.edgeId, edge]));
 
-	if (!beforeById.has(edgeId)) {
+	const edge = beforeById.get(edgeId);
+
+	if (
+		edge === undefined ||
+		(whileLocked && !canRewireNow(session, edge, resolveDefinition))
+	) {
 		return [];
 	}
 
 	// 1. Runtime remove
-	session.runtime.editor.removeEdge(edgeId);
+	session.runtime.editor.removeEdge(edgeId, { whileLocked });
 
 	const afterIds = new Set(
 		session.runtime.editor.getEdges().map((edge) => edge.edgeId),

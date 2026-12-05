@@ -47,13 +47,33 @@ export const refreshLiveWiredToolPacks = (session: LangflowerSession): void => {
 	}
 };
 
+/** Tools a canvas node offers right now on one of its outputs. */
+export const readToolPack = (
+	session: LangflowerSession,
+	nodeId: RuntimeNode['nodeId'],
+	portId: string,
+): unknown => {
+	const source = session.runtime.editor.getNode(nodeId);
+	const port =
+		source === false
+			? undefined
+			: resolveToolsOutput(source.outputs, portId);
+
+	return port === undefined ? undefined : peekPortValue(port);
+};
+
 /**
  * Walk inbound `tools` edges on **current** editor instances (post-swap).
  * Does not emit on the LLM tools port (ADR-016 session must not reset).
+ *
+ * `lastPacks` (edge id → pack) belongs to one run. An edge whose source cannot
+ * be read now, such as a hot-swapped node whose inputs are not wired, keeps the
+ * tools it had, so "missing here" means "disconnected".
  */
 export const getLiveWiredTools = (
 	session: LangflowerSession,
 	agentNodeId: string,
+	lastPacks: Map<string, unknown>,
 ): readonly ToolHandle[] => {
 	const editor = session.runtime.editor;
 	const inbound = editor
@@ -64,23 +84,14 @@ export const getLiveWiredTools = (
 				edge.toPort[0] === 'tools',
 		);
 
-	const packs: unknown[] = [];
-	for (const edge of inbound) {
-		const source = editor.getNode(edge.fromNodeId);
-		if (source === false) {
-			continue;
-		}
-
-		const port = resolveToolsOutput(source.outputs, edge.fromPort[0]);
-		if (port === undefined) {
-			continue;
-		}
-
-		const peeked = peekPortValue(port);
-		if (peeked !== undefined) {
-			packs.push(peeked);
-		}
-	}
+	const packs = inbound.map(
+		(edge) =>
+			readToolPack(session, edge.fromNodeId, edge.fromPort[0]) ??
+			lastPacks.get(edge.edgeId),
+	);
+	inbound.forEach((edge, index) => {
+		lastPacks.set(edge.edgeId, packs[index]);
+	});
 
 	return flattenToolHandles(packs);
 };

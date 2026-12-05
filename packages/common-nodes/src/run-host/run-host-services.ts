@@ -100,11 +100,13 @@ export const buildAgentToolCtx = (
 	identity: {
 		readonly projectDir: string;
 		readonly runId: string;
+		readonly nodeId?: string;
 	},
 	caps?: AgentToolCtxCaps,
 ): ToolHandlerContext => ({
 	projectDir: identity.projectDir,
 	runId: identity.runId,
+	...(identity.nodeId !== undefined ? { nodeId: identity.nodeId } : {}),
 	...(caps?.authorize !== undefined ? { authorize: caps.authorize } : {}),
 	...(caps?.denyPaths !== undefined ? { denyPaths: caps.denyPaths } : {}),
 	...(caps?.allowedHosts !== undefined

@@ -200,8 +200,10 @@ Vitest config **includes** that glob; do not assume it.
 4. Write the full file under `.langflower/nodes/<pack>/` with `write` or
    `edit`. A chat paste is not a saved node.
 5. Call **`compile_custom_nodes`**. If the snapshot lists errors, `read`
-   that pack’s `COMPILATION_ERRORS.md`, fix, and compile again. Tell the
-   user to place **new** types from Custom; already-placed types are live.
+   that pack’s `COMPILATION_ERRORS.md`, fix, and compile again. Already-placed types are live.
+6. New tools pack: call **`connect_tool`** with its node type, then call each new
+   tool once and report what it returned. Other new types: tell the user to place
+   them from Custom.
 
 ## References in the project
 

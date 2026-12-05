@@ -167,6 +167,7 @@ Copy for each new bug. The field list also lives in
 | 2026-10-16 | [a corrupt session cannot be deleted w...](BUG-2026-10-16-a-corrupt-session-cannot-be-deleted-while-another-is-open.md)    | server       | A mutation required the recor... | yes      |
 | 2026-10-26 | [chat input missing from the composer...](BUG-2026-10-26-chat-input-missing-from-composer-in-unsaved-workflow.md)          | ui           | state-ownership                  | yes      |
 | 2026-12-02 | [Pause pressed while a tool runs is lost](BUG-2026-12-02-pause-during-tool-call-is-lost.md)                                | common-nodes | lifecycle                        | yes      |
+| 2026-12-04 | [A tool disconnected during a run stay...](BUG-2026-12-04-disconnected-tool-stays-callable.md)                             | common-nodes | lifecycle                        | yes      |
 
 ## By flaw
 
@@ -650,6 +651,7 @@ Copy for each new bug. The field list also lives in
 ### lifecycle
 
 - 2026-12-02 Pause pressed while a tool runs is lost
+- 2026-12-04 A tool disconnected during a run stay...
 
 ### state-ownership
 

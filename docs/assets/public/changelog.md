@@ -12,7 +12,19 @@ What changed in each version of the `langflower` npm package. The
 
 ## Upcoming
 
-Nothing yet.
+### Added
+
+- **Live edit**: give an agent new tools while it works. Press the lock button on
+  the canvas during a run, add a tool node and connect it. The agent can use it on
+  its next step. Disconnecting a tool takes it away.
+- An agent with **Langflower Tools** can do the same itself (`connect_tool`,
+  `disconnect_tool`), so it can write a tool, compile it and test it without you
+  restarting the workflow.
+
+### Fixed
+
+- Nodes deleted on the canvas during a run no longer disappear from view while
+  they are still part of the workflow.
 
 ## 0.5.0 (2026-12-03)
 

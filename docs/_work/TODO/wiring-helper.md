@@ -7,7 +7,7 @@ status: current
 
 # Specification: Wiring helper — compatible ports and run lock UI
 
-**Status:** queued  
+**Status:** queued. The run lock must follow **Unlock live edit** ([Live edit](EPICS/live-edit.md))  
 **Index:** [README.md](README.md)  
 **Related:** [edge-highlight.md](edge-highlight.md) (shared compatible-port implementation — implement once, satisfy both epics)
 

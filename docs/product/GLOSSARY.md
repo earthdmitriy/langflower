@@ -593,7 +593,7 @@ See [EXECUTION_ARCHITECTURE](../architecture/EXECUTION_ARCHITECTURE.md).
 #### RuntimeEditor
 
 In-memory executable graph (nodes, edges, ports, clusters). Locked while a
-run is active.
+run is active, except for agent tools (live edit).
 
 See [EXECUTION_ARCHITECTURE](../architecture/EXECUTION_ARCHITECTURE.md).
 

@@ -20,6 +20,8 @@ import { runBfsCrawl } from './run-bfs-crawl.js';
 export type ToolHandlerContext = {
 	readonly projectDir: string;
 	readonly runId: string;
+	/** Canvas node of the agent that calls the tool. */
+	readonly nodeId?: string;
 	readonly authorize?: (call: {
 		readonly toolId: string;
 		readonly args: Readonly<Record<string, unknown>>;

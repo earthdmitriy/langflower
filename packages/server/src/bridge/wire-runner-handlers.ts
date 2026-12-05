@@ -180,9 +180,11 @@ export const wireRunnerHandlers = (
 		bridgeEmit(bridge, 'runner.askUser.ask', payload);
 	};
 
-	const requestLangflowerBus = createLangflowerToolsRpc(bridge);
-	const liveWiredTools = (agentNodeId: string) =>
-		getLiveWiredTools(session, agentNodeId);
+	const requestLangflowerBus = createLangflowerToolsRpc(
+		bridge,
+		session,
+		context.resolveDefinition,
+	);
 
 	subscription.add(
 		session.runtime.runner.nodeState$.subscribe((event) => {
@@ -190,8 +192,10 @@ export const wireRunnerHandlers = (
 		}),
 	);
 
-	const seedLiveContext = async (resolvedRunId: RunId) =>
-		buildContextSeeds(
+	const seedLiveContext = async (resolvedRunId: RunId) => {
+		const lastPacks = new Map<string, unknown>();
+
+		return buildContextSeeds(
 			session,
 			context,
 			resolvedRunId,
@@ -199,10 +203,11 @@ export const wireRunnerHandlers = (
 			emitAskUserAsk,
 			emitPermissionAccepted,
 			requestLangflowerBus,
-			liveWiredTools,
+			(agentNodeId) => getLiveWiredTools(session, agentNodeId, lastPacks),
 			readBoundSessionUpload(session, workflowSessions),
 			stageBoundSessionUpload(session, workflowSessions),
 		);
+	};
 
 	// Exclusive start token: held across `await seedLiveContext` so a second
 	// idle start cannot dispose the winner's MCP or roll back its checkpoint.

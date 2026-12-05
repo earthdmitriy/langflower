@@ -7,7 +7,7 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** unscheduled draft. Goes before
+**Status:** phase 1a has landed; 1b, 1c and the later phases are a draft. Goes before
 [Workflow builder](workflow-builder.md). Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -59,16 +59,18 @@ Each phase is useful on its own and leaves the tree green.
 
 Solves the problem statement. Three parts, in this order.
 
-**1a. Tools**
+**1a. Tools — landed (2026-12-04)**
 
 - The user or an agent adds a **tool node** and connects it to the `tools` input of
   a running agent. The agent can call it on its next step.
 - Disconnecting the tool takes it away on the next step.
-- Langflower Tools gets a tool for this, for example
-  `connect_tool({ nodeType, agent })`, so an agent can write, compile, connect and
-  test a node in one conversation.
-- Tool packs without run context first. MCP nodes, Sub-Agents and Loop handles can
-  wait for phase 3.
+- Langflower Tools has `connect_tool({ nodeType, agent? })` and `disconnect_tool`, so
+  an agent can write, compile, connect and test a node in one conversation.
+- On the canvas the user first presses **Unlock live edit**. Without it a run locks the
+  canvas as before. Agents do not need it: their consent is the Langflower Tools wire.
+- Only tool packs without run context can be added. MCP nodes, Sub-Agents and Loop
+  handles wait for phase 3, but one that is already on the canvas can be connected.
+  Wires through a router or a muted node stay locked.
 
 **1b. Try any custom node**
 
@@ -100,12 +102,9 @@ What the runner must learn, and no more:
 
 - Connect and disconnect these wires in an active run.
 - Build the run context for one node. A gate needs at least the project folder.
-- **Do not replay old values.** An output repeats its last value to a new wire. The
-  gate would check the previous answer at once.
-- **Add to `feedback` without reconnecting it.** Its wires are joined once, at start.
-  Joining them again could repeat the last feedback as a new turn.
+- Show the new wires' values in the work log and the run state, as for other wires.
 
-Fallback if the spike fails: the agent itself holds its answer until the gate
+Fallback, not needed so far: the agent itself holds its answer until the gate
 accepts it. The [Foreman](../../../reference/FOREMAN.md) already works that way with
 OpenAI, Fake and Sub-Agent.
 
@@ -144,26 +143,43 @@ phase 3 goes back to TBD.
   do ([SESSIONS](../../../reference/SESSIONS.md)). The workflow file changes only
   when the user saves the session graph as the workflow. An edit makes the
   session's earlier Continue points outdated.
+- `connect_tool` and `add_gate` never save the workflow file. Saving stays manual.
 - All open browser tabs see the edit.
 
 ## Research before phase 1
 
-1. Add a tool node and a `tools` wire to a running agent in a scratch branch. Does
-   the next step list and call the tool? Check OpenAI, Fake, Review, Critique and
-   Sub-Agent.
-2. The list of tools in the system prompt is written once, at start. Do small local
-   models call a tool that only appears in the tool list?
-3. A tool connected during the run follows the project's permissions from its first
+### Answered (2026-12-04)
+
+A throwaway test changed the wiring of a running graph from outside the runner. It
+used the real OpenAI-compatible agent and Review Gate, with a scripted model.
+
+| Question                                             | Result                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Is a tool added during a run usable?                 | **Yes**, on the agent's next step, also when the agent had no tools at start                      |
+| Is a tool added during a run gone when disconnected? | **Yes**, on the next step                                                                         |
+| Is a tool from the start gone when disconnected?     | **No.** It stayed callable until the run ended. Fixed in 1a                                       |
+| Do small local models use a tool that appears later? | **Yes**: a 4B and a 9B model in LM Studio, one run each, though the system prompt did not list it |
+| Does a gate added by the agent work?                 | **Yes**: one check per answer, one new turn per failure, and Review Gate sees only passed answers |
+| Does a second gate work?                             | **Yes**, also when the agent adds it while it fixes the first gate's failure                      |
+| Does the conversation continue?                      | **Yes**, in every case                                                                            |
+
+A gate added while the agent waits at the Review Gate checks the current answer at
+once. A failure then starts a new turn without the user. This is the proposed
+behaviour. Starting only with the next answer also worked.
+
+Not covered: the runner doing this wiring itself, the end of a run, the server and
+the canvas, and agents other than the OpenAI-compatible one.
+
+### Open
+
+1. Fake, Review, Critique and Sub-Agent: the same tool and gate checks.
+2. A tool connected during the run follows the project's permissions from its first
    call. Is that true today?
-4. The agent has no tools wired at start: is anything missing?
-5. What happens to the new node when the run stops, and on the next start?
-6. What does the canvas need to show a node that joined during a run?
-7. Insert a gate after a running agent in `starter`, during its first answer and
-   during a later one. Does the gate check each answer exactly once, and does a
-   failure start exactly one new turn?
-8. Can a node run alone beside an active run? A second, private runtime is the first
+3. What happens to the new node when the run stops, and on the next start?
+4. What does the canvas need to show a node that joined during a run?
+5. Can a node run alone beside an active run? A second, private runtime is the first
    thing to try.
-9. Which ports make a node a gate? `trigger`, `ok` and `fail` are a habit today, not
+6. Which ports make a node a gate? `trigger`, `ok` and `fail` are a habit today, not
    a rule.
 
 ## Out of scope
@@ -198,10 +214,8 @@ phase 3 goes back to TBD.
 
 ## Open questions
 
-- Should `connect_tool` and `add_gate` also save the new node into the workflow file,
-  or leave that to the user?
-- The queued [Wiring helper](../wiring-helper.md) locks wiring in the UI during a
-  run. Keep its port highlighting and drop the lock?
+None for phase 1. The queued [Wiring helper](../wiring-helper.md) locks wiring in the UI
+during a run; it must follow **Unlock live edit**.
 
 ## Verify
 

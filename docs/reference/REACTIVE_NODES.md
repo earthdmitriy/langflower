@@ -180,6 +180,8 @@ While a run is active or waiting for HITL:
 - `LangflowerSession.isGraphLocked()` reflects the runner's `running` status
   (topology / inputs / position edits are disabled). Panel `params` always
   patch the session document without runtime rebind (next-run ctx seeds).
+  Exception: self-contained tool packs can be added, and an agent's `tools` wires
+  added or removed. Agents read those wires before each step.
 - The editor **composer** (bottom of the right sidebar) renders one control per
   input port with `config.hitl`; when several nodes await at once they are
   grouped behind a tab strip (see [features/hitl-chat.md](../product/features/hitl-chat.md)

@@ -99,6 +99,12 @@ upserts moved node positions, and broadcasts `editor.updateNodes`. The layout
 algorithm does not live here. The Langflower Tools RPC
 (`bridge/langflower-tools-rpc.ts`) injects the same intent in-process.
 
+**Live tool edits.** `apply-editor-mutation.ts` refuses edits during a run, except
+two that agents read from the live graph: adding a self-contained tool pack, and
+adding or removing an agent's `tools` wire (`@langflower/shared/workflow/live-tool-edit`,
+also used by the canvas). `bridge/connect-agent-tool.ts` does both for
+`connect_tool`.
+
 Handler and service code: follow [PRINCIPLES.md](../../docs/architecture/PRINCIPLES.md)
 (helpers must shrink call sites — inline trivial one-liners;
 [§ Composer entry points](../../docs/architecture/PRINCIPLES.md#composer-entry-points);

@@ -65,6 +65,29 @@ const formatArrangeResult = (value: unknown): string => {
 	].join('\n');
 };
 
+/** Format the result of `agentTool.connect` / `agentTool.disconnect`. */
+const formatAgentToolChange = (value: unknown): string => {
+	if (!isRecord(value) || value.ok !== true) {
+		const message =
+			isRecord(value) && typeof value.message === 'string'
+				? value.message
+				: 'Unexpected result';
+		return `{ ok: false }\n${message}`;
+	}
+
+	const agent = String(value.agent);
+
+	if (Array.isArray(value.removedEdges) && value.removedEdges.length > 0) {
+		return `Disconnected from ${agent}. Its tools are gone from the next step. The node stays on the canvas.`;
+	}
+
+	const toolIds = Array.isArray(value.toolIds) ? value.toolIds : [];
+
+	return toolIds.length > 0
+		? `Connected to ${agent}. Callable from its next step: ${toolIds.join(', ')}.`
+		: `Connected to ${agent}, but the node offers no tools in this run. They become available on the next start.`;
+};
+
 const requestBus = async (
 	ctx: unknown,
 	intent: string,
@@ -78,6 +101,46 @@ const requestBus = async (
 
 	return (request as CapabilityEditorBus)(intent, payload);
 };
+
+const agentToolSchema = (agentDescription: string) => ({
+	type: 'object',
+	properties: {
+		nodeType: {
+			type: 'string',
+			description:
+				'Type of the tool node, as listed by compile_custom_nodes.',
+		},
+		agent: { type: 'string', description: agentDescription },
+	},
+	required: ['nodeType'],
+	additionalProperties: false,
+});
+
+const agentToolHandler =
+	(action: 'agentTool.connect' | 'agentTool.disconnect') =>
+	async (
+		args: Readonly<Record<string, unknown>>,
+		ctx: unknown,
+		callerId: string | undefined,
+	): Promise<string> => {
+		const agent =
+			typeof args.agent === 'string' && args.agent.trim().length > 0
+				? args.agent.trim()
+				: callerId;
+
+		try {
+			return formatAgentToolChange(
+				await requestBus(ctx, action, {
+					nodeType: args.nodeType,
+					agent,
+				}),
+			);
+		} catch (error: unknown) {
+			const message =
+				error instanceof Error ? error.message : String(error);
+			return `{ ok: false }\n${message}`;
+		}
+	};
 
 const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
@@ -140,6 +203,24 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			}
 		}) satisfies ToolHandler,
 	},
+	{
+		toolId: 'connect_tool',
+		description:
+			"Give an agent the tools of a tool node, also during a run: adds the node to the canvas when it is missing and wires it to the agent. The tools are callable from the agent's next step. Use it after compile_custom_nodes to test a new tool node at once. Changes the open session only; the user saves the workflow.",
+		inputSchema: agentToolSchema(
+			'Agent that gets the tools: node id or label. Default: you.',
+		),
+		handler: agentToolHandler('agentTool.connect'),
+	},
+	{
+		toolId: 'disconnect_tool',
+		description:
+			'Take the tools of a tool node away from an agent, also during a run. The node stays on the canvas.',
+		inputSchema: agentToolSchema(
+			'Agent that loses the tools: node id or label. Default: you.',
+		),
+		handler: agentToolHandler('agentTool.disconnect'),
+	},
 ];
 
 /**
@@ -151,7 +232,7 @@ export const langflowerToolsNode = defineReactiveNode({
 	displayName: 'Langflower Tools',
 	category: 'Tools',
 	description: `
-Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**) and arrange the canvas (same as the canvas Arrange button).
+Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), connect tool nodes to agents while the workflow runs, and arrange the canvas (same as the canvas Arrange button).
 
 On starter, Helper and Writer already have this wired.
 `.trim(),

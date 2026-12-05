@@ -17,6 +17,7 @@
 | `packages/common-nodes/src/ai/features/foreman/**`              | `docs/reference/FOREMAN.md`                                                        |
 | `packages/common-nodes/src/ai/features/llm-loop/**`             | `docs/bugs/BUG-2026-12-02-pause-during-tool-call-is-lost.md`                       |
 | `packages/common-nodes/src/ai/features/llm-loop/handover.ts`    | `docs/guides/context-handover.md`                                                  |
+| `packages/common-nodes/src/ai/features/llm-session/**`          | `docs/bugs/BUG-2026-12-04-disconnected-tool-stays-callable.md`                     |
 | `packages/common-nodes/src/embeddings/**`                       | `docs/reference/EMBEDDING.md`                                                      |
 | `packages/langflower-mcp/**`                                    | `docs/reference/LANGFLOWER_MCP.md`                                                 |
 | `packages/node-sdk/**`                                          | `docs/guides/how-to-write-reactive-nodes.md`                                       |

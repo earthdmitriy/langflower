@@ -483,3 +483,16 @@ describe('RuntimeEditor.removeNode splices', () => {
 		expect(editor.getEdges()).toEqual([]);
 	});
 });
+
+describe('RuntimeEditor while locked', () => {
+	it('changes the graph only when the caller asks for a live edit', () => {
+		const editor = new RuntimeEditor();
+		const live = { whileLocked: true };
+		editor.addNode(sourceNode('a', 'string'));
+		editor.setLocked(true);
+
+		expect(editor.addNode(sourceNode('b', 'string'))).toBe(false);
+		expect(editor.addNode(sourceNode('b', 'string'), live)).not.toBe(false);
+		expect(editor.getNodes()).toHaveLength(2);
+	});
+});

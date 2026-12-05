@@ -1,8 +1,4 @@
-import {
-	type ToolHandle,
-	type ToolHandler,
-	type ToolHandlerContext,
-} from '@langflower/node-sdk';
+import { type ToolHandle, type ToolHandlerContext } from '@langflower/node-sdk';
 import { statefulObservable } from '@rx-evo/stateful-observable';
 import { Observable } from 'rxjs';
 
@@ -11,7 +7,12 @@ type RegistrationTool = {
 	readonly name?: string;
 	readonly description: string;
 	readonly inputSchema: object;
-	readonly handler: ToolHandler;
+	/** `ctx` is this node's context; `callerId` is the calling agent's node. */
+	readonly handler: (
+		args: Readonly<Record<string, unknown>>,
+		ctx: ToolHandlerContext,
+		callerId: string | undefined,
+	) => Promise<string>;
 };
 
 const isToolHandlerContext = (value: unknown): value is ToolHandlerContext => {
@@ -50,7 +51,11 @@ export const emitRegistrationTools = (
 						description: tool.description,
 						inputSchema: tool.inputSchema,
 						invoke: (args, agentCtx) =>
-							tool.handler(args, nodeCtx ?? agentCtx),
+							tool.handler(
+								args,
+								nodeCtx ?? agentCtx,
+								agentCtx.nodeId,
+							),
 					})),
 				);
 				return () => inner.unsubscribe();

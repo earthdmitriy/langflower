@@ -59,7 +59,10 @@ import {
 	type OperatorFunction,
 } from 'rxjs';
 import { buildEffectiveSystemPrompt } from '../prompt/build-effective-system-prompt.js';
-import { collectAgentToolHandles } from '../../../tools/collect-agent-tool-handles.js';
+import {
+	collectAgentToolHandles,
+	flattenToolHandles,
+} from '../../../tools/collect-agent-tool-handles.js';
 import {
 	parseLlmRolePreset,
 	resolveEffectiveSkillId,
@@ -211,22 +214,34 @@ const asPortList = (value: unknown): readonly unknown[] => {
 };
 
 /**
- * Close over live editor wired tools when the server hook is present;
- * otherwise freeze the combineInputs snapshot (unit tests).
+ * The tools wired at start, updated from the live editor wires before each
+ * step. Once the live wires offered a tool, only they decide whether the agent
+ * has it, so a disconnected tool goes. A start-time tool they never offered (a
+ * router lane, or no live read in unit tests) stays.
  */
 const createAgentGetTools = (
 	ec: LlmAgentEcSlice,
 	toolList: unknown,
 	controlTools: readonly ToolHandle[],
 ): (() => readonly ToolHandle[]) => {
-	return () => [
-		...collectAgentToolHandles({
-			toolHandles: ec.toolHandles,
-			toolsPort: asPortList(toolList),
-			liveTools: ec.getLiveWiredTools(ec.nodeId),
-		}),
-		...controlTools,
-	];
+	const wiredAtStart = flattenToolHandles(asPortList(toolList));
+	const seenLive = new Set<string>();
+
+	return () => {
+		const liveTools = ec.getLiveWiredTools(ec.nodeId);
+		liveTools.forEach((tool) => seenLive.add(tool.toolId));
+
+		return [
+			...collectAgentToolHandles({
+				toolHandles: ec.toolHandles,
+				toolsPort: wiredAtStart.filter(
+					({ toolId }) => !seenLive.has(toolId),
+				),
+				liveTools,
+			}),
+			...controlTools,
+		];
+	};
 };
 
 type ReactiveBindHelpers = {
@@ -357,7 +372,11 @@ export const assembleLlmAgentInventoryContext = (
 				: {}),
 		}),
 		toolCtx: buildAgentToolCtx(
-			{ projectDir: ec.projectDir, runId: ec.runId },
+			{
+				projectDir: ec.projectDir,
+				runId: ec.runId,
+				nodeId: ec.nodeId,
+			},
 			{
 				authorize: ec.authorize,
 				denyPaths: ec.denyPaths,
