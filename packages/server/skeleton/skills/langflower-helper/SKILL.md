@@ -427,9 +427,10 @@ These four are **not** the same thing.
   input value takes effect now (the node gets the new value as its next one,
   so set a new value node's value, then wire it), and settings apply at the
   next start.
-  On the canvas, **Unlock live edit** (lock button) allows tool packs, tool
-  wires, input values and labels (on the node and in the inspector); other
-  settings stay locked during a run.
+  On the canvas, **Unlock live edit** (lock button) allows the same: drop any
+  node, draw and remove wires, rename nodes and change input values (on the
+  node and in the inspector). Settings and removing nodes stay locked during a
+  run; a wire the run cannot take stays on the canvas.
 - **Cannot:** Change any workflow without Langflower Tools wired, or, during a
   run: remove nodes, or rewire paired inputs (`combine` / `zip`) and router
   lanes.

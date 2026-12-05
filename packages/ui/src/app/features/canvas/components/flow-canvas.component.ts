@@ -15,10 +15,6 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import type { EditorPasteRequestedPayload } from '@langflower/shared/types/langflower-editor';
 import type { PaletteConfigPayload } from '@langflower/shared/types/langflower-palette';
 import type { WorkflowPersistedGraph } from '@langflower/shared/types/langflower-workflow';
-import {
-	isLiveToolWire,
-	isSelfContainedToolPack,
-} from '@langflower/shared/workflow/live-tool-edit';
 import type { NodeId } from '@langflower/runtime';
 import {
 	ClipboardPastedEvent,
@@ -40,7 +36,6 @@ import {
 	provideNgDiagram,
 	SelectionChangedEvent,
 	SelectionRemovedEvent,
-	type Edge,
 	type Node,
 } from 'ng-diagram';
 import { Observable, ObservedValueOf } from 'rxjs';
@@ -218,7 +213,7 @@ const FIT_TO_NODES_PADDING_PX = 24;
 							[tip]="
 								liveEdit.unlocked()
 									? 'Lock live edit'
-									: 'Unlock live edit: add and connect agent tools, rename nodes and change input values while running'
+									: 'Unlock live edit: add nodes, connect wires, rename nodes and change input values while running'
 							"
 							side="top"
 							align="center"
@@ -667,19 +662,9 @@ export class FlowCanvasComponent implements AfterViewInit {
 		handleDrop: (event: DragEvent) => {
 			const nodeType = event.dataTransfer?.getData(PALETTE_DRAG_MIME);
 
-			if (this.execution.isRunning()) {
-				const definition = paletteByType(this.palette().nodes).get(
-					nodeType ?? '',
-				);
-
-				if (
-					!this.liveEdit.canEdit() ||
-					definition === undefined ||
-					!isSelfContainedToolPack(definition)
-				) {
-					event.preventDefault();
-					return;
-				}
+			if (!this.liveEdit.canEdit()) {
+				event.preventDefault();
+				return;
 			}
 
 			if (nodeType === undefined || nodeType.length === 0) {
@@ -866,47 +851,26 @@ export class FlowCanvasComponent implements AfterViewInit {
 	} as const;
 
 	/**
-	 * ngDiagram has already deleted the selection. A run can only lose agent tool
-	 * wires, so everything else goes back on the canvas.
+	 * ngDiagram has already deleted the selection. A run keeps its nodes, and
+	 * the runner may refuse a wire, so everything goes back on the canvas. With
+	 * live edit on, the wires are asked for; the server's `editor.deleteEdges`
+	 * removes the ones it took, on every tab.
 	 */
 	private removeDuringRun(event: SelectionRemovedEvent): void {
-		const isRemovable = (edge: Edge): boolean =>
-			event.deletedNodes.length === 0 &&
-			this.liveEdit.canEdit() &&
-			this.isLiveToolEdge(edge);
-		const kept = event.deletedEdges.filter((edge) => !isRemovable(edge));
-
 		if (event.deletedNodes.length > 0) {
 			this.diagramModel.addNodes(event.deletedNodes);
 		}
 
-		if (kept.length > 0) {
-			this.diagramModel.addEdges(kept);
+		if (event.deletedEdges.length > 0) {
+			this.diagramModel.addEdges(event.deletedEdges);
 		}
 
-		event.deletedEdges.filter(isRemovable).forEach((edge) => {
+		if (event.deletedNodes.length > 0 || !this.liveEdit.canEdit()) {
+			return;
+		}
+
+		event.deletedEdges.forEach((edge) => {
 			this.bridge.raw['editor.removeEdge.requested'].next(edge.id);
-		});
-	}
-
-	private isLiveToolEdge(edge: Edge): boolean {
-		const catalog = paletteByType(this.palette().nodes);
-		const definitionOf = (nodeId: string) => {
-			const node = this.diagramModel
-				.nodes()
-				.find((item) => item.id === nodeId);
-			return node === undefined
-				? undefined
-				: catalog.get((node as Node<LfNodeData>).data.type);
-		};
-
-		return isLiveToolWire({
-			from: definitionOf(edge.source),
-			fromPortId: splitSlotHandle(fromOutputPortId(edge.sourcePort ?? ''))
-				.basePortId,
-			to: definitionOf(edge.target),
-			toPortId: splitSlotHandle(fromInputPortId(edge.targetPort ?? ''))
-				.basePortId,
 		});
 	}
 

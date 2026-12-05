@@ -670,22 +670,20 @@ describe('FlowCanvasComponent', () => {
 			expect(toggleButton()?.getAttribute('aria-pressed')).toBe('true');
 		});
 
-		it('adds only tool packs once unlocked', () => {
+		it('adds any node once unlocked', () => {
 			const spy = vi.spyOn(raw['editor.addNode.requested'], 'next');
 			raw['runner.started'].next('run-1');
 
-			drop('my-tools');
+			drop('my-text');
 			expect(spy).not.toHaveBeenCalled();
 
 			TestBed.inject(LiveEditService).toggle();
 			drop('my-text');
-			expect(spy).not.toHaveBeenCalled();
-
 			drop('my-tools');
-			expect(spy).toHaveBeenCalledOnce();
+			expect(spy).toHaveBeenCalledTimes(2);
 		});
 
-		it('puts a deleted wire back while locked, removes it once unlocked', () => {
+		it('puts a deleted wire back, and asks the server once unlocked', () => {
 			const remove = vi.spyOn(raw['editor.removeEdge.requested'], 'next');
 			const restore = vi.spyOn(modelService, 'addEdges');
 			const removed = stubEvent<
@@ -706,7 +704,8 @@ describe('FlowCanvasComponent', () => {
 			TestBed.inject(LiveEditService).toggle();
 			canvas.handlers.handleSelectionRemoved(removed);
 			expect(remove).toHaveBeenCalledWith('e1');
-			expect(restore).not.toHaveBeenCalled();
+			// The server's editor.deleteEdges removes it, if the run takes it.
+			expect(restore).toHaveBeenCalledWith([toolEdge]);
 		});
 
 		it('never removes a node during a run', () => {

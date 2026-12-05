@@ -7,7 +7,7 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phases 1a, 1b and 1c have landed; the rest is a draft. Goes before
+**Status:** phase 1 (1a–1d) has landed; phases 2 and 3 are a draft. Goes before
 [Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -184,9 +184,14 @@ What the runner must learn: **insert a node after an output during a run.** This
 its own epic: [Runtime live rewiring](runtime-live-rewiring.md), now done.
 
 Landed (2026-12-05) for `edit_workflow`: new nodes and wires during a run go to
-`runner.applyLiveEdit` as one batch, each new node with its run context. The
-canvas still allows only tool packs and tool wires during a run. General
-enough for any check, still far short of phase 3.
+`runner.applyLiveEdit` as one batch, each new node with its run context.
+General enough for any check, still far short of phase 3.
+
+Closed (2026-12-05): the canvas matches. With **Unlock live edit** on, the user
+can drop any node, draw and remove wires, rename nodes and change input values
+during a run. The canvas puts a removed wire back and lets the server's
+broadcast remove it, so a wire the run refuses stays. Removing nodes stays
+locked (phase 2).
 
 Decided (2026-12-05): cutting the agent's `response` is not needed. A gate goes
 beside the agent's loop with the user, which stays intact:

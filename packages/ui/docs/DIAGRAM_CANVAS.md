@@ -264,13 +264,14 @@ arranges, then emits `editor.fit` (no payload). `edit_node` changes broadcast as
 with `handleFitToNodes()`, so every tab zooms to show what changed.
 
 **Live edit.** `LiveEditService` holds the per-tab **Unlock live edit** toggle. During
-a run the canvas sends only edits the server would accept (`isSelfContainedToolPack`,
-`isLiveToolWire` from `@langflower/shared/workflow/live-tool-edit`). With the toggle on,
-inline input values and node labels unlock too (`LiveEditService.canEdit` in `LfNodeComponent`
-and the inspector's inline fields): the server connects a changed value to the same running
-node. Settings stay locked during a run. ngDiagram deletes a
-selection before `selectionRemoved` fires, so `removeDuringRun` puts refused deletions
-back into the model.
+a run the canvas is locked; with the toggle on (`LiveEditService.canEdit`) the user can drop
+any palette node, draw and remove wires, rename nodes and change inline input values (on the
+node and in the inspector). The server decides what the run takes: new nodes and wires are
+wired now, a changed value is connected to the same running node. Settings and node removal
+stay locked during a run. ngDiagram deletes a selection before `selectionRemoved` fires, so
+`removeDuringRun` puts everything back and only asks for the wires; the server's
+`editor.deleteEdges` broadcast removes the ones the run took, on every tab, and a refused
+wire stays.
 
 **Fit to nodes.** The bottom-right button in `FlowCanvasComponent` calls
 `viewportService.zoomToFit({ padding: 24, edgeIds: [] })` (no-op on an empty

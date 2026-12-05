@@ -111,22 +111,15 @@ describe('PaletteSidebarComponent run lock', () => {
 		expect(setData).not.toHaveBeenCalled();
 	});
 
-	it('lets only tool packs be dragged during a run with live edit unlocked', () => {
-		const toolPack = {
-			...sampleNode,
-			type: 'my-tools',
-			outputsConfigs: [{ portId: 'tools', wireType: 'tool-handle' }],
-			requires: [],
-		} as unknown as PaletteNodeDefinition;
+	it('lets any node be dragged during a run with live edit unlocked', () => {
 		const palette = fixture.componentInstance;
 		raw['runner.started'].next('run-1');
 
-		expect(palette.canDrag(toolPack)).toBe(false);
+		expect(palette.canDrag()).toBe(false);
 
 		TestBed.inject(LiveEditService).toggle();
 
-		expect(palette.canDrag(toolPack)).toBe(true);
-		expect(palette.canDrag(sampleNode)).toBe(false);
+		expect(palette.canDrag()).toBe(true);
 	});
 
 	it('emits paletteVisible.requested false from the hide control', () => {

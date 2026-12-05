@@ -116,8 +116,7 @@ Labels, positions and input values change now: an input value reaches the
 running node as its next value. Removing and rebuilding nodes are refused. Tool
 packs and agent `tools` wires change the graph only: agents read those wires
 from the live graph, and a `tools` input pairs its wires, so the runner cannot
-rewire it (`@langflower/shared/workflow/live-tool-edit`, also used by the
-canvas). Any other new node or wire, such as a value → gate → preview branch
+rewire it (`@langflower/shared/workflow/live-tool-edit`). Any other new node or wire, such as a value → gate → preview branch
 or a loop handle that runs a gate, goes to `runner.applyLiveEdit` and is wired
 now. A new node's
 context seed is built lazily from the run's `RunResources` (set by

@@ -17,8 +17,9 @@ What changed in each version of the `langflower` npm package. The
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away. With live edit on you can
-  also rename nodes and change input values on the canvas or in the inspector;
-  the running node gets the new value at once.
+  also add any node, connect and disconnect wires, rename nodes and change input
+  values on the canvas or in the inspector; the running node gets a new value at
+  once.
 - An agent with **Langflower Tools** can read and edit workflows: list them, read
   one, look up node types, and add, change or remove nodes and wires, settings
   included. It can also create a workflow, and during a run add and wire tools to

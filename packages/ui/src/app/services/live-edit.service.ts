@@ -3,8 +3,9 @@ import { WorkflowExecutionService } from './workflow-execution.service';
 
 /**
  * The canvas is locked during a run so that a stray click changes nothing.
- * **Unlock live edit** lifts that for the edits a run can take: agent tools,
- * input values (the running node gets the new value) and labels.
+ * **Unlock live edit** lifts that for the edits a run can take: new nodes and
+ * wires, removed wires, input values (the running node gets the new value) and
+ * labels.
  * UI-only and per tab: the server decides on its own what a run can take.
  */
 @Injectable({ providedIn: 'root' })
