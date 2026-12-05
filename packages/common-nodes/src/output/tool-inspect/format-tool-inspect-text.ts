@@ -31,6 +31,7 @@ const exampleFromSchema = (schema: unknown): unknown => {
 	}
 
 	const rawType = schema.type;
+	// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 	const type = Array.isArray(rawType) ? rawType[0] : rawType;
 
 	if (
@@ -99,6 +100,7 @@ export const formatToolInspectText = (
 	toolIdFilter?: unknown,
 ): string => {
 	const handles = lastWinsToolHandles(wired);
+	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
 	const needle = String(toolIdFilter ?? '').trim();
 	const filtered =
 		needle.length === 0

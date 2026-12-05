@@ -83,6 +83,7 @@ describe('LfNodePortRowComponent pulse', () => {
 		fixture.componentRef.setInput('description', 'Streamed answer');
 		fixture.componentRef.setInput('details', ['Multi-input · merge']);
 		fixture.detectChanges();
+		// TODO(lint): no-unsafe-call — 5 findings in this file; call on an any value; needs a typed boundary.
 		const label = fixture.nativeElement.querySelector(
 			'.lf-port-row__content',
 		) as HTMLElement;
@@ -113,6 +114,7 @@ describe('LfNodePortRowComponent pulse', () => {
 		expect(document.body.querySelectorAll('.lf-port-tip')).toHaveLength(1);
 
 		fixture.nativeElement
+			// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 			.querySelector('.lf-port-row')
 			.dispatchEvent(new Event('pointerleave'));
 		expect(document.body.querySelector('.lf-port-tip')).toBeNull();

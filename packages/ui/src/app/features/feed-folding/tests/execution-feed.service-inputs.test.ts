@@ -18,6 +18,7 @@ const readPortIds = async (node: NodeFeedItem): Promise<readonly string[]> => {
 };
 
 describe('ExecutionFeedService unmarked inputs', () => {
+	// TODO(lint): require-await — 5 findings in this file; dropping async changes the Promise contract the caller relies on.
 	it('omits unmarked input values from the feed', async () => {
 		const agent = paletteDefinition('agent', [
 			{ portId: 'prompt', direction: 'in' },
@@ -115,6 +116,7 @@ describe('ExecutionFeedService unmarked inputs', () => {
 			items.every(
 				(item) =>
 					item.value !== undefined &&
+					// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
 					String(item.value) !== 'undefined',
 			),
 		).toBe(true);

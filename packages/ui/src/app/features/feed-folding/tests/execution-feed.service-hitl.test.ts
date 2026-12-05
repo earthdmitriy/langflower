@@ -37,6 +37,7 @@ describe('ExecutionFeedService HITL', () => {
 			expect.objectContaining({
 				value: 'continue',
 				seq: 1,
+				// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 				meta: expect.objectContaining({
 					presentation: 'hitl-user',
 					origin: 'hitl-reply',

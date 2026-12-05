@@ -23,6 +23,7 @@ function formatPreviewValue(value: unknown): string {
 		try {
 			return JSON.stringify(value, null, 2);
 		} catch {
+			// TODO(lint): no-base-to-string — 3 findings in this file; value is untyped; String() on objects needs a typed source.
 			return String(value);
 		}
 	}
@@ -121,6 +122,7 @@ export const withOrphanSelectOptions = (
 
 	return [
 		...orphanValues.map((orphan) => ({
+			// TODO(lint): no-unsafe-assignment — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 			value: orphan,
 			title: `${String(orphan)} (missing)`,
 			description:
@@ -231,6 +233,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 			@case ('markdown') {
 				<div class="lf-inline-expand-host">
 					@if (markdownEditingActive()) {
+						<!-- TODO(lint): template/no-autofocus — autofocus is a deliberate UX choice; removing it needs a product decision. -->
 						<textarea
 							#control
 							rows="2"
@@ -245,6 +248,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 							data-no-pan="true"
 						></textarea>
 					} @else {
+						<!-- TODO(lint): template/click-events-have-key-events — adding key handlers changes the template interaction model; needs an a11y pass. -->
 						<div
 							class="lf-inline-preview lf-scroll prose prose-xs max-w-full dark:prose-invert"
 							[class.lf-inline-preview--expand]="showExpand()"
@@ -720,7 +724,8 @@ export class LfInlineFieldComponent {
 
 		const next = this.isSelected(optionValue)
 			? list.filter((entry) => !sameValue(entry, optionValue))
-			: [...list, optionValue];
+			: // TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
+				[...list, optionValue];
 
 		this.valueChange.emit(next);
 	}

@@ -22,6 +22,7 @@ type MissingSdkEffort = Exclude<SdkReasoningEffort, ReasoningEffortValue>;
  */
 export const REASONING_EFFORT_VALUES =
 	REASONING_EFFORT_VALUE_LIST satisfies readonly SdkReasoningEffort[] &
+		// TODO(lint): no-redundant-type-constituents — unknown inside a conditional type is deliberate; needs a type redesign.
 		([MissingSdkEffort] extends [never] ? unknown : never);
 
 export const normalizeReasoningEffort = (

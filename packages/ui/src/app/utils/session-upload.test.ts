@@ -63,6 +63,7 @@ describe('acceptUploadFiles', () => {
 			uploaded('wav-1', 'voice.wav', 'audio/wav'),
 		];
 		const post = vi.fn(
+			// TODO(lint): require-await — 2 findings in this file; dropping async changes the Promise contract the caller relies on.
 			async (file: { readonly name: string; readonly type: string }) => {
 				const match = responses.find(
 					(entry) => entry.name === file.name,

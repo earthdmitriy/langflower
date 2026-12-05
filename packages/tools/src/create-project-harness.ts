@@ -4,7 +4,6 @@ import {
 	BUILTIN_TOOL_IDS,
 	invokeBuiltin,
 	isBuiltinToolId,
-	type BuiltinToolId,
 	type HandlerContext,
 } from './builtins/catalog.js';
 import { deniedToolResult, gateToolCall } from './gate-tool-call.js';
@@ -162,11 +161,7 @@ export const createProjectHarness = (
 						stagedFiles.push(...files);
 					},
 				};
-				const text = await invokeBuiltin(
-					toolId as BuiltinToolId,
-					invokeCtx,
-					call.args,
-				);
+				const text = await invokeBuiltin(toolId, invokeCtx, call.args);
 				return {
 					ok: true,
 					text,

@@ -99,7 +99,7 @@ describe('toOpenAiMessages', () => {
 		});
 		expect(message.content).toHaveLength(5);
 
-		for (const [index, [mimeType, name, bytes]] of cases.entries()) {
+		for (const [index, [mimeType, _name, bytes]] of cases.entries()) {
 			expect(message.content[index + 1]).toEqual({
 				type: 'image_url',
 				image_url: {

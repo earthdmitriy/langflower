@@ -28,6 +28,7 @@ import { NgDiagramModelService, NgDiagramSelectionService } from 'ng-diagram';
 // ---------------------------------------------------------------------------
 
 class MockNgDiagramModelService {
+	// TODO(lint): no-explicit-any — 22 findings in this file; explicit any at a boundary; typing it needs a shared type.
 	liveNodes: any[] = [];
 	addEdges(_edges: any[]): void {}
 	addNodes(_nodes: any[]): void {}
@@ -119,6 +120,7 @@ function makeNode(
 		ui: {
 			...base.ui,
 			...(overrides.ui ?? {}),
+			// TODO(lint): no-unsafe-assignment — 13 findings in this file; value is any from an untyped source; needs a typed boundary.
 			position: {
 				...base.ui.position,
 				...((overrides.ui as any)?.position ?? {}),
@@ -350,6 +352,7 @@ describe('FlowCanvasComponent', () => {
 	it('emits updateNode.requested on handleNodeDragEnded', () => {
 		const spy = vi.spyOn(raw['editor.updateNode.requested'], 'next');
 
+		// TODO(lint): no-unsafe-argument — 12 findings in this file; value is any from an untyped source; needs a typed boundary.
 		canvas.handlers.handleNodeDragEnded({
 			nodes: [{ id: 'n1', position: { x: 50, y: 60 } }],
 		} as any);
@@ -390,6 +393,7 @@ describe('FlowCanvasComponent', () => {
 
 		expect(spy).toHaveBeenCalledOnce();
 		const emitted = spy.mock.calls[0]![0] as any;
+		// TODO(lint): no-unsafe-member-access — 6 findings in this file; value is any from an untyped source; needs a typed boundary.
 		expect(emitted.fromNodeId).toBe('n1');
 		expect(emitted.toNodeId).toBe('n2');
 	});
@@ -424,7 +428,7 @@ describe('FlowCanvasComponent', () => {
 				},
 			],
 			edges: [],
-		} as any);
+		});
 
 		expect(deleteEdgesSpy).not.toHaveBeenCalled();
 		expect(deleteNodesSpy).toHaveBeenCalledWith(['temp-a']);
@@ -486,7 +490,7 @@ describe('FlowCanvasComponent', () => {
 	it('skips re-sending selectNode.requested for a selection matching the last server-confirmed id (loop guard)', () => {
 		raw['session.state.snapshot'].next({
 			selectedNode: { id: 'n1' },
-		} as any);
+		});
 
 		const spy = vi.spyOn(raw['editor.selectNode.requested'], 'next');
 
@@ -509,14 +513,14 @@ describe('FlowCanvasComponent', () => {
 
 		raw['session.state.snapshot'].next({
 			selectedNode: { id: 'n1' },
-		} as any);
+		});
 
 		expect(selectSpy).toHaveBeenCalledWith(['n1']);
 
 		vi.spyOn(selection, 'selection').mockReturnValue({
 			nodes: [],
 			edges: [],
-		} as ReturnType<NgDiagramSelectionService['selection']>);
+		});
 		selectSpy.mockClear();
 
 		host.graphInput.set(graphWith([makeNode('n1')]));
@@ -600,6 +604,7 @@ describe('FlowCanvasComponent', () => {
 			targetPort: 'in:tools',
 		};
 		const toggleButton = (): HTMLButtonElement | null =>
+			// TODO(lint): no-unsafe-return — value is any from an untyped source; needs a typed boundary.
 			fixture.nativeElement.querySelector(
 				'[aria-label="Unlock live edit"]',
 			);
@@ -712,7 +717,7 @@ describe('FlowCanvasComponent', () => {
 		canvas.handlers.handleSelectionRemoved({
 			deletedNodes: [],
 			deletedEdges: [],
-		} as any);
+		});
 
 		expect(nodeSpy).not.toHaveBeenCalled();
 		expect(edgeSpy).not.toHaveBeenCalled();
@@ -798,6 +803,7 @@ describe('FlowCanvasComponent', () => {
 			.spyOn((canvas as any).viewportService, 'zoomToFit')
 			.mockImplementation(() => {});
 
+		// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
 		fixture.nativeElement
 			.querySelector('button[aria-label="Fit to nodes"]')
 			.click();

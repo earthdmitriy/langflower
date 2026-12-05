@@ -119,6 +119,7 @@ export const createScriptedFactory = (
 ): CreateChatCompletionStream => {
 	let index = 0;
 
+	// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
 	return async () => {
 		const turn = turns[index] ?? { text: '' };
 		index += 1;

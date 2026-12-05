@@ -286,7 +286,7 @@ const renderAdr = (entries) => {
 		'| --- | --- | --- | --- | --- |',
 	];
 	for (const entry of entries) {
-		const label = entry.id.replace(/[\[\]]/g, '');
+		const label = entry.id.replace(/[[\]]/g, '');
 		lines.push(
 			`| [${label}](${entry.name}) | ${entry.title} | ${entry.status} | ${entry.packageName} | ${entry.supersedes} |`,
 		);
@@ -309,7 +309,7 @@ const renderBugs = (entries) => {
 		'| --- | --- | --- | --- | --- |',
 	];
 	for (const entry of entries) {
-		const label = entry.title.replace(/[\[\]]/g, '') || entry.name;
+		const label = entry.title.replace(/[[\]]/g, '') || entry.name;
 		lines.push(
 			`| ${entry.date} | [${label}](${entry.name}) | ${entry.packageName} | ${entry.flaw} | ${entry.fixed} |`,
 		);

@@ -24,6 +24,7 @@ export const wireProjectBootstrapHandlers = (
 	context: ServerContext,
 	session: LangflowerSession,
 ): Subscription =>
+	// TODO(lint): no-misused-promises — async handler passed where the bridge expects a void-returning callback.
 	bridge['project.bootstrap.requested'].subscribe(async (raw) => {
 		if (!isInboundEvent<Record<string, never>>(raw)) {
 			return;

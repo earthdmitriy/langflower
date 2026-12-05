@@ -276,6 +276,7 @@ describe('runAgentLoop with a Foreman: pause and steer', () => {
 		const factory: CreateChatCompletionStream = async (args) => {
 			calls.push(args.messages);
 			if (calls.length === 1) {
+				// TODO(lint): require-yield — 2 findings in this file; test generator with no yield; a real yielding stub needs a test rewrite.
 				return (async function* () {
 					await new Promise<void>((resolve) => {
 						args.signal?.addEventListener(

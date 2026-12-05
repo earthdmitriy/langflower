@@ -832,6 +832,7 @@ describe('runAgentLoop recovery', () => {
 				factory: async () => {
 					call += 1;
 					if (call === 1) {
+						// TODO(lint): require-yield — test generator with no yield; a real yielding stub needs a test rewrite.
 						return (async function* () {
 							await new Promise(() => undefined);
 						})();

@@ -68,6 +68,7 @@ const scoreOverlap = (
  * composed in the CLI, not inside `@langflower/eval`.
  */
 export const createFakeSkillCaseRunner = (): EvalCaseRunner => {
+	// TODO(lint): require-await — runner must return a Promise (EvalCaseRunner); dropping async turns its throw into a sync throw.
 	return async ({ case: evalCase, skillMarkdown }) => {
 		if (skillMarkdown === null || skillMarkdown.trim().length === 0) {
 			throw new Error(

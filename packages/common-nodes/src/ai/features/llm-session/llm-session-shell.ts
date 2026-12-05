@@ -19,7 +19,6 @@ import {
 	toLlmRecoveryPortValue,
 	toLlmUsagePortValue,
 	type LlmInventoryInputs,
-	type LlmRecoveryNotice,
 	type AgentControlPayload,
 	type LlmUsageRecord,
 } from '@langflower/node-sdk/llm';
@@ -337,6 +336,7 @@ export const assembleLlmAgentInventoryContext = (
 					appendToolInventory(
 						buildEffectiveSystemPrompt({
 							rolePreset,
+							// TODO(lint): no-base-to-string — 4 findings in this file; value is untyped; String() on objects needs a typed source.
 							systemPromptInput: String(systemPromptValue ?? ''),
 							agentsMarkdown,
 							skillMarkdown: handoverSkillMarkdown,
@@ -409,7 +409,7 @@ export const demuxByKind = <Out>(
 	pipe(
 		filter((chunk): boolean => chunk.kind === kind),
 		map(project),
-	) as OperatorFunction<{ readonly kind: string }, Out>;
+	);
 
 const asKind = <
 	Chunk extends { readonly kind: string },
@@ -526,6 +526,7 @@ const readUserContent = (
 	const files: HitlUploadedFile[] = [];
 
 	for (const item of filesValue) {
+		// TODO(lint): no-unsafe-argument — 3 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const file = readUploadedFile(item);
 
 		if (file === undefined) {
@@ -1230,7 +1231,8 @@ export const bindLlmAgentSession = <
 					? undefined
 					: isChatCompletionUserTurn(turnPayload)
 						? turnPayload.text
-						: String(turnPayload ?? '');
+						: // TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
+							String(turnPayload ?? '');
 			return withTurnActivity(
 				context.foreman !== undefined,
 				feedbackText === undefined

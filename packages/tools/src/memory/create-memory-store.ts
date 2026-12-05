@@ -66,7 +66,7 @@ const readUtf8 = async (absolute: string): Promise<string> => {
 	} catch (error) {
 		const code =
 			error !== null && typeof error === 'object' && 'code' in error
-				? String((error as { code: unknown }).code)
+				? String(error.code)
 				: '';
 
 		if (code === 'ENOENT') {
@@ -219,7 +219,7 @@ export const createMemoryStore = (projectDir: string): MemoryStore => {
 					error !== null &&
 					typeof error === 'object' &&
 					'code' in error
-						? String((error as { code: unknown }).code)
+						? String(error.code)
 						: '';
 
 				if (code !== 'ENOENT') {
@@ -256,7 +256,7 @@ export const createMemoryStore = (projectDir: string): MemoryStore => {
 					error !== null &&
 					typeof error === 'object' &&
 					'code' in error
-						? String((error as { code: unknown }).code)
+						? String(error.code)
 						: '';
 
 				if (code !== 'ENOENT') {
@@ -279,7 +279,7 @@ export const createMemoryStore = (projectDir: string): MemoryStore => {
 				return;
 			}
 
-			const { startLine, endLine } = sectionRange(text, found);
+			const { endLine } = sectionRange(text, found);
 			const next = [
 				...lines.slice(0, found.lineIndex),
 				headingLine,
@@ -315,7 +315,7 @@ export const createMemoryStore = (projectDir: string): MemoryStore => {
 					error !== null &&
 					typeof error === 'object' &&
 					'code' in error
-						? String((error as { code: unknown }).code)
+						? String(error.code)
 						: '';
 
 				if (code === 'EEXIST') {

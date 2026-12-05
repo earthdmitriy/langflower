@@ -10,6 +10,7 @@ function formatPreviewText(value: unknown): string {
 		try {
 			return JSON.stringify(value, null, 2);
 		} catch {
+			// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
 			return String(value);
 		}
 	}

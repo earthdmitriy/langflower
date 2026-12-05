@@ -41,7 +41,7 @@ const mediaMimeForPath = (userPath: string): string | undefined => {
 
 const readErrorCode = (error: unknown): string =>
 	error !== null && typeof error === 'object' && 'code' in error
-		? String((error as { code: unknown }).code)
+		? String(error.code)
 		: '';
 
 const mediaSummary = (

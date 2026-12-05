@@ -4,11 +4,7 @@
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type {
-	McpCallResult,
-	McpClient,
-	McpListedTool,
-} from './mcp-client-types.js';
+import type { McpClient, McpListedTool } from './mcp-client-types.js';
 import { envWithShellComSpec } from './env-with-shell-com-spec.js';
 import { createMcpStdioFrameParser } from './mcp-stdio-frame-parser.js';
 import { requireMcpServerName } from './require-mcp-server-name.js';
@@ -185,6 +181,7 @@ export const connectMcpStdioFromCli = async (
 			child.stdin.write(`${JSON.stringify(payload)}\n`, (error) => {
 				if (error !== null) {
 					pending.delete(id);
+					// TODO(lint): prefer-promise-reject-errors — rejects with a non-Error; wrapping changes the caller's error handling.
 					reject(error);
 				}
 			});
@@ -219,7 +216,7 @@ export const connectMcpStdioFromCli = async (
 				result !== null &&
 				typeof result === 'object' &&
 				'tools' in result &&
-				Array.isArray((result as { tools: unknown }).tools)
+				Array.isArray(result.tools)
 					? (result as { tools: readonly McpListedTool[] }).tools
 					: [];
 
@@ -246,7 +243,7 @@ export const connectMcpStdioFromCli = async (
 					result !== null &&
 					typeof result === 'object' &&
 					'content' in result
-						? (result as { content: unknown }).content
+						? result.content
 						: result;
 				const text = contentToText(content);
 

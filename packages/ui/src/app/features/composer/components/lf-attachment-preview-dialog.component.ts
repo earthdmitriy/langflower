@@ -27,6 +27,7 @@ let dialogLabelCounter = 0;
 		'(click)': 'dismiss.emit()',
 	},
 	template: `
+		<!-- TODO(lint): template/click-events-have-key-events — adding key handlers changes the template interaction model; needs an a11y pass. -->
 		<div
 			role="dialog"
 			aria-modal="true"
@@ -112,6 +113,7 @@ export class LfAttachmentPreviewDialogComponent implements OnDestroy {
 			return;
 		}
 
+		// TODO(lint): no-unsafe-assignment — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const element = this.host.nativeElement;
 		const parent = element.parentNode;
 
@@ -119,6 +121,7 @@ export class LfAttachmentPreviewDialogComponent implements OnDestroy {
 			this.placeholder = document.createComment(
 				'lf-attachment-preview-dialog',
 			);
+			// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
 			parent.insertBefore(this.placeholder, element);
 			document.body.appendChild(element);
 		}

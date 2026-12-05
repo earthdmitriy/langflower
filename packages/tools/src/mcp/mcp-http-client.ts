@@ -4,11 +4,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import type {
-	McpCallResult,
-	McpClient,
-	McpListedTool,
-} from './mcp-client-types.js';
+import type { McpClient, McpListedTool } from './mcp-client-types.js';
 import { envWithShellComSpec } from './env-with-shell-com-spec.js';
 import { requireMcpServerName } from './require-mcp-server-name.js';
 
@@ -201,7 +197,7 @@ export const connectMcpHttpClient = async (
 				result !== null &&
 				typeof result === 'object' &&
 				'tools' in result &&
-				Array.isArray((result as { tools: unknown }).tools)
+				Array.isArray(result.tools)
 					? (result as { tools: readonly McpListedTool[] }).tools
 					: [];
 
@@ -228,7 +224,7 @@ export const connectMcpHttpClient = async (
 					result !== null &&
 					typeof result === 'object' &&
 					'content' in result
-						? (result as { content: unknown }).content
+						? result.content
 						: result;
 
 				return { ok: !isError, text: contentToText(content) };
@@ -240,6 +236,7 @@ export const connectMcpHttpClient = async (
 				};
 			}
 		},
+		// TODO(lint): require-await — 2 findings in this file; dropping async changes the Promise contract the caller relies on.
 		close: async () => {
 			closed = true;
 		},
@@ -350,5 +347,6 @@ export const connectMcpHttpWithOptionalLaunch = async (options: {
 
 	throw lastError instanceof Error
 		? lastError
-		: new Error(String(lastError ?? 'MCP HTTP connect failed'));
+		: // TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
+			new Error(String(lastError ?? 'MCP HTTP connect failed'));
 };

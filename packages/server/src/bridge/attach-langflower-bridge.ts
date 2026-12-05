@@ -171,6 +171,7 @@ export const attachLangflowerBridge = (
 	rootSubscription.add(
 		wireConfigHandlers(bridge, context, draftController, {
 			onEffectiveConfig: (config) => {
+				// TODO(lint): unbound-method — diagnosticLog.setEnabled is passed unbound to applyServerLogsGate.
 				applyServerLogsGate(diagnosticLog.setEnabled, config);
 			},
 		}),

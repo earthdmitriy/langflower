@@ -130,6 +130,7 @@ describe('PaletteSidebarComponent run lock', () => {
 
 	it('emits paletteVisible.requested false from the hide control', () => {
 		const spy = vi.spyOn(raw['editor.paletteVisible.requested'], 'next');
+		// TODO(lint): no-unsafe-call — call on an any value; needs a typed boundary.
 		const hide = fixture.nativeElement.querySelector(
 			'[aria-label="Hide palette"]',
 		) as HTMLButtonElement | null;

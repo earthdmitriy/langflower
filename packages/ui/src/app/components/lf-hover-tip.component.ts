@@ -85,6 +85,7 @@ export class LfHoverTipComponent {
 	protected placeTip(): void {
 		this.tipStyle.set(
 			hoverTipStyle(
+				// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 				this.host.nativeElement.getBoundingClientRect(),
 				this.side(),
 				this.align(),

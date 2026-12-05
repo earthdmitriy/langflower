@@ -6,7 +6,6 @@ import {
 	platformBrowserTesting,
 } from '@angular/platform-browser/testing';
 import { stringMultilineNode } from '../../../../common-nodes/src/primitives/string-multiline/node.js';
-import type { PaletteNodeDefinition } from '@langflower/shared/types/langflower-palette';
 import { NgDiagramPortComponent } from 'ng-diagram';
 import { Component } from '@angular/core';
 import { Subject } from 'rxjs';
@@ -87,6 +86,7 @@ describe('lf-inline-field expand', () => {
 	it('hides Expand on single-line, preview, and palette stubs', () => {
 		fixture.componentRef.setInput('config', 'text');
 		fixture.detectChanges();
+		// TODO(lint): no-unsafe-argument — 12 findings in this file; value is any from an untyped source; needs a typed boundary.
 		expect(expandButton(fixture.nativeElement)).toBeNull();
 
 		fixture.componentRef.setInput('config', 'preview');
@@ -106,6 +106,7 @@ describe('lf-inline-field expand', () => {
 		fixture.detectChanges();
 
 		expect(expandButton(fixture.nativeElement)).not.toBeNull();
+		// TODO(lint): no-unsafe-call — 5 findings in this file; call on an any value; needs a typed boundary.
 		expect(fixture.nativeElement.querySelectorAll('textarea')).toHaveLength(
 			1,
 		);
@@ -270,10 +271,11 @@ describe('palette preview expand', () => {
 
 	it('does not offer Expand on a multiline catalog stub', () => {
 		const { getInstance: _ignored, ...definition } = stringMultilineNode;
+		// TODO(lint): no-unnecessary-type-assertion — double cast needed for the types; lint flags only the inner part.
 		fixture.componentRef.setInput('node', {
 			...definition,
 			source: 'system',
-		} as unknown as PaletteNodeDefinition);
+		} as unknown);
 		fixture.detectChanges();
 
 		expect(expandButton(fixture.nativeElement)).toBeNull();

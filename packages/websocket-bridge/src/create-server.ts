@@ -151,6 +151,7 @@ export function createServer<C extends WsBridgeConfig>(
 			const frame = decodeInboundFrame(
 				config,
 				codec,
+				// TODO(lint): no-base-to-string — ws RawData union is stringified via String(); a Buffer/ArrayBuffer-aware decode is needed instead.
 				String(raw),
 				'fromClientToServer',
 			);

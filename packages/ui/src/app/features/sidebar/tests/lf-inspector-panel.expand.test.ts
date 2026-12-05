@@ -157,11 +157,13 @@ describe('LfInspectorPanelComponent expand', () => {
 
 	it('sends params from a panel textarea dialog', () => {
 		const spy = vi.spyOn(updateNode, 'next');
+		// TODO(lint): no-unsafe-assignment — 4 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const buttons = fixture.nativeElement.querySelectorAll(
 			'button[aria-label="Expand"]',
 		);
 		expect(buttons).toHaveLength(2);
 
+		// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
 		buttons[0].click();
 		fixture.detectChanges();
 
@@ -217,6 +219,7 @@ describe('LfInspectorPanelComponent expand', () => {
 		expect(document.body.textContent).toContain('System');
 
 		const textareas = fixture.nativeElement.querySelectorAll('textarea');
+		// TODO(lint): no-unsafe-member-access — value is any from an untyped source; needs a typed boundary.
 		expect(textareas[1].disabled).toBe(true);
 
 		const spy = vi.spyOn(updateNode, 'next');

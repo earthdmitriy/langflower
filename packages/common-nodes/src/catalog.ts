@@ -102,6 +102,7 @@ const COMMON_REACTIVE_NODES = [
 export type CommonReactiveNodeCatalog = Record<string, ReactiveNodeDefinition>;
 
 const COMMON_REACTIVE_NODE_CATALOG: CommonReactiveNodeCatalog =
+	// TODO(lint): no-unnecessary-type-assertion — double cast needed for the types; lint flags only the inner part.
 	Object.fromEntries(
 		COMMON_REACTIVE_NODES.map((node) => [node.type, node]),
 	) as unknown as CommonReactiveNodeCatalog;

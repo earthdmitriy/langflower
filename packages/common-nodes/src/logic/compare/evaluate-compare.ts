@@ -47,6 +47,7 @@ export const evaluateCompare = (
 		case 'gte':
 			return toComparableNumber(a) >= toComparableNumber(b);
 		case 'contains':
+			// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
 			return String(a ?? '').includes(String(b ?? ''));
 		case 'matches':
 			return matchesRegex(String(a ?? ''), String(b ?? ''));

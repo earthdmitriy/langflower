@@ -2,6 +2,7 @@ import type { CapabilityChat, ToolHandle } from '@langflower/node-sdk';
 
 const HOST_BOUND_CHAT = Symbol.for('langflower.hostBoundChat');
 
+// TODO(lint): require-await — 4 findings in this file; dropping async changes the Promise contract the caller relies on.
 const stubChatFactory: CapabilityChat = async () =>
 	(async function* () {
 		yield { kind: 'done' as const, text: '' };

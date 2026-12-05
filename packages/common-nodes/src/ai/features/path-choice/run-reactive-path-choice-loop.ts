@@ -189,5 +189,5 @@ export const runPathChoiceToolLoop = (args: {
 			? { steerControl$: args.steerControl$ }
 			: {}),
 		...(args.foreman !== undefined ? { foreman: args.foreman } : {}),
-	}) as Observable<ReviewLoopChunk>;
+	});
 };

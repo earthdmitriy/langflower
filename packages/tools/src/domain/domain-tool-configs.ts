@@ -146,6 +146,7 @@ export const CRAWL_TOOL_CONFIGS: readonly DomainToolConfig[] = [
 			},
 			required: ['html', 'baseUrl'],
 		},
+		// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
 		handler: async (args) => {
 			const html = requireString(args, 'html');
 			const baseUrl = requireString(args, 'baseUrl');

@@ -75,6 +75,7 @@ export const wireConfigHandlers = (
 	options: WireConfigHandlersOptions = {},
 ): Subscription => {
 	const subscription = bridge['langflower.config.save.requested'].subscribe(
+		// TODO(lint): no-misused-promises — 4 findings in this file; async handler passed where the bridge expects a void-returning callback.
 		async (raw) => {
 			if (
 				!isInboundEvent<LangflowerConfigSaveRequestedPayload>(raw) ||

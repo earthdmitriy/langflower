@@ -11,7 +11,7 @@ export const requireMcpServerName = (initializeResult: unknown): string => {
 		throw new Error('MCP initialize response missing serverInfo.');
 	}
 
-	const serverInfo = (initializeResult as { serverInfo: unknown }).serverInfo;
+	const serverInfo = initializeResult.serverInfo;
 
 	if (
 		serverInfo === null ||
@@ -21,7 +21,8 @@ export const requireMcpServerName = (initializeResult: unknown): string => {
 		throw new Error('MCP initialize response missing serverInfo.name.');
 	}
 
-	const name = String((serverInfo as { name: unknown }).name ?? '').trim();
+	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
+	const name = String(serverInfo.name ?? '').trim();
 
 	if (name.length === 0) {
 		throw new Error('MCP serverInfo.name is empty.');

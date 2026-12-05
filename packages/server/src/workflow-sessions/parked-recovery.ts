@@ -141,5 +141,5 @@ export const planParkedRecovery = (
 		}),
 	);
 
-	return { runId: feed.runId as RunId, events: feed.events, seeds };
+	return { runId: feed.runId, events: feed.events, seeds };
 };

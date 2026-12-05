@@ -36,6 +36,7 @@ class MockNgDiagramModelService {
 	deleteEdges(): void {}
 	deleteNodes(): void {}
 	updateNodes(): void {}
+	// TODO(lint): no-explicit-any — 2 findings in this file; explicit any at a boundary; typing it needs a shared type.
 	edges(): any[] {
 		return [];
 	}
@@ -210,6 +211,7 @@ describe('LfNodeComponent execution chrome (signal-driven DOM)', () => {
 	});
 
 	function chromeEl(): HTMLElement {
+		// TODO(lint): no-unsafe-return — value is any from an untyped source; needs a typed boundary.
 		return fixture.nativeElement.querySelector('.lf-node-chrome')!;
 	}
 

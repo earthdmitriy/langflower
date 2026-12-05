@@ -144,6 +144,7 @@ export const wireWorkflowHandlers = (
 	};
 
 	subscription.add(
+		// TODO(lint): no-misused-promises — 7 findings in this file; async handler passed where the bridge expects a void-returning callback.
 		bridge['workflow.list.requested'].subscribe(async (raw) => {
 			if (!isInboundEvent<Record<string, never>>(raw)) {
 				return;

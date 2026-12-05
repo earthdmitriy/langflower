@@ -1,8 +1,4 @@
-import type {
-	RunId,
-	RuntimeFeedRole,
-	RuntimeRunnerEvent,
-} from '@langflower/runtime';
+import type { RunId, RuntimeFeedRole } from '@langflower/runtime';
 import { isPortTelemetry, isPortValueTelemetry } from '@langflower/runtime';
 import type { ExecutionFeedSnapshotPayload } from '@langflower/shared/types/langflower-bootstrap';
 import type {
@@ -11,14 +7,7 @@ import type {
 } from '@langflower/shared/types/langflower-palette';
 import type { WorkflowCurrentSnapshotPayload } from '@langflower/shared/types/langflower-workflow';
 import { combineLatest, merge, type Observable, type Subject } from 'rxjs';
-import {
-	filter,
-	map,
-	scan,
-	shareReplay,
-	startWith,
-	switchMap,
-} from 'rxjs/operators';
+import { map, scan, shareReplay, startWith, switchMap } from 'rxjs/operators';
 import { paletteByType as paletteNodesByType } from '../../services/execution-catalog';
 import {
 	definitionForNode,

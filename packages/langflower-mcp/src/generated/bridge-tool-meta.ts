@@ -322,7 +322,7 @@ export const BRIDGE_TOOL_META = {
 	'runner.executionFeed.clear.requested': {
 		description:
 			'Clear the execution feed (work log). Server drops the runner event log and re-broadcasts an empty `executionFeed.snapshot`. No payload.',
-		typeExpr: '{}',
+		typeExpr: 'Record<string, never>',
 		inputSchema: {
 			type: 'object',
 			additionalProperties: false,

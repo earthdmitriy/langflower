@@ -137,6 +137,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 			raw['workflowSession.create.requested'],
 			'next',
 		);
+		// TODO(lint): no-unsafe-call — 15 findings in this file; call on an any value; needs a typed boundary.
 		const button = fixture.nativeElement.querySelector(
 			'[aria-label="New session"]',
 		) as HTMLButtonElement | null;
@@ -154,6 +155,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 		const actions = fixture.nativeElement.querySelector(
 			'[aria-label="Workflow actions"]',
 		) as HTMLButtonElement | null;
+		// TODO(lint): no-unsafe-assignment — 9 findings in this file; value is any from an untyped source; needs a typed boundary.
 		const fileTab = fixture.nativeElement.querySelector(
 			'[aria-pressed="true"]',
 		);
@@ -161,6 +163,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 		expect(
 			fileTab !== null &&
 				actions !== null &&
+				// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 				(actions.compareDocumentPosition(fileTab) &
 					Node.DOCUMENT_POSITION_FOLLOWING) !==
 					0,
@@ -179,6 +182,7 @@ describe('WorkflowTopbarComponent run lock', () => {
 		).toBe(true);
 		expect(
 			createSession
+				// TODO(lint): no-unsafe-member-access — 5 findings in this file; value is any from an untyped source; needs a typed boundary.
 				?.closest('lf-hover-tip')
 				?.parentElement?.classList.contains('sticky'),
 		).toBe(true);

@@ -20,6 +20,7 @@ export type ServerContext = {
 
 export const createServerContext = async (
 	projectDir: string,
+	// TODO(lint): require-await — createServerContext is declared Promise-returning; dropping async changes its error contract.
 ): Promise<ServerContext> => {
 	const customNodeRegistry = new CustomNodeRegistry();
 

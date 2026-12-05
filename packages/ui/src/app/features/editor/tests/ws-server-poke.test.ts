@@ -22,6 +22,7 @@ const createFakeWebSocket = (): {
 		this: FakeSocket,
 		url: string,
 	) {
+		// TODO(lint): no-this-alias — test aliases this for a callback; rewriting needs a test refactor.
 		const self = this;
 		self.url = url;
 		self.onopen = null;
@@ -130,6 +131,7 @@ describe('startWsServerPoke', () => {
 		handle.stop();
 		handle.stop();
 
+		// TODO(lint): unbound-method — method reference passed unbound; binding changes the call shape.
 		expect(sockets[0]?.close).toHaveBeenCalled();
 		vi.advanceTimersByTime(10_000);
 		expect(sockets).toHaveLength(1);

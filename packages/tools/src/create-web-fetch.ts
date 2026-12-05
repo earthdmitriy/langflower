@@ -55,6 +55,7 @@ const readBodyLimited = async (
 	let text = '';
 
 	for (;;) {
+		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 		const { done, value } = await reader.read();
 
 		if (done) {
@@ -65,6 +66,7 @@ const readBodyLimited = async (
 			continue;
 		}
 
+		// TODO(lint): no-unsafe-member-access — value is any from an untyped source; needs a typed boundary.
 		total += value.byteLength;
 
 		if (total > maxBytes) {
@@ -72,6 +74,7 @@ const readBodyLimited = async (
 			throw new Error(`Response exceeded maxBytes (${maxBytes}).`);
 		}
 
+		// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 		text += decoder.decode(value, { stream: true });
 	}
 
@@ -94,6 +97,7 @@ const fetchPinned = async (
 	const undiciInit = init as unknown as Parameters<typeof undiciFetch>[1];
 
 	if (pinned === undefined) {
+		// TODO(lint): no-unnecessary-type-assertion — 2 findings in this file; double cast needed for the types; lint flags only the inner part.
 		return undiciFetch(
 			url.toString(),
 			undiciInit,

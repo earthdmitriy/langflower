@@ -89,6 +89,7 @@ function connectSocket(url: string): WsBridgeSocket {
 		},
 		onMessage: (callback) => {
 			ws.on('message', (data) => {
+				// TODO(lint): no-base-to-string — ws RawData union is stringified via String(); a Buffer/ArrayBuffer-aware decode is needed instead.
 				callback(String(data));
 			});
 		},

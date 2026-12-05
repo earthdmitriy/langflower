@@ -254,6 +254,7 @@ export const createForemanControlTools = (edges: {
 		name: FOREMAN_WAIT_TOOL,
 		description: 'Nothing needs you now; end this turn.',
 		inputSchema: { type: 'object', properties: {} },
+		// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
 		invoke: async () => 'Turn ended.',
 	},
 ];

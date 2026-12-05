@@ -35,6 +35,7 @@ export class PaletteService {
 	 * System catalog only. Custom packs are owned by
 	 * {@link CustomPaletteService} / `customPalette.snapshot`.
 	 */
+	// TODO(lint): require-await — reload() is declared to return a Promise; dropping async changes how its errors surface.
 	async reload(): Promise<{
 		readonly ok: true;
 		readonly payload: PaletteConfigPayload;

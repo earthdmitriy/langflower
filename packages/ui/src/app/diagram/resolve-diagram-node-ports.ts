@@ -331,7 +331,7 @@ function resolveOutputPortRows(
 
 		rows.push({
 			portId: toOutputPortId(portId),
-			label: (name as string | undefined) ?? portId,
+			label: name ?? portId,
 			wireType,
 			description: entry.description,
 			details: outputPortDetails(entry),

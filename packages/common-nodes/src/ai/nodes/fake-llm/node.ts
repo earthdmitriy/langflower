@@ -2,7 +2,7 @@ import type {
 	ChatCompletionMessage,
 	CreateChatCompletionStream,
 } from '../../features/chat-completion-stream.js';
-import { concat, interval, map, of, take, type Observable } from 'rxjs';
+import { interval, map, take, type Observable } from 'rxjs';
 import { defineLlmNode } from '@langflower/node-sdk/llm';
 import {
 	llmPanelUiSchema,
@@ -206,7 +206,7 @@ const runFakeToolLoopCycle = (
 			: {}),
 		...(bundle.foreman !== undefined ? { foreman: bundle.foreman } : {}),
 		...(bundle.handover !== undefined ? { handover: bundle.handover } : {}),
-	}) as Observable<ToolLoopChunk>;
+	});
 };
 
 const resolveSessionFactory = (

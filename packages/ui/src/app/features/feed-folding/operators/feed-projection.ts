@@ -248,9 +248,9 @@ export const appendFeedFrame = (
 			: entry,
 	);
 	const visit = isTail
-		? last!
+		? last
 		: inProgress
-			? current!
+			? current
 			: ({
 					runId: event.runId,
 					nodeId: event.nodeId,

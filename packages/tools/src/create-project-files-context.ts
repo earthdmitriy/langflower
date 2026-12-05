@@ -75,7 +75,7 @@ export const createProjectFilesContext = (
 					error !== null &&
 					typeof error === 'object' &&
 					'code' in error
-						? String((error as { code: unknown }).code)
+						? String(error.code)
 						: '';
 
 				if (code === 'ENOENT') {
@@ -103,7 +103,7 @@ export const createProjectFilesContext = (
 					error !== null &&
 					typeof error === 'object' &&
 					'code' in error
-						? String((error as { code: unknown }).code)
+						? String(error.code)
 						: '';
 
 				if (code !== 'ENOENT') {

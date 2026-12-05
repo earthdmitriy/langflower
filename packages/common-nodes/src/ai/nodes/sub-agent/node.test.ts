@@ -284,6 +284,7 @@ describe('common-sub-agent', () => {
 							uiSchema: subAgentNode.uiSchema,
 							...testLlmCapFields({
 								chat: async () =>
+									// TODO(lint): require-yield — 2 findings in this file; test generator with no yield; a real yielding stub needs a test rewrite.
 									(async function* () {
 										await new Promise<void>(
 											() => undefined,

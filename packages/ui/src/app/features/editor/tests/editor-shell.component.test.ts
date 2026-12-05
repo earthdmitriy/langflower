@@ -101,7 +101,7 @@ describe('EditorShellComponent palette chrome', () => {
 				observe(): void {}
 				unobserve(): void {}
 				disconnect(): void {}
-			} as typeof ResizeObserver;
+			};
 		}
 
 		TestBed.initTestEnvironment(
@@ -188,6 +188,7 @@ describe('EditorShellComponent palette chrome', () => {
 
 	it('shows the left palette aside while visible', () => {
 		expect(
+			// TODO(lint): no-unsafe-call — 9 findings in this file; call on an any value; needs a typed boundary.
 			fixture.nativeElement.querySelector('lf-palette-sidebar'),
 		).not.toBeNull();
 		expect(

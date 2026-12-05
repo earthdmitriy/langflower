@@ -252,14 +252,13 @@ const withClosesPreviousVisit = <T extends PortFrameMeta>(
 	event: PortTelemetry,
 ): T =>
 	frameClosesPreviousVisit(event)
-		? ({ ...meta, closesPreviousVisit: true as const } as T)
+		? { ...meta, closesPreviousVisit: true as const }
 		: meta;
 
 const withDerivedVisitClose = <T extends PortFrameMeta>(
 	meta: T,
 	streaming: boolean,
-): T =>
-	streaming ? meta : ({ ...meta, visitBoundary: 'close' as const } as T);
+): T => (streaming ? meta : { ...meta, visitBoundary: 'close' as const });
 
 const frameMeta = (event: PortTelemetry): PortFrameMeta | 'none' => {
 	const [, , , response] = event;

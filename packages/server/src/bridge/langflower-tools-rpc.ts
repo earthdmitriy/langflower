@@ -1,8 +1,5 @@
 import { waitBusEvent } from '@langflower/shared/langflower-ws-waits';
-import type {
-	CustomPaletteSnapshotPayload,
-	CustomPaletteUpdateRequestedPayload,
-} from '@langflower/shared/types/langflower-custom-palette.js';
+import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
 import type { WorkflowNodePersisted } from '@langflower/shared/types/langflower-workflow.js';
 import type { LangflowerBusRequest } from '@langflower/common-nodes/run-host-services';
 import { getCommonReactiveNodeCatalog } from '@langflower/common-nodes';
@@ -114,7 +111,7 @@ const requestCustomPaletteUpdate = (
 	});
 	bridge.injectInbound(
 		'customPalette.update.requested',
-		{ ...body, requestId } as CustomPaletteUpdateRequestedPayload,
+		{ ...body, requestId },
 		'langflower-tools',
 	);
 	return resultPromise;

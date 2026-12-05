@@ -83,6 +83,7 @@ describe('LfPortTipDirective DOM', () => {
 
 		const fixture = TestBed.createComponent(Host);
 		fixture.detectChanges();
+		// TODO(lint): no-unsafe-call — 2 findings in this file; call on an any value; needs a typed boundary.
 		const label = fixture.nativeElement.querySelector(
 			'.lf-port-row__content',
 		) as HTMLElement;

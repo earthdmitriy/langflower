@@ -7,7 +7,7 @@ import type { BuiltinTool, HandlerContext } from '../types.js';
 
 const errorCode = (error: unknown): string =>
 	error !== null && typeof error === 'object' && 'code' in error
-		? String((error as { code: unknown }).code)
+		? String(error.code)
 		: '';
 
 const isInsideDirectory = (parent: string, child: string): boolean => {

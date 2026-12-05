@@ -8,6 +8,7 @@ export const wirePaletteHandlers = (
 	bridge: LangflowerBridge,
 	context: ServerContext,
 ): Subscription =>
+	// TODO(lint): no-misused-promises — async handler passed where the bridge expects a void-returning callback.
 	bridge['palette.reload.requested'].subscribe(async (raw) => {
 		if (!isInboundEvent<Record<string, never>>(raw)) {
 			return;

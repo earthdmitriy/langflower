@@ -1175,7 +1175,7 @@ const decisionPackets = <Chunk>(
 	options: LoopOptions<Chunk>,
 ): Observable<LlmLoopPacket<Chunk>> => {
 	switch (decision.kind) {
-		case 'complete':
+		case 'complete': {
 			const verdict$ = unhandledControl(options, state);
 			if (
 				decision.answer !== undefined &&
@@ -1202,6 +1202,7 @@ const decisionPackets = <Chunk>(
 					),
 				),
 			);
+		}
 		case 'run-tools':
 			return of(
 				transition<Chunk>(
@@ -1337,7 +1338,9 @@ const prepareAndStream = <Chunk>(
 			}),
 		).pipe(
 			map((prepared) => ({ kind: 'prepared', prepared }) as const),
-			catchError((error) => of({ kind: 'failed', error } as const)),
+			catchError((error: unknown) =>
+				of({ kind: 'failed', error } as const),
+			),
 		);
 		const preparation$ =
 			options.recovery.streamIdleTimeoutMs > 0
@@ -1423,6 +1426,7 @@ const prepareAndStream = <Chunk>(
 					}),
 				);
 				const streamPackets = observeProviderStream({
+					// TODO(lint): require-await — dropping async changes the Promise contract the caller relies on.
 					createStream: async () => preparedResult.stream,
 					pause$,
 					cancel$,

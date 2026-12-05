@@ -597,7 +597,9 @@ export class EditorShellComponent {
 			return override;
 		}
 
+		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 		const composer = this.composerHost()?.nativeElement;
+		// TODO(lint): no-unsafe-return — value is any from an untyped source; needs a typed boundary.
 		return composer?.clientHeight ?? null;
 	}
 

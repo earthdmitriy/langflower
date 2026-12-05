@@ -2,9 +2,7 @@ import type {
 	PortTelemetry,
 	RuntimeDoneTelemetry,
 	RuntimeEdge,
-	RuntimeEditorApi,
 	RuntimeRunnerApi,
-	RuntimeRunnerEvent,
 } from '@langflower/runtime';
 import { message, WsBridgeConfig } from '@langflower/websocket-bridge';
 import type {
@@ -54,10 +52,7 @@ import type {
 	CustomPaletteSnapshotPayload,
 	CustomPaletteUpdateRequestedPayload,
 } from './types/langflower-custom-palette.js';
-import type {
-	PaletteConfigPayload,
-	PaletteNodeDefinition,
-} from './types/langflower-palette.js';
+import type { PaletteConfigPayload } from './types/langflower-palette.js';
 import type { ProjectBootstrapResultPayload } from './types/langflower-project-bootstrap.js';
 import type { SessionReadyPayload } from './types/langflower-server.js';
 import type {
@@ -369,7 +364,8 @@ const runnerConfig = {
 		 * Clear the execution feed (work log). Server drops the runner event
 		 * log and re-broadcasts an empty `executionFeed.snapshot`. No payload.
 		 */
-		'runner.executionFeed.clear.requested': message<{}>(),
+		'runner.executionFeed.clear.requested':
+			message<Record<string, never>>(),
 
 		/**
 		 * Continue from a point on the bound workflow session.

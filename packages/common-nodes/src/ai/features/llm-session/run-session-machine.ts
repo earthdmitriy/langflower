@@ -55,6 +55,7 @@ export const isBlankTurn = (raw: unknown): boolean => {
 };
 
 const feedbackContent = (raw: unknown): string | ChatCompletionUserTurn =>
+	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
 	isChatCompletionUserTurn(raw) ? raw : String(raw ?? '');
 
 const readHistorySync = (chunk: {

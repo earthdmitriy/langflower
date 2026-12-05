@@ -473,6 +473,7 @@ Typical uses:
 			(context, observation, history) =>
 				withTurnActivity(
 					context.foreman !== undefined,
+					// TODO(lint): no-base-to-string — 2 findings in this file; value is untyped; String() on objects needs a typed source.
 					{ source: 'feedback', text: String(observation ?? '') },
 					runForemanTurn(context, String(observation ?? ''), history),
 				),
@@ -480,9 +481,9 @@ Typical uses:
 		);
 
 		const textOf =
-			(kind: 'reasoning' | 'draftResponse' | 'response') =>
+			(_kind: 'reasoning' | 'draftResponse' | 'response') =>
 			(chunk: { readonly kind: string }): string =>
-				(chunk as Extract<ForemanChunk, { kind: typeof kind }>).text;
+				(chunk as Extract<ForemanChunk, { kind: typeof _kind }>).text;
 
 		return {
 			inputs: [systemPrompt],

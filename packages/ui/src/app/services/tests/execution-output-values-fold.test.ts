@@ -1,4 +1,4 @@
-import type { EdgeId, NodeId, RunId } from '@langflower/runtime';
+import type { EdgeId, NodeId } from '@langflower/runtime';
 import type { PortTelemetry } from '@langflower/runtime';
 import { describe, expect, it } from 'vitest';
 import { foldLatestOutputValues } from '../execution-output-values-fold';
@@ -17,7 +17,7 @@ const outValue = (
 		0,
 		[] as readonly EdgeId[],
 		null,
-	] satisfies PortTelemetry as OutputPortTelemetry;
+	] satisfies PortTelemetry;
 
 describe('foldLatestOutputValues', () => {
 	it('replaces the map from a snapshot of output values', () => {

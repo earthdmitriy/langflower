@@ -110,6 +110,7 @@ const checkEdit = (raw: unknown, index: number): readonly string[] => {
 		.filter((key) => key !== 'op' && !(key in fields))
 		.map(
 			(key) =>
+				// TODO(lint): restrict-template-expressions — 2 findings in this file; interpolates an unknown value; needs a typed source.
 				`${at}: ${raw['op']} has no field "${key}". Fields: ${Object.keys(fields).join(', ')}.`,
 		);
 	const invalid = Object.entries(fields).flatMap(([key, spec]) =>

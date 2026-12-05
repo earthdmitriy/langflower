@@ -178,7 +178,7 @@ export const defineReactiveNode = <
 		chatEntry: chatEntry ?? false,
 		requires: requires ?? [],
 		uiSchema,
-		bypassPorts: bypassPorts ?? ({} as Record<string, WireType>),
+		bypassPorts: bypassPorts ?? {},
 		inputsConfigs: [contextConfig, ...inputsConfigs.map((x) => x.meta)],
 		outputsConfigs: outputsConfigs.map((x) => x.meta),
 		getInstance: (): ReactiveNodeInstance<
@@ -229,10 +229,10 @@ export const defineReactiveNode = <
 					? { feedVisitBoundary: true as const }
 					: {}),
 				...(state !== undefined ? { state } : {}),
-				bypassPorts: bypassPorts ?? ({} as Record<string, WireType>),
+				bypassPorts: bypassPorts ?? {},
 				inputs,
 				outputs,
-			} as ReactiveNodeInstance<readonly UISchemaConstItem[], object>;
+			};
 		},
 	};
 

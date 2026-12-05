@@ -153,6 +153,7 @@ describe('LfInspectorPanelComponent groups', () => {
 
 	it('renders General open, collapsed groups closed, and keeps fields in the DOM', () => {
 		const details = Array.from<HTMLDetailsElement>(
+			// TODO(lint): no-unsafe-argument — value is any from an untyped source; needs a typed boundary.
 			fixture.nativeElement.querySelectorAll('details'),
 		);
 

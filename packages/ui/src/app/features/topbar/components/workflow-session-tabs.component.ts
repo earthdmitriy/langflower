@@ -160,6 +160,7 @@ const RUN_IN_PROGRESS_TIP = 'A run is in progress';
 		</div>
 
 		@if (pendingDelete(); as pending) {
+			<!-- TODO(lint): template/click-events-have-key-events — 2 findings in this file; adding key handlers changes the template interaction model; needs an a11y pass. -->
 			<div
 				class="fixed inset-0 z-40 flex items-center justify-center bg-zinc-950/40 px-4"
 				(click)="cancelDeleteSession()"

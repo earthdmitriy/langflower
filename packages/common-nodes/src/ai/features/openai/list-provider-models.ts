@@ -62,7 +62,7 @@ const defaultCreateClient = (
 		...(credentials.baseURL !== undefined
 			? { baseURL: credentials.baseURL }
 			: {}),
-	}) as OpenAiModelsClient;
+	});
 
 /**
  * Lists models for resolved credentials. Never throws — failures return

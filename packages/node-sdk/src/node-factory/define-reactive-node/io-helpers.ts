@@ -1,6 +1,5 @@
 import type {
 	FeedPortMeta,
-	FeedRole,
 	MetaFromStatefulObservable,
 	PortMeta,
 	WireTypeSpec,
@@ -272,6 +271,7 @@ export function configureOutput<T>(
 				: meta;
 
 	return stream.with({
+		// TODO(lint): no-unnecessary-type-assertion — the cast is needed: without it dir widens to string and fails the PortMeta type.
 		meta: {
 			...restMeta,
 			dir: 'out',

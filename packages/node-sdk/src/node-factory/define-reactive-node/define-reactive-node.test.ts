@@ -178,7 +178,7 @@ describe('defineReactiveNode', () => {
 			type: 'test-multi',
 			displayName: 'Multi',
 			uiSchema: [] as const,
-			bind(_ctx, { makeInput, configureOutput, combineInputs }) {
+			bind(_ctx, { makeInput, configureOutput }) {
 				const lines = makeInput<readonly unknown[]>('lines', {
 					name: 'lines',
 					multi: 'merge',

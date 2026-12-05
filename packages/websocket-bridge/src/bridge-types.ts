@@ -131,7 +131,7 @@ export type WsBridgeServerIncoming<C extends WsBridgeConfig> = {
 	>;
 };
 
-export type WsBridgeConnectedClient<C extends WsBridgeConfig> = {
+export type WsBridgeConnectedClient<_C extends WsBridgeConfig> = {
 	readonly id: string;
 	readonly disconnected$: Observable<void>;
 	close(): void;
@@ -140,7 +140,7 @@ export type WsBridgeConnectedClient<C extends WsBridgeConfig> = {
 export type WsBridgeConnectedClientApi<C extends WsBridgeConfig> =
 	WsBridgeConnectedClient<C> & WsBridgeServerOutgoing<C>;
 
-export type WsBridgeClient<C extends WsBridgeConfig> = {
+export type WsBridgeClient<_C extends WsBridgeConfig> = {
 	readonly errors$: Observable<WsBridgeError>;
 	readonly status$: Observable<WsBridgeStatus>;
 	close(): void;

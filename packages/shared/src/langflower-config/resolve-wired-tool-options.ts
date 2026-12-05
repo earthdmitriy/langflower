@@ -210,6 +210,7 @@ const readToolMetaFromNode = (
 	readonly name: string;
 	readonly description: string;
 } | null => {
+	// TODO(lint): no-base-to-string — node.inputs values are untyped (unknown); stringifying them needs a type guard per field (covers all three String() calls in this function).
 	const toolId = String(node.inputs.toolId ?? '').trim();
 
 	if (toolId.length === 0) {

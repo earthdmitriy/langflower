@@ -13,6 +13,7 @@ describe('lf-inline-field boolean toggle', () => {
 	const emitted: unknown[] = [];
 
 	const switchInput = (): HTMLInputElement => {
+		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 		const input = fixture.nativeElement.querySelector(
 			'input[role="switch"]',
 		);
@@ -57,6 +58,7 @@ describe('lf-inline-field boolean toggle', () => {
 		fixture.detectChanges();
 
 		expect(switchInput().checked).toBe(true);
+		// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 		expect(fixture.nativeElement.textContent).toContain('On');
 
 		fixture.componentRef.setInput('value', false);

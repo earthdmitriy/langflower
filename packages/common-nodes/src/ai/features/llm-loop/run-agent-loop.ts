@@ -93,4 +93,4 @@ export const runAgentLoop = (args: {
 			: {}),
 		...(args.foreman !== undefined ? { foreman: args.foreman } : {}),
 		...(args.handover !== undefined ? { handover: args.handover } : {}),
-	}) as Observable<ToolLoopChunk>;
+	});

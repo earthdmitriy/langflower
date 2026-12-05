@@ -152,6 +152,7 @@ export const runEvalSuite = async (
 export const createReplayCaseRunner = (
 	replay: Readonly<Record<string, string>>,
 ): EvalCaseRunner => {
+	// TODO(lint): require-await — runner must return a Promise (EvalCaseRunner); dropping async turns its throw into a sync throw.
 	return async ({ case: evalCase }) => {
 		const actual = replay[evalCase.id];
 		if (actual === undefined) {

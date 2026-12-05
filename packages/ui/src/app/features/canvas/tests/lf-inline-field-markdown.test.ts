@@ -81,6 +81,7 @@ describe('lf-inline-field markdown', () => {
 		fixture.componentRef.setInput('value', '**hello**');
 		fixture.detectChanges();
 
+		// TODO(lint): no-unsafe-call — 8 findings in this file; call on an any value; needs a typed boundary.
 		const preview = fixture.nativeElement.querySelector(
 			'.lf-inline-preview',
 		) as HTMLElement | null;
@@ -93,6 +94,7 @@ describe('lf-inline-field markdown', () => {
 		fixture.componentRef.setInput('value', '');
 		fixture.detectChanges();
 
+		// TODO(lint): no-unsafe-member-access — 2 findings in this file; value is any from an untyped source; needs a typed boundary.
 		expect(fixture.nativeElement.textContent).toContain('Write a hint…');
 	});
 

@@ -148,9 +148,11 @@ describe('LfEdgeChromeComponent execution chrome (signal-driven DOM)', () => {
 
 		expect(service.wireStatus('edge-1')).toEqual({ pending: true });
 		expect(
+			// TODO(lint): no-unsafe-call — 10 findings in this file; call on an any value; needs a typed boundary.
 			fixture.nativeElement.classList.contains('lf-edge--pending'),
 		).toBe(true);
 		expect(
+			// TODO(lint): no-unsafe-argument — 3 findings in this file; value is any from an untyped source; needs a typed boundary.
 			getComputedStyle(fixture.nativeElement)
 				.getPropertyValue('--edge-stroke')
 				.trim(),

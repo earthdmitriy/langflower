@@ -13,10 +13,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { runMain } from './lib/run-step.mjs';
 import { log } from './lib/logger.mjs';
-import { BuildError } from './lib/format-error.mjs';
 import { ROOT, PACKAGES } from './lib/paths.mjs';
 
 const args = process.argv.slice(2);
@@ -26,11 +24,6 @@ const jsonMode = args.includes('--json');
 function readFile(relPath) {
 	const abs = path.resolve(ROOT, relPath);
 	return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf-8') : null;
-}
-
-function writeFile(relPath, content) {
-	const abs = path.resolve(ROOT, relPath);
-	fs.writeFileSync(abs, content, 'utf-8');
 }
 
 /**
@@ -43,23 +36,7 @@ function findImportsOf(exportName, sourcePkg) {
 	for (const [key, pkg] of Object.entries(PACKAGES)) {
 		if (key === sourcePkg) continue;
 
-		const pkgDir = pkg.dir.replace(/\\/g, '/');
 		const pkgRelative = path.relative(ROOT, pkg.dir).replace(/\\/g, '/');
-
-		// Search for import of this name from source package
-		const searchPattern = new RegExp(
-			`import\\s+.*\\b${exportName}\\b.*from\\s+['"]@langflower/${sourcePkg
-				.replace(/([A-Z])/g, '-$1')
-				.toLowerCase()
-				.replace(/^-/, '')}['"]`,
-			'g',
-		);
-
-		// Also search for: import { exportName } from '@langflower/...'
-		const searchPattern2 = new RegExp(
-			`from\\s+['"]@langflower/[^'"]+['"]`,
-			'g',
-		);
 
 		// Simple approach: grep through all .ts files in the package
 		const srcDir = path.join(pkg.dir, 'src');
@@ -128,110 +105,6 @@ function walkTsFiles(dir) {
 	}
 
 	return results;
-}
-
-/**
- * Find the source definition of an export in a package.
- * Returns { file, line, definition, isReExport, reExportFrom }
- */
-function findExportDefinition(exportName, pkgKey) {
-	const pkg = PACKAGES[pkgKey];
-	if (!pkg) return null;
-
-	const barrelFile = path.join(pkg.dir, 'src', 'index.ts');
-	const barrelContent = readFile(path.relative(ROOT, barrelFile));
-	if (!barrelContent) return null;
-
-	const lines = barrelContent.split('\n');
-
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i];
-
-		// Check for re-export: export { X } from './file.js'
-		if (line.includes(exportName) && line.includes('from')) {
-			const fromMatch = line.match(/from\s+['"]([^'"]+)['"]/);
-			if (fromMatch) {
-				const importPath = fromMatch[1];
-				// Resolve the actual source file
-				const sourceFile = path.resolve(
-					path.dirname(barrelFile),
-					importPath.replace(/\.js$/, '.ts'),
-				);
-				const sourceContent = readFile(path.relative(ROOT, sourceFile));
-				if (sourceContent) {
-					// Find the actual definition in the source file
-					const def = findDefinitionInFile(
-						exportName,
-						sourceContent,
-						path.relative(ROOT, sourceFile),
-					);
-					if (def) return def;
-				}
-			}
-		}
-
-		// Check for direct export: export function/const/class/type NAME
-		const declMatch = line.match(
-			/^export\s+(?:async\s+)?(?:function|const|let|var|class|type|interface)\s+(\w+)/,
-		);
-		if (declMatch && declMatch[1] === exportName) {
-			return {
-				file: path.relative(ROOT, barrelFile).replace(/\\/g, '/'),
-				line: i + 1,
-				definition: line,
-				isReExport: false,
-			};
-		}
-	}
-
-	return null;
-}
-
-function findDefinitionInFile(exportName, content, filePath) {
-	const lines = content.split('\n');
-
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i];
-
-		// Match: export function/const/class/type/interface NAME
-		const declMatch = line.match(
-			/^export\s+(?:async\s+)?(?:function|const|let|var|class|type|interface)\s+(\w+)/,
-		);
-		if (declMatch && declMatch[1] === exportName) {
-			// Collect the full definition (for functions/classes, need to find the end)
-			let endLine = i;
-			const isBlock = line.includes('{') || line.includes('=>');
-			if (isBlock) {
-				let depth = 0;
-				for (let j = i; j < lines.length; j++) {
-					for (const ch of lines[j]) {
-						if (ch === '{') depth++;
-						if (ch === '}') depth--;
-					}
-					if (depth === 0 && j > i) {
-						endLine = j;
-						break;
-					}
-				}
-			}
-
-			return {
-				file: filePath,
-				line: i + 1,
-				endLine: endLine + 1,
-				definition: lines.slice(i, endLine + 1).join('\n'),
-				isReExport: false,
-			};
-		}
-	}
-
-	return null;
-}
-
-function getPkgKey(filePath) {
-	const normalized = filePath.replace(/\\/g, '/');
-	const match = normalized.match(/packages\/([^/]+)\//);
-	return match ? match[1] : null;
 }
 
 function getPkgName(pkgKey) {

@@ -24,7 +24,7 @@ const readOptionalRunIdAt = (
 	if (!Array.isArray(payload)) {
 		return undefined;
 	}
-	const value = payload[index];
+	const value: unknown = payload[index];
 	return typeof value === 'string' ? value : undefined;
 };
 

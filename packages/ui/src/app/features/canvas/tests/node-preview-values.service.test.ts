@@ -12,6 +12,7 @@ import { NodePreviewValuesService } from '../services/node-preview-values.servic
 
 const createRaw = () =>
 	({
+		// TODO(lint): no-explicit-any — 5 findings in this file; explicit any at a boundary; typing it needs a shared type.
 		'executionFeed.snapshot': new Subject<any>(),
 		'runner.port': new Subject<any>(),
 		'runner.started': new Subject<any>(),

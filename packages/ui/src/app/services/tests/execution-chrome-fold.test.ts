@@ -44,7 +44,7 @@ describe('foldChromeState', () => {
 			},
 			edgeKeying,
 		);
-		expect(afterOutput.map.get('e1' as EdgeId)).toEqual({ value: 1 });
+		expect(afterOutput.map.get('e1')).toEqual({ value: 1 });
 		expect(afterOutput.runId).toBe('r1');
 
 		const sameRun = foldChromeState(
@@ -52,7 +52,7 @@ describe('foldChromeState', () => {
 			{ type: 'reset', runId: 'r1' as RunId },
 			edgeKeying,
 		);
-		expect(sameRun.map.get('e1' as EdgeId)).toEqual({ value: 1 });
+		expect(sameRun.map.get('e1')).toEqual({ value: 1 });
 
 		const newRun = foldChromeState(
 			afterOutput,
@@ -80,7 +80,7 @@ describe('foldChromeState', () => {
 			},
 			edgeKeying,
 		);
-		expect(afterOutput.map.get('e1' as EdgeId)).toEqual({ pending: true });
+		expect(afterOutput.map.get('e1')).toEqual({ pending: true });
 
 		const afterStarted = foldChromeState(
 			afterOutput,
@@ -88,7 +88,7 @@ describe('foldChromeState', () => {
 			edgeKeying,
 		);
 		expect(afterStarted.runId).toBe('r1');
-		expect(afterStarted.map.get('e1' as EdgeId)).toEqual({
+		expect(afterStarted.map.get('e1')).toEqual({
 			pending: true,
 		});
 	});
@@ -117,7 +117,7 @@ describe('foldChromeState', () => {
 			},
 			edgeKeying,
 		);
-		expect(state.map.get('e1' as EdgeId)).toEqual({ pending: true });
+		expect(state.map.get('e1')).toEqual({ pending: true });
 	});
 
 	it('keeps trigger-edge value and paints both gate outputs pending', () => {
@@ -185,8 +185,8 @@ describe('foldChromeState', () => {
 			},
 			edgeKeying,
 		);
-		expect(state.map.get('e-trigger' as EdgeId)).toEqual({ value: '1' });
-		expect(state.map.get('e-ok' as EdgeId)).toEqual({ pending: true });
-		expect(state.map.get('e-fail' as EdgeId)).toEqual({ pending: true });
+		expect(state.map.get('e-trigger')).toEqual({ value: '1' });
+		expect(state.map.get('e-ok')).toEqual({ pending: true });
+		expect(state.map.get('e-fail')).toEqual({ pending: true });
 	});
 });

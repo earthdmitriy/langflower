@@ -1,4 +1,5 @@
 import {
+	AfterViewInit,
 	afterNextRender,
 	ChangeDetectionStrategy,
 	Component,
@@ -355,7 +356,7 @@ const FIT_TO_NODES_PADDING_PX = 24;
 	`,
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class FlowCanvasComponent {
+export class FlowCanvasComponent implements AfterViewInit {
 	/**
 	 * Seed graph for `initializeModel` (and hydrate viewport compare).
 	 *

@@ -4,7 +4,6 @@ import {
 	concatMap,
 	defer,
 	endWith,
-	filter,
 	finalize,
 	from,
 	map,

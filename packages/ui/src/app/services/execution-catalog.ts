@@ -241,6 +241,7 @@ export const projectHitlUser = (
 	if (payload === null || payload === undefined) {
 		return { text: '', files: [] };
 	}
+	// TODO(lint): no-base-to-string — value is untyped; String() on objects needs a typed source.
 	return { text: String(payload), files: [] };
 };
 

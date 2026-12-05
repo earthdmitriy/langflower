@@ -71,6 +71,7 @@ describe('lf-hitl-textarea paste and drop', () => {
 	const fire = (type: string, key: string, payload: object): Event => {
 		const event = new Event(type, { bubbles: true, cancelable: true });
 		Object.defineProperty(event, key, { value: payload });
+		// TODO(lint): no-unsafe-call — 3 findings in this file; call on an any value; needs a typed boundary.
 		fixture.nativeElement.querySelector('textarea').dispatchEvent(event);
 		return event;
 	};

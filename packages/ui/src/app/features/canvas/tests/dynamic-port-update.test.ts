@@ -264,6 +264,7 @@ describe('dynamic port update (reactive derivation in LfNodeComponent)', () => {
 	});
 
 	it('creates test host with ng-diagram', () => {
+		// TODO(lint): no-unsafe-assignment — value is any from an untyped source; needs a typed boundary.
 		const diagram = fixture.nativeElement.querySelector('ng-diagram');
 		expect(diagram).not.toBeNull();
 	});

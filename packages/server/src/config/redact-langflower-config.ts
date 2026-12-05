@@ -28,9 +28,7 @@ const redactProviderOptions = (
 
 	if (Object.keys(safeOptions).length === 0) {
 		const { options: _options, ...rest } = provider;
-		return hasApiKey
-			? ({ ...rest, hasApiKey: true } as LangflowerProviderConfig)
-			: (rest as LangflowerProviderConfig);
+		return hasApiKey ? { ...rest, hasApiKey: true } : rest;
 	}
 
 	return {

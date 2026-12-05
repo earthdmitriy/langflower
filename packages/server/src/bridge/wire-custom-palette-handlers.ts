@@ -11,6 +11,7 @@ export const wireCustomPaletteHandlers = (
 	context: ServerContext,
 	session: LangflowerSession,
 ): Subscription =>
+	// TODO(lint): no-misused-promises — async handler passed where the bridge expects a void-returning callback.
 	bridge['customPalette.update.requested'].subscribe(async (raw) => {
 		if (!isInboundEvent<CustomPaletteUpdateRequestedPayload>(raw)) {
 			return;

@@ -73,7 +73,7 @@ export const attachRunHostServices = <
 ): T =>
 	Object.assign(ctx, {
 		[runHostServicesSymbol]: services,
-	}) as T;
+	});
 
 export const getRunHostServices = (
 	ctx: object,
@@ -82,7 +82,7 @@ export const getRunHostServices = (
 	if (bag === undefined || typeof bag !== 'object' || bag === null) {
 		return undefined;
 	}
-	return bag as RunHostServices;
+	return bag;
 };
 
 /**
