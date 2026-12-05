@@ -26,7 +26,11 @@ import {
 	isBypassPort,
 } from './bypass-ports.js';
 import { foldFeedLogEvent } from './feed-log-fold.js';
-import { applyLiveGraphEdit } from './live-graph-edit.js';
+import {
+	applyLiveGraphEdit,
+	joiningNodes,
+	type LiveRunView,
+} from './live-graph-edit.js';
 import { normalizePortErrorValue } from './normalize-port-error-value.js';
 import {
 	edgePortSlotKey,
@@ -85,10 +89,20 @@ type MultyInputGroup = {
 	}[];
 };
 
+/** A node a live edit added during the run, inside the run or not yet. */
+type AddedNode = {
+	readonly node: RuntimeNode;
+	readonly seeds: ReadonlyArray<RuntimeSeedPortValue>;
+	/** Everything the run subscribed for this node; ends when it is removed. */
+	readonly subscription: Subscription;
+};
+
 type ActiveRun = {
 	readonly runId: RunId;
-	/** Grows when {@link RuntimeRunner.applyLiveEdit} adds a node. */
+	/** Grows when a node added by {@link RuntimeRunner.applyLiveEdit} is wired in. */
 	readonly scopeNodeIds: Set<NodeId>;
+	/** Nodes added during the run; only these can be removed while it runs. */
+	readonly added: Map<NodeId, AddedNode>;
 	readonly wiredSlotKeys: Set<SlotKey>;
 	readonly wiredSlots: WiredInputSlot[];
 	readonly pushedInputSources: Map<SlotKey, PushedInputSource>;
@@ -117,12 +131,27 @@ const edgeIdsOf = (run: ActiveRun, key: SlotKey): EdgeId[] => {
 	return created;
 };
 
+/** What a live edit may assume about the run, from its wiring. */
+const liveRunView = (run: ActiveRun): LiveRunView => ({
+	inRun: (nodeId) => run.scopeNodeIds.has(nodeId),
+	addedInRun: (nodeId) => run.added.has(nodeId),
+	readsOutput: (nodeId, port) =>
+		run.watchedByKey.has(edgePortSlotKey(nodeId, port)),
+	userFeeds: (nodeId, portId) =>
+		run.pushedInputSources.has(slotKey(nodeId, portId, 0)),
+});
+
+/** Subscriptions for `nodeId` end with it when the run added it. */
+const subscriptionsOf = (run: ActiveRun, nodeId: NodeId): Subscription =>
+	run.added.get(nodeId)?.subscription ?? run.subscriptions;
+
 const emptyActiveRun = (
 	runId: RunId,
 	scopeNodeIds: ReadonlySet<NodeId>,
 ): ActiveRun => ({
 	runId,
 	scopeNodeIds: new Set(scopeNodeIds),
+	added: new Map(),
 	wiredSlotKeys: new Set(),
 	wiredSlots: [],
 	pushedInputSources: new Map(),
@@ -466,17 +495,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			return { ok: false, reason: 'No run is active.' };
 		}
 
-		const change = applyLiveGraphEdit(
-			this.editor,
-			{
-				inRun: (nodeId) => run.scopeNodeIds.has(nodeId),
-				readsOutput: (nodeId, port) =>
-					run.watchedByKey.has(edgePortSlotKey(nodeId, port)),
-				userFeeds: (nodeId, portId) =>
-					run.pushedInputSources.has(slotKey(nodeId, portId, 0)),
-			},
-			edit,
-		);
+		const change = applyLiveGraphEdit(this.editor, liveRunView(run), edit);
 
 		if (change.ok) {
 			this.wireLiveChange(run, edit, change);
@@ -1218,20 +1237,43 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		// Outputs that may need a direct watcher: new ones and newly unwired ones.
 		const watchCandidates = new Set<SlotKey>();
 		const needDefaults = new Set<NodeId>();
-		const newNodeIds = change.addedNodes.map((node) => node.nodeId);
-		const addedEdgeIds = new Set(
-			change.addedEdges.map((edge) => edge.edgeId),
+		const readsLive = edit.readsLive ?? (() => false);
+		const wasInRun = (nodeId: NodeId): boolean =>
+			run.scopeNodeIds.has(nodeId);
+		const newNodeIds = new Set(
+			change.addedNodes.map((node) => node.nodeId),
 		);
-		const delivered = (edge: RuntimeEdge): boolean =>
-			!addedEdgeIds.has(edge.edgeId);
+		const removedNodeIds = new Set(
+			change.removedNodes.map((node) => node.nodeId),
+		);
+		const joined = joiningNodes(
+			this.editor.getEdges(),
+			liveRunView(run),
+			newNodeIds,
+		);
 
-		// a. New nodes join the run
-		for (const node of change.addedNodes) {
-			run.scopeNodeIds.add(node.nodeId);
-			needDefaults.add(node.nodeId);
+		// a. Every new node is remembered with its seeds; it may stay outside
+		for (const addition of edit.addNodes ?? []) {
+			const subscription = new Subscription();
+			run.subscriptions.add(subscription);
+			run.added.set(addition.node.nodeId, {
+				node: addition.node,
+				seeds: addition.seeds ?? [],
+				subscription,
+			});
+		}
+
+		// b. Added nodes that a wire now connects join the run
+		for (const nodeId of joined) {
+			const node = this.editor.getNode(nodeId);
+			if (node === false) {
+				continue;
+			}
+			run.scopeNodeIds.add(nodeId);
+			needDefaults.add(nodeId);
 			for (const key of collectClusterSlotKeys(
-				new Map([[node.nodeId, node]]),
-				new Set([node.nodeId]),
+				new Map([[nodeId, node]]),
+				new Set([nodeId]),
 			)) {
 				const { portId, slotIndex } = parseSlotKey(key);
 				const output = outputOf(node, String(portId), slotIndex);
@@ -1240,11 +1282,40 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 					watchCandidates.add(key);
 				}
 			}
+			subscriptionsOf(run, nodeId).add(this.followNodeStates([nodeId]));
 		}
-		run.subscriptions.add(this.followNodeStates(newNodeIds));
 
-		// b. Removed wires
-		for (const edge of change.removedEdges) {
+		// Wires the run wires: both ends in it, not read live. A node joining
+		// now brings the wires it already had.
+		const runWires = (edge: RuntimeEdge): boolean =>
+			!readsLive(edge) &&
+			run.scopeNodeIds.has(edge.fromNodeId) &&
+			run.scopeNodeIds.has(edge.toNodeId);
+		const addedIds = new Set(change.addedEdges.map((edge) => edge.edgeId));
+		const addedWires = [
+			...change.addedEdges,
+			...this.editor
+				.getEdges()
+				.filter(
+					(edge) =>
+						!addedIds.has(edge.edgeId) &&
+						[edge.fromNodeId, edge.toNodeId].some(
+							(nodeId) =>
+								joined.has(nodeId) && !newNodeIds.has(nodeId),
+						),
+				),
+		].filter(runWires);
+		const addedEdgeIds = new Set(addedWires.map((edge) => edge.edgeId));
+		const delivered = (edge: RuntimeEdge): boolean =>
+			!addedEdgeIds.has(edge.edgeId);
+
+		// c. Removed wires the run had wired
+		for (const edge of change.removedEdges.filter(
+			(item) =>
+				!readsLive(item) &&
+				wasInRun(item.fromNodeId) &&
+				wasInRun(item.toNodeId),
+		)) {
 			const fromKey = edgePortSlotKey(edge.fromNodeId, edge.fromPort);
 			const ids = edgeIdsOf(run, fromKey);
 			const at = ids.indexOf(edge.edgeId);
@@ -1253,6 +1324,10 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			}
 			if (ids.length === 0) {
 				watchCandidates.add(fromKey);
+			}
+
+			if (removedNodeIds.has(edge.toNodeId)) {
+				continue;
 			}
 
 			const group = run.multyInputGroups.get(
@@ -1281,8 +1356,13 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			needDefaults.add(edge.toNodeId);
 		}
 
-		// c. Added wires, each with its source's last value
-		for (const edge of change.addedEdges) {
+		// d. Removed nodes: their subscriptions end, their slots are forgotten
+		for (const nodeId of removedNodeIds) {
+			this.forgetAddedNode(run, nodeId);
+		}
+
+		// e. Added wires, each with its source's last value
+		for (const edge of addedWires) {
 			const fromKey = edgePortSlotKey(edge.fromNodeId, edge.fromPort);
 			const source = run.watchedByKey.get(fromKey);
 			const toNode = this.editor.getNode(edge.toNodeId);
@@ -1307,7 +1387,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			this.connectSingleInput(run, edge, input, source);
 		}
 
-		// d. Multi-inputs whose wires changed
+		// f. Multi-inputs whose wires changed
 		for (const group of dirtyGroups) {
 			const groupKey = slotKey(group.nodeId, group.portId, 0);
 			if (group.edges.length === 0) {
@@ -1321,7 +1401,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			run.wiredSlotKeys.add(groupKey);
 		}
 
-		// e. Outputs nobody reads, and finish outputs, stay subscribed
+		// g. Outputs nobody reads, and finish outputs, stay subscribed
 		for (const key of watchCandidates) {
 			const watched = run.watchedByKey.get(key);
 			if (watched === undefined) {
@@ -1335,7 +1415,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			}
 		}
 
-		// f. Defaults for inputs left without a source, then new nodes' seeds
+		// h. Defaults for inputs left without a source, then joining nodes' seeds
 		run.wiredSlots.push(
 			...this.applyPortDefaults(
 				run.runId,
@@ -1345,15 +1425,57 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			...this.applySeeds(
 				run.runId,
 				Object.fromEntries(
-					(edit.addNodes ?? []).map((addition) => [
-						addition.node.nodeId,
-						addition.seeds ?? [],
+					[...joined].map((nodeId) => [
+						nodeId,
+						run.added.get(nodeId)?.seeds ?? [],
 					]),
 				),
 				run.wiredSlotKeys,
 			),
 		);
 		held.unsubscribe();
+	}
+
+	/**
+	 * A removed node leaves the run: what the run subscribed for it ends, its
+	 * inputs let go of their sources, and its slots are forgotten.
+	 */
+	private forgetAddedNode(run: ActiveRun, nodeId: NodeId): void {
+		const entry = run.added.get(nodeId);
+
+		if (entry === undefined) {
+			return;
+		}
+
+		entry.subscription.unsubscribe();
+		run.subscriptions.remove(entry.subscription);
+		const inputs = new Set<unknown>(Object.values(entry.node.inputs));
+		for (const input of Object.values(entry.node.inputs)) {
+			input.disconnect();
+		}
+
+		const ofNode = (key: SlotKey): boolean =>
+			parseSlotKey(key).nodeId === nodeId;
+		for (const key of [...run.pushedInputSources.keys()].filter(ofNode)) {
+			run.pushedInputSources.get(key)?.source.complete();
+			run.pushedInputSources.delete(key);
+		}
+		for (const keys of [
+			run.watchedByKey,
+			run.outputEdgeIds,
+			run.multyInputGroups,
+		]) {
+			[...keys.keys()].filter(ofNode).forEach((key) => keys.delete(key));
+		}
+		for (const keys of [run.directlyWatched, run.wiredSlotKeys]) {
+			[...keys].filter(ofNode).forEach((key) => keys.delete(key));
+		}
+		const wired = run.wiredSlots.filter(
+			(slot) => !inputs.has(slot.connection),
+		);
+		run.wiredSlots.splice(0, run.wiredSlots.length, ...wired);
+		run.scopeNodeIds.delete(nodeId);
+		run.added.delete(nodeId);
 	}
 
 	/**
@@ -1418,7 +1540,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		}
 
 		run.directlyWatched.add(key);
-		run.subscriptions.add(
+		subscriptionsOf(run, parseSlotKey(key).nodeId).add(
 			watched.subscribe((response) => {
 				if (stopsRun) {
 					this.scheduleFinishOnSuccessValue(run.runId, response);

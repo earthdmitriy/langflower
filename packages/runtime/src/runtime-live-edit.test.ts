@@ -346,12 +346,16 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		feedbackIn.stop();
 	});
 
-	it('seeds a new node after its wires', async () => {
-		const source = createPushableTestNode({ nodeId: 'src' });
-		await run([source.node], []);
+	it('a node added without wires stays outside until a wire joins it; then it gets its seeds', async () => {
+		const user = createPushableTestNode({ nodeId: 'user' });
+		await run(
+			[user.node, createMergeTestNode({ nodeId: 'feedback' })],
+			[edge('user', 'value', 'feedback', 'values')],
+		);
 		const addedOut = portValues(harness, 'out', 'added', 'text');
+		const feedbackIn = portValues(harness, 'in', 'feedback', 'values');
 
-		const result = harness.runner.applyLiveEdit({
+		const added = harness.runner.applyLiveEdit({
 			addNodes: [
 				{
 					node: createPreviewTestNode({ nodeId: 'added' }),
@@ -361,9 +365,135 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		});
 		await tick();
 
-		expect(result.ok).toBe(true);
+		expect(added.ok).toBe(true);
+		expect(addedOut.values).toEqual([]);
+
+		const joined = harness.runner.applyLiveEdit({
+			addEdges: [edge('added', 'text', 'feedback', 'values', 1)],
+		});
+		await tick();
+
+		expect(joined.ok).toBe(true);
 		expect(addedOut.values).toEqual(['seeded']);
+		expect(feedbackIn.values).toEqual(['seeded']);
 		addedOut.stop();
+		feedbackIn.stop();
+	});
+
+	it('wires between nodes outside the run change the graph only', async () => {
+		const source = createPushableTestNode({ nodeId: 'src' });
+		await run([source.node], []);
+		const outside = createPushableTestNode({ nodeId: 'outside' });
+		const sinkIn = portValues(harness, 'in', 'sink', 'text');
+
+		const result = harness.runner.applyLiveEdit({
+			addNodes: [
+				{ node: outside.node },
+				{ node: createPreviewTestNode({ nodeId: 'sink' }) },
+			],
+			addEdges: [edge('outside', 'value', 'sink', 'text')],
+		});
+		outside.next('x');
+		await tick();
+
+		expect(result.ok).toBe(true);
+		expect(harness.editor.getEdges()).toHaveLength(1);
+		expect(sinkIn.values).toEqual([]);
+		sinkIn.stop();
+	});
+
+	it('a wire the caller reads live is added to the graph but not wired', async () => {
+		const source = createPushableTestNode({ nodeId: 'src' });
+		await run([source.node, createPreviewTestNode({ nodeId: 'sink' })], []);
+		const sinkIn = portValues(harness, 'in', 'sink', 'text');
+
+		const result = harness.runner.applyLiveEdit({
+			addEdges: [edge('src', 'value', 'sink', 'text')],
+			readsLive: () => true,
+		});
+		source.next('v1');
+		await tick();
+
+		expect(result.ok).toBe(true);
+		expect(harness.editor.getEdges()).toHaveLength(1);
+		expect(sinkIn.values).toEqual([]);
+		sinkIn.stop();
+	});
+
+	describe('removing a node added during the run', () => {
+		it('from a merge input: the other wires keep delivering', async () => {
+			const user = createPushableTestNode({ nodeId: 'user' });
+			await run(
+				[user.node, createMergeTestNode({ nodeId: 'feedback' })],
+				[edge('user', 'value', 'feedback', 'values')],
+			);
+			const extra = createPushableTestNode({ nodeId: 'extra' });
+			const feedbackIn = portValues(harness, 'in', 'feedback', 'values');
+			harness.runner.applyLiveEdit({
+				addNodes: [{ node: extra.node }],
+				addEdges: [edge('extra', 'value', 'feedback', 'values', 1)],
+			});
+			extra.next('extra-1');
+
+			const result = harness.runner.applyLiveEdit({
+				removeNodes: [id('extra')],
+			});
+			extra.next('extra-2');
+			user.next('user-1');
+			await tick();
+
+			expect(result.ok).toBe(true);
+			expect(harness.editor.getNode(id('extra'))).toBe(false);
+			expect(harness.editor.getEdges()).toHaveLength(1);
+			expect(feedbackIn.values).toEqual(['extra-1', 'user-1']);
+			feedbackIn.stop();
+		});
+
+		it('from a single input: it stops delivering', async () => {
+			const source = createPushableTestNode({ nodeId: 'src' });
+			await run(
+				[source.node, createPreviewTestNode({ nodeId: 'sink' })],
+				[],
+			);
+			const extra = createPushableTestNode({ nodeId: 'extra' });
+			const sinkIn = portValues(harness, 'in', 'sink', 'text');
+			harness.runner.applyLiveEdit({
+				addNodes: [{ node: extra.node }],
+				addEdges: [edge('extra', 'value', 'sink', 'text')],
+			});
+			extra.next('a');
+
+			const result = harness.runner.applyLiveEdit({
+				removeNodes: [id('extra')],
+			});
+			extra.next('b');
+			await tick();
+
+			expect(result.ok).toBe(true);
+			expect(sinkIn.values).toEqual(['a']);
+			sinkIn.stop();
+		});
+
+		it('its outputs stop being watched', async () => {
+			const source = createPushableTestNode({ nodeId: 'src' });
+			await run([source.node], []);
+			const addedOut = portValues(harness, 'out', 'added', 'text');
+			harness.runner.applyLiveEdit({
+				addNodes: [
+					{ node: createPreviewTestNode({ nodeId: 'added' }) },
+				],
+				addEdges: [edge('src', 'value', 'added', 'text')],
+			});
+			source.next('v1');
+			await tick();
+
+			harness.runner.applyLiveEdit({ removeNodes: [id('added')] });
+			source.next('v2');
+			await tick();
+
+			expect(addedOut.values).toEqual(['v1']);
+			addedOut.stop();
+		});
 	});
 
 	it('a finish node added during the run ends it', async () => {
@@ -534,6 +664,19 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 			expect(harness.editor.getEdges()).toEqual(before);
 			expect(sinkIn.values).toEqual(['still wired']);
 			sinkIn.stop();
+		});
+
+		it('removing a node the run started with', async () => {
+			const source = createPushableTestNode({ nodeId: 'src' });
+			await run([source.node], []);
+
+			expect(
+				harness.runner.applyLiveEdit({ removeNodes: [id('src')] }),
+			).toEqual({
+				ok: false,
+				reason: 'Node src was in the run from its start; remove it after the run stops.',
+			});
+			expect(harness.editor.getNode(id('src'))).not.toBe(false);
 		});
 
 		it('a node that does not exist', async () => {

@@ -265,13 +265,14 @@ with `handleFitToNodes()`, so every tab zooms to show what changed.
 
 **Live edit.** `LiveEditService` holds the per-tab **Unlock live edit** toggle. During
 a run the canvas is locked; with the toggle on (`LiveEditService.canEdit`) the user can drop
-any palette node, draw and remove wires, rename nodes and change inline input values (on the
-node and in the inspector). The server decides what the run takes: new nodes and wires are
-wired now, a changed value is connected to the same running node. Settings and node removal
-stay locked during a run. ngDiagram deletes a selection before `selectionRemoved` fires, so
-`removeDuringRun` puts everything back and only asks for the wires; the server's
-`editor.deleteEdges` broadcast removes the ones the run took, on every tab, and a refused
-wire stays.
+any palette node, draw and remove wires, delete nodes, rename nodes and change inline input
+values (on the node and in the inspector). The server decides what the run takes: new nodes
+and wires are wired now, a changed value is connected to the same running node, and only
+nodes added during the run can be deleted. Settings stay locked during a run. ngDiagram
+deletes a selection before `selectionRemoved` fires, so during a run `putBackDuringRun` puts
+everything back and the canvas asks for the removals as when idle; the server's
+`editor.deleteNodes` / `editor.deleteEdges` broadcasts remove what the run took, on every
+tab, and a refused node or wire stays.
 
 **Fit to nodes.** The bottom-right button in `FlowCanvasComponent` calls
 `viewportService.zoomToFit({ padding: 24, edgeIds: [] })` (no-op on an empty

@@ -393,12 +393,20 @@ export type LiveNodeAddition = {
 
 /**
  * One batch of graph changes for the active run, applied in this order:
- * add nodes, remove edges, add edges. All or nothing.
+ * add nodes, remove edges, remove nodes, add edges. All or nothing.
  */
 export type RuntimeLiveEdit = {
 	readonly addNodes?: readonly LiveNodeAddition[];
 	readonly removeEdges?: readonly EdgeId[];
+	/** Only nodes added during this run. Their wires go with them. */
+	readonly removeNodes?: readonly NodeId[];
 	readonly addEdges?: RuntimeGraphEdit['addEdges'];
+	/**
+	 * Wires whose target reads the source from the live graph itself, such as
+	 * an agent's tool wires. The runner changes them in the graph only and does
+	 * not wire them; they still bring an added node into the run.
+	 */
+	readonly readsLive?: (edge: Omit<RuntimeEdge, 'edgeId'>) => boolean;
 };
 
 /**
@@ -629,12 +637,18 @@ export type RuntimeRunnerApi = {
 	 * Change the graph of the active run and its wiring together. A new wire
 	 * gets its source's last value, then new ones, as on start; inputs that
 	 * already had a wire get no repeat. A `single` input switches to its new source; a `merge`
-	 * input is rebuilt from its sources. New nodes get their seeds and input
-	 * defaults after their wires, as on start.
+	 * input is rebuilt from its sources.
 	 *
-	 * Refused, with the reason and nothing changed: no active run, nodes
-	 * outside the run, `combine` / `zip` / router-lane ports, and inputs fed
-	 * by {@link RuntimeRunnerApi.pushIntoInput}.
+	 * A node added during the run joins it once a wire connects it to the run,
+	 * then gets its seeds and input defaults after its wires, as on start.
+	 * Until then it stays outside, and wires between outside nodes change the
+	 * graph only. A node added during the run can be removed: its wires are
+	 * unwired and its subscriptions end.
+	 *
+	 * Refused, with the reason and nothing changed: no active run, removing a
+	 * node the run started with, wiring the run to a node it did not start
+	 * with or add, `combine` / `zip` / router-lane ports, and inputs fed by
+	 * {@link RuntimeRunnerApi.pushIntoInput}.
 	 */
 	applyLiveEdit(edit: RuntimeLiveEdit): RuntimeGraphEditResult;
 

@@ -346,7 +346,7 @@ describe('live tool edits during a run (WS)', () => {
 			),
 		);
 
-	it('an agent adds a value → gate → preview branch; its own loop stays as it is', async () => {
+	it('a value → gate → preview branch with no wire to the run stays outside it', async () => {
 		const { ws, toolLogs } = await open(
 			[
 				call('edit_workflow', {
@@ -367,7 +367,6 @@ describe('live tool edits during a run (WS)', () => {
 						{ op: 'addWire', from: 'gate.ok', to: 'show.input' },
 					],
 				}),
-				// A node added during the run takes its value now, as it is.
 				call('edit_node', {
 					node: 'Value',
 					inputs: { value: 'build' },
@@ -385,10 +384,19 @@ describe('live tool edits during a run (WS)', () => {
 			],
 			{ langflowerTools: true },
 		);
-		const verdict = gateSaid(ws, 'checked build in the project');
+		const said: unknown[] = [];
+		const subscription = ws['runner.port']
+			.pipe(
+				filter(
+					(event: RuntimeRunnerEvent) =>
+						event[0] === 'out' && event[2] === 'ok',
+				),
+			)
+			.subscribe((event) => said.push(event[3]));
 
 		await runToEnd(ws);
-		await verdict;
+		subscription.unsubscribe();
+		expect(said).toEqual([]);
 
 		const log = toolLogs.join('\n');
 		expect(log).toContain('(live now)');
@@ -422,10 +430,9 @@ describe('live tool edits during a run (WS)', () => {
 		await interruptRunner(ws);
 	}, 90_000);
 
-	it('an agent fires a gate through a loop handle it adds and wires in two edits', async () => {
+	it('an agent fires a gate through a loop handle it adds and wires in one edit', async () => {
 		const { ws, toolLogs } = await open(
 			[
-				// Refused: tool wires go in an edit of their own.
 				call('edit_workflow', {
 					edits: [
 						{
@@ -452,39 +459,9 @@ describe('live tool edits during a run (WS)', () => {
 						},
 					],
 				}),
-				call('edit_workflow', {
-					edits: [
-						{
-							op: 'addNode',
-							ref: 'handle',
-							type: 'common-loop-handle',
-							label: 'Check',
-						},
-						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
-						{
-							op: 'addWire',
-							from: 'handle.task',
-							to: 'gate.trigger',
-						},
-						{
-							op: 'addWire',
-							from: 'gate.ok',
-							to: 'handle.taskResult',
-						},
-					],
-				}),
 				call('edit_node', {
 					node: 'Check',
 					inputs: { name: 'run_check' },
-				}),
-				call('edit_workflow', {
-					edits: [
-						{
-							op: 'addWire',
-							from: 'Check.tool',
-							to: 'llm-1.tools',
-						},
-					],
 				}),
 				call('run_check', { task: 'build' }),
 				{ text: 'finished' },
@@ -495,9 +472,6 @@ describe('live tool edits during a run (WS)', () => {
 		await runToEnd(ws);
 
 		const log = toolLogs.join('\n');
-		expect(log).toContain(
-			'change agent tool wires in an edit of their own',
-		);
 		expect(log).toContain('← run_check: checked build in the project');
 		await interruptRunner(ws);
 	}, 90_000);
@@ -532,7 +506,7 @@ describe('live tool edits during a run (WS)', () => {
 		const log = toolLogs.join('\n');
 		expect(log).toContain('Saved "Other": Note — inputs.value.');
 		expect(log).toContain(
-			'removing a node is not possible while the workflow runs.',
+			'was in the run from its start; remove it after the run stops.',
 		);
 		expect(changes).toEqual([]);
 		const other = JSON.parse(

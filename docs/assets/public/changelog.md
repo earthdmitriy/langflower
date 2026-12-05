@@ -19,7 +19,10 @@ What changed in each version of the `langflower` npm package. The
   its next step. Disconnecting a tool takes it away. With live edit on you can
   also add any node, connect and disconnect wires, rename nodes and change input
   values on the canvas or in the inspector; the running node gets a new value at
-  once.
+  once. A node you add joins the run when you wire it to the run, and you can
+  delete it again while the run goes on; the nodes the run started with stay
+  until it stops. An agent can do the same with `edit_workflow`, and wire its
+  tools and other nodes in one edit.
 - An agent with **Langflower Tools** can read and edit workflows: list them, read
   one, look up node types, and add, change or remove nodes and wires, settings
   included. It can also create a workflow, and during a run add and wire tools to
@@ -53,9 +56,9 @@ What changed in each version of the `langflower` npm package. The
   value.
 - During a run an agent can add nodes and wires with `edit_workflow`, and the
   run wires them at once. For example it adds a gate beside its loop with the
-  user: a value node → the gate → previews, or a loop handle it calls as a tool
-  to run the gate (the tool wire in a second edit). A new wire gets its source's
-  current value, so a gate wired from an existing output checks it at once.
+  user: an existing output → the gate → previews, or a loop handle it calls as
+  a tool to run the gate. A new wire gets its source's current value, so a gate
+  wired from an existing output checks it at once.
 
 ## 0.5.0 (2026-12-03)
 

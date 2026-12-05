@@ -186,16 +186,16 @@ describe('planWorkflowEdits', () => {
 			).toBe(true);
 		});
 
-		it('refuses removing a node and says what is possible', () => {
-			const errors = errorsOf(
-				plan([{ op: 'removeNode', node: 'Show' }], 'running'),
+		it('removes a node; the run decides when the batch is applied', () => {
+			const result = plan(
+				[{ op: 'removeNode', node: 'Show' }],
+				'running',
 			);
 
-			expect(errors).toEqual([
-				'edits[0]: removing a node is not possible while the workflow runs.',
-				expect.stringMatching(
-					/^During a run you can add nodes and wires/,
-				),
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.edits.map((edit) => edit.summary)).toEqual([
+				'removed Show and its wires (live now)',
 			]);
 		});
 	});

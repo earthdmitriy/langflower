@@ -68,7 +68,7 @@ wire, add wires) is checked and applied at once. No subscription to editor
 changes. Contract: [runtime spec § Live edits](../../../../packages/runtime/spec.md#live-edits).
 
 ```ts
-runner.applyLiveEdit({ addNodes?, removeEdges?, addEdges? }): RuntimeLiveEditResult
+runner.applyLiveEdit({ addNodes?, removeEdges?, removeNodes?, addEdges?, readsLive? }): RuntimeLiveEditResult
 ```
 
 1. **Graph, as a transaction.** Every editor change goes through
@@ -140,15 +140,19 @@ last value.
    taken before a live edit go stale. Points taken after it resume the whole
    current graph. 1d must update the workflow session's graph on each live edit
    so the fingerprint changes.
-5. Removing a node during a run. The graph side is ready (the transaction
-   reports the node, its wires and the editor's splices), but the editor refuses
-   it while locked. The runner needs a subscription per node to tear one down,
-   and rules for a finish node, an open ask-user or permission question, and the
-   node whose tool call asked for the edit.
+5. Answered (2026-12-05): only nodes added during the run can be removed. The
+   runner keeps a subscription bundle per added node and ends it on removal,
+   with the node's inputs, watchers and pushed sources. A finish node added and
+   removed again simply never ends the run. The server refuses removing a node
+   with an open ask-user or permission question. An added agent that removes
+   itself through its own tool call is not guarded. A node added during a run
+   joins it only through a wire to the run ([Live edit § Phase 2](live-edit.md#phase-2--edits-that-do-not-touch-the-running-part)).
 6. Answered: the transaction restores side removals on a refusal and unwires
    them on success.
-7. Answered: the server sends one batch per change. During a run, tool packs
-   and agent tool wires stay graph-only: they carry state (tool handles), not
-   events, agents read them from the live graph before each step, and a
-   `tools` input is `combine`, which the runner does not rewire. An edit that
-   mixes tool wires with other wires is refused.
+7. Answered: the server sends one batch per change. Agent tool wires carry
+   state (tool handles), not events, agents read them from the live graph
+   before each step, and a `tools` input is `combine`, which the runner does
+   not rewire. Since phase 2 every run edit goes to the runner, which takes
+   `readsLive` from the server and records those wires without wiring them; a
+   tool wire still joins its node to the run, so a tool node gets its context.
+   Mixing tool wires with other wires in one edit is allowed.

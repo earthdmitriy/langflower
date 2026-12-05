@@ -247,12 +247,12 @@ and the edges added and removed.
 
 The difference includes what the editor does on its own: wires it drops, and
 the splices of a removed node. Because the batch settles once, a wire replaced
-in the same edit keeps the wires that depend on its type. Removing a node needs
-an unlocked graph.
+in the same edit keeps the wires that depend on its type. A locked graph takes
+an edit, node removals included, only with `whileLocked`.
 
 ### Live edits
 
-`RuntimeRunner.applyLiveEdit({ addNodes?, removeEdges?, addEdges? })` is
+`RuntimeRunner.applyLiveEdit({ addNodes?, removeEdges?, removeNodes?, addEdges?, readsLive? })` is
 `editor.apply` for an active run (`live-graph-edit.ts`), with `whileLocked`. The
 new nodes' seeds are checked first; the transaction's check refuses any changed wire the run cannot
 rewire, the editor's own removals included. The runner then wires exactly the
@@ -264,11 +264,20 @@ difference.
 - A `single` input switches to its new source. A `merge` input is rebuilt from
   its wires; the wires it had before pass only values that arrive after the
   edit, so the input does not get their values again.
-- `combine` and `zip` inputs, inputs fed by the user, router lanes, and nodes
-  outside the run are refused.
-- New nodes join the run: their outputs are watched for telemetry and
-  `stopsRun`, their node state is followed, and their seeds and port defaults
-  apply after their wires.
+- `combine` and `zip` inputs, inputs fed by the user, router lanes, and a wire
+  from the run to a node neither in it nor added during it are refused.
+- A new node joins the run only through a wire to it (a partial start runs one
+  cluster), with the nodes added during the run it is wired to. A joining node's
+  outputs are watched for telemetry and `stopsRun`, its node state is followed,
+  and its seeds and port defaults apply after its wires. Until then a new node
+  and the wires between nodes outside the run change the graph only.
+- Only nodes added during the run can be removed. Each keeps its own
+  subscriptions, which end on removal with its inputs, watchers and pushed
+  sources; a `single` input it fed has no source, a `merge` input keeps the
+  others.
+- `readsLive(edge)` marks wires the caller reads from the live graph (agent
+  tool wires): they are added and removed in the graph and join nodes, but are
+  not wired.
 - The run's outputs stay subscribed during the edit, so an output whose wire is
   replaced does not reset and compute its last value again.
 - The next `start` wires the whole graph, live additions included.

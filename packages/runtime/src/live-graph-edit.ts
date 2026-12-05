@@ -18,6 +18,8 @@ import type {
 export type LiveRunView = {
 	/** The node was part of the run before this edit. */
 	readonly inRun: (nodeId: NodeId) => boolean;
+	/** An earlier edit added the node during this run; it may be outside it. */
+	readonly addedInRun: (nodeId: NodeId) => boolean;
 	/** The run reads this output slot (it is wired or watched). */
 	readonly readsOutput: (
 		nodeId: NodeId,
@@ -43,40 +45,73 @@ const seedProblem = (addition: LiveNodeAddition): string | undefined => {
 		: `Node ${addition.node.nodeId} has no input slot ${String(bad.portId)}[${bad.slotIndex}] to seed.`;
 };
 
+type Wire = Omit<RuntimeEdge, 'edgeId'>;
+
+/**
+ * Nodes added during the run that a wire now connects to it, directly or
+ * through other such nodes. Nodes the run did not start with or add stay out.
+ */
+export const joiningNodes = (
+	edges: readonly Wire[],
+	run: LiveRunView,
+	newNodeIds: ReadonlySet<NodeId>,
+): ReadonlySet<NodeId> => {
+	const joined = new Set<NodeId>();
+	const member = (nodeId: NodeId): boolean =>
+		run.inRun(nodeId) || joined.has(nodeId);
+	const canJoin = (nodeId: NodeId): boolean =>
+		!member(nodeId) && (newNodeIds.has(nodeId) || run.addedInRun(nodeId));
+
+	let grew = true;
+	while (grew) {
+		grew = false;
+		for (const edge of edges) {
+			const [from, to] = [edge.fromNodeId, edge.toNodeId];
+			const next =
+				member(from) && canJoin(to)
+					? to
+					: member(to) && canJoin(from)
+						? from
+						: undefined;
+			if (next !== undefined) {
+				joined.add(next);
+				grew = true;
+			}
+		}
+	}
+
+	return joined;
+};
+
 /** Why `edge` cannot change during this run, or `undefined` when it can. */
 const edgeProblem = (
 	editor: RuntimeEditorApi,
 	run: LiveRunView,
-	edge: Omit<RuntimeEdge, 'edgeId'>,
-	newNodeIds: ReadonlySet<NodeId>,
+	edge: Wire,
+	joined: ReadonlySet<NodeId>,
 ): string | undefined => {
-	const outside = [edge.fromNodeId, edge.toNodeId].find(
-		(nodeId) => !run.inRun(nodeId) && !newNodeIds.has(nodeId),
-	);
-
-	if (outside !== undefined) {
-		return `Node ${outside} is not part of this run.`;
-	}
-
 	const fromNode = editor.getNode(edge.fromNodeId);
 	const toNode = editor.getNode(edge.toNodeId);
-
-	if (fromNode === false || toNode === false) {
-		return `${describeEdge(edge)} names a node that does not exist.`;
-	}
-
 	const [fromPortId] = edge.fromPort;
 	const [toPortId] = edge.toPort;
 
-	if (isBypassPort(fromNode, fromPortId) || isBypassPort(toNode, toPortId)) {
+	if (
+		(fromNode !== false && isBypassPort(fromNode, fromPortId)) ||
+		(toNode !== false && isBypassPort(toNode, toPortId))
+	) {
 		return `${describeEdge(edge)} uses a router lane; lanes cannot change during a run.`;
 	}
 
 	if (
-		!newNodeIds.has(edge.fromNodeId) &&
+		fromNode !== false &&
+		!joined.has(edge.fromNodeId) &&
 		!run.readsOutput(edge.fromNodeId, edge.fromPort)
 	) {
 		return `${edge.fromNodeId}.${fromPortId} gives no values in this run.`;
+	}
+
+	if (toNode === false) {
+		return undefined;
 	}
 
 	const input = toNode.inputs[toPortId];
@@ -98,26 +133,72 @@ const edgeProblem = (
 	return undefined;
 };
 
-/** Every changed wire, the editor's own removals included, must be rewirable. */
+/**
+ * Removed nodes must be ones the run added; every changed wire that the run
+ * wires must be rewirable. Wires the target reads live, and wires between
+ * nodes outside the run, change the graph only.
+ */
 const runProblem = (
 	editor: RuntimeEditorApi,
 	run: LiveRunView,
-	requestedRemovals: ReadonlySet<EdgeId>,
+	edit: RuntimeLiveEdit,
 	change: RuntimeGraphChange,
 ): string | undefined => {
 	const newNodeIds = new Set(change.addedNodes.map((node) => node.nodeId));
+	const kept = change.removedNodes.find(
+		(node) => !run.addedInRun(node.nodeId) && !newNodeIds.has(node.nodeId),
+	);
 
-	for (const edge of [...change.removedEdges, ...change.addedEdges]) {
-		const problem = edgeProblem(editor, run, edge, newNodeIds);
+	if (kept !== undefined) {
+		return `Node ${kept.nodeId} was in the run from its start; remove it after the run stops.`;
+	}
+
+	const readsLive = edit.readsLive ?? (() => false);
+	const joined = joiningNodes(editor.getEdges(), run, newNodeIds);
+	const inRunAfter = (nodeId: NodeId): boolean =>
+		run.inRun(nodeId) || joined.has(nodeId);
+	const requestedRemovals = new Set<EdgeId>(edit.removeEdges ?? []);
+	const removedNodeIds = new Set(
+		change.removedNodes.map((node) => node.nodeId),
+	);
+
+	for (const edge of change.removedEdges) {
+		if (
+			readsLive(edge) ||
+			(!run.inRun(edge.fromNodeId) && !run.inRun(edge.toNodeId))
+		) {
+			continue;
+		}
+		const problem = edgeProblem(editor, run, edge, joined);
 		if (problem === undefined) {
 			continue;
 		}
 		const cascaded =
-			change.removedEdges.includes(edge) &&
-			!requestedRemovals.has(edge.edgeId);
+			!requestedRemovals.has(edge.edgeId) &&
+			!removedNodeIds.has(edge.fromNodeId) &&
+			!removedNodeIds.has(edge.toNodeId);
 		return cascaded
 			? `This edit also removes ${describeEdge(edge)}, because its wire types no longer match. ${problem}`
 			: problem;
+	}
+
+	for (const edge of change.addedEdges) {
+		if (readsLive(edge)) {
+			continue;
+		}
+		const outside = [edge.fromNodeId, edge.toNodeId].filter(
+			(nodeId) => !inRunAfter(nodeId),
+		);
+		if (outside.length === 2) {
+			continue;
+		}
+		if (outside[0] !== undefined) {
+			return `Node ${outside[0]} is not part of this run.`;
+		}
+		const problem = edgeProblem(editor, run, edge, joined);
+		if (problem !== undefined) {
+			return problem;
+		}
 	}
 
 	return undefined;
@@ -125,8 +206,8 @@ const runProblem = (
 
 /**
  * Composer: check the new nodes' seeds → one transaction on the locked
- * editor (`apply`), with the run's check of every changed wire. The run's wiring is not
- * touched here.
+ * editor (`apply`), with the run's check of removed nodes and every changed
+ * wire. The run's wiring is not touched here.
  */
 export const applyLiveGraphEdit = (
 	editor: RuntimeEditorApi,
@@ -142,18 +223,16 @@ export const applyLiveGraphEdit = (
 		return { ok: false, reason: badSeeds };
 	}
 
-	const requestedRemovals = new Set<EdgeId>(edit.removeEdges ?? []);
-
 	return editor.apply(
 		{
 			addNodes: additions.map((addition) => addition.node),
 			removeEdges: edit.removeEdges ?? [],
+			removeNodes: edit.removeNodes ?? [],
 			addEdges: edit.addEdges ?? [],
 		},
 		{
 			whileLocked: true,
-			check: (change) =>
-				runProblem(editor, run, requestedRemovals, change),
+			check: (change) => runProblem(editor, run, edit, change),
 		},
 	);
 };

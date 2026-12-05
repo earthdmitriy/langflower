@@ -26,10 +26,7 @@ import type {
 } from '@langflower/shared/types/langflower-workflow.js';
 import { arrangeWorkflow } from '@langflower/shared/workflow/arrange/arrange-workflow.js';
 import type { ArrangeCatalog } from '@langflower/shared/workflow/arrange/arrange-types.js';
-import {
-	isLiveToolWire,
-	isSelfContainedToolPack,
-} from '@langflower/shared/workflow/live-tool-edit.js';
+import { isLiveToolWire } from '@langflower/shared/workflow/live-tool-edit.js';
 import { defer, isObservable, of, switchMap } from 'rxjs';
 import type { LangflowerSession } from '../session/langflower-session.js';
 import type { ResolveNodeDefinition } from './workflow-document.js';
@@ -451,14 +448,18 @@ const touchesGraph = (edit: SessionGraphEdit): boolean =>
 	(edit.addEdges ?? []).length > 0;
 
 /**
- * How a running workflow takes an edit. Settings apply at the next start.
- * Tool packs and agent tool wires change the graph only: agents read their
- * tool wires from the live graph (Live edit 1a), and a `tools` input pairs its
- * wires, so the runner cannot rewire it. Anything else, such as a gate inserted
- * after an output (Live edit 1d), goes to the runner, which wires it now.
+ * How a running workflow takes an edit. Settings apply at the next start; any
+ * graph change goes to the runner, which wires what joins the run now. Agent
+ * tool wires are read from the live graph (Live edit 1a), so the runner only
+ * records them.
  */
 type RunRoute =
-	| { readonly ok: true; readonly via: 'graph' | 'runner' }
+	| { readonly ok: true; readonly via: 'graph' }
+	| {
+			readonly ok: true;
+			readonly via: 'runner';
+			readonly readsLive: (edge: Omit<RuntimeEdge, 'edgeId'>) => boolean;
+	  }
 	| { readonly ok: false; readonly reason: string };
 
 const runRoute = (
@@ -478,16 +479,6 @@ const runRoute = (
 		const node = saved.get(nodeId);
 		return node === undefined ? undefined : resolveDefinition(node);
 	};
-	const edgesById = new Map(
-		session.runtime.editor.getEdges().map((edge) => [edge.edgeId, edge]),
-	);
-	const wires = [
-		...(edit.removeEdges ?? []).flatMap((edgeId) => {
-			const edge = edgesById.get(edgeId);
-			return edge === undefined ? [] : [edge];
-		}),
-		...(edit.addEdges ?? []),
-	];
 
 	if (
 		(edit.updateNodes ?? []).some(
@@ -505,36 +496,32 @@ const runRoute = (
 		return refuse('The workflow is starting; try again in a moment.');
 	}
 
-	if ((edit.removeNodes ?? []).length > 0) {
-		return refuse('Nodes cannot be removed while the workflow runs.');
-	}
-
-	const toolWires = wires.filter((edge) =>
-		isLiveToolWire({
-			from: definitionOf(edge.fromNodeId),
-			fromPortId: edge.fromPort[0],
-			to: definitionOf(edge.toNodeId),
-			toPortId: edge.toPort[0],
-		}),
+	const asking = new Set(
+		[...session.askUserAsks.list(), ...session.permissionAsks.list()].map(
+			(ask) => ask.nodeId,
+		),
 	);
-	const onlyTools =
-		toolWires.length === wires.length &&
-		(edit.addNodes ?? []).every((node) => {
-			const definition = resolveDefinition(node);
-			return (
-				definition !== undefined && isSelfContainedToolPack(definition)
-			);
-		});
+	const waiting = (edit.removeNodes ?? []).find((nodeId) =>
+		asking.has(nodeId),
+	);
 
-	if (onlyTools) {
-		return { ok: true, via: 'graph' };
+	if (waiting !== undefined) {
+		return refuse(
+			`Node ${waiting} is waiting for an answer to its question; answer it first.`,
+		);
 	}
 
-	return toolWires.length > 0
-		? refuse(
-				'While the workflow runs, change agent tool wires in an edit of their own.',
-			)
-		: { ok: true, via: 'runner' };
+	return {
+		ok: true,
+		via: 'runner',
+		readsLive: (edge) =>
+			isLiveToolWire({
+				from: definitionOf(edge.fromNodeId),
+				fromPortId: edge.fromPort[0],
+				to: definitionOf(edge.toNodeId),
+				toPortId: edge.toPort[0],
+			}),
+	};
 };
 
 /**
@@ -625,7 +612,9 @@ export const applySessionGraphEdit = (
 								];
 					}),
 					removeEdges: edit.removeEdges ?? [],
+					removeNodes: edit.removeNodes ?? [],
 					addEdges: edit.addEdges ?? [],
+					readsLive: route.readsLive,
 				})
 			: session.runtime.editor.apply(
 					{

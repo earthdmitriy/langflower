@@ -213,7 +213,7 @@ const FIT_TO_NODES_PADDING_PX = 24;
 							[tip]="
 								liveEdit.unlocked()
 									? 'Lock live edit'
-									: 'Unlock live edit: add nodes, connect wires, rename nodes and change input values while running'
+									: 'Unlock live edit: add and remove nodes, connect wires, rename nodes and change input values while running'
 							"
 							side="top"
 							align="center"
@@ -813,8 +813,11 @@ export class FlowCanvasComponent implements AfterViewInit {
 
 		handleSelectionRemoved: (event: SelectionRemovedEvent) => {
 			if (this.execution.isRunning()) {
-				this.removeDuringRun(event);
-				return;
+				this.putBackDuringRun(event);
+
+				if (!this.liveEdit.canEdit()) {
+					return;
+				}
 			}
 
 			const deletedNodeIds = new Set(
@@ -851,12 +854,13 @@ export class FlowCanvasComponent implements AfterViewInit {
 	} as const;
 
 	/**
-	 * ngDiagram has already deleted the selection. A run keeps its nodes, and
-	 * the runner may refuse a wire, so everything goes back on the canvas. With
-	 * live edit on, the wires are asked for; the server's `editor.deleteEdges`
-	 * removes the ones it took, on every tab.
+	 * ngDiagram has already deleted the selection. The runner may refuse a
+	 * removal (a node the run started with, one waiting for an answer), so
+	 * during a run everything goes back on the canvas; the server's
+	 * `editor.deleteNodes` / `editor.deleteEdges` remove what it took, on every
+	 * tab.
 	 */
-	private removeDuringRun(event: SelectionRemovedEvent): void {
+	private putBackDuringRun(event: SelectionRemovedEvent): void {
 		if (event.deletedNodes.length > 0) {
 			this.diagramModel.addNodes(event.deletedNodes);
 		}
@@ -864,14 +868,6 @@ export class FlowCanvasComponent implements AfterViewInit {
 		if (event.deletedEdges.length > 0) {
 			this.diagramModel.addEdges(event.deletedEdges);
 		}
-
-		if (event.deletedNodes.length > 0 || !this.liveEdit.canEdit()) {
-			return;
-		}
-
-		event.deletedEdges.forEach((edge) => {
-			this.bridge.raw['editor.removeEdge.requested'].next(edge.id);
-		});
 	}
 
 	/**

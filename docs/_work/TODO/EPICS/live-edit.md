@@ -7,7 +7,7 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phase 1 (1a–1d) has landed; phases 2 and 3 are a draft. Goes before
+**Status:** phases 1 (1a–1d) and 2 have landed; phase 3 is a draft. Goes before
 [Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -69,8 +69,9 @@ Solves the problem statement. Four parts, in this order.
 - Disconnecting the tool takes it away on the next step.
 - On the canvas the user first presses **Unlock live edit**. Without it a run locks the
   canvas as before. Agents do not need it: their consent is the Langflower Tools wire.
-- Only tool packs without run context can be added. Other tool nodes that are already
-  on the canvas can be connected. Wires through a router or a muted node stay locked.
+- Only tool packs without run context could be added at first. Since phase 2 any
+  node can be added; it gets its run context when a wire joins it to the run.
+  Wires through a router or a muted node stay locked.
 - Shipped as `connect_tool` / `disconnect_tool`. Replaced by `edit_workflow` in 1b.
 
 **1b. Workflow editing tools**
@@ -140,8 +141,9 @@ tool call and its result appear in the work log as for any tool.
 
 Landed (2026-12-05) as above, with these differences:
 
-- During a run, new nodes other than self-contained tool packs are refused, not
-  queued for the next start. Changed settings do apply at the next start.
+- During a run, new nodes other than self-contained tool packs were refused at
+  first, not queued for the next start (lifted by 1d and phase 2). Changed
+  settings do apply at the next start.
 - Not checked yet: required inputs left empty, and secrets by name.
 - Agent edits arrange the whole canvas, not only the new nodes. The user accepts
   this: in practice only `starter` is watched while an agent edits it.
@@ -190,16 +192,20 @@ General enough for any check, still far short of phase 3.
 Closed (2026-12-05): the canvas matches. With **Unlock live edit** on, the user
 can drop any node, draw and remove wires, rename nodes and change input values
 during a run. The canvas puts a removed wire back and lets the server's
-broadcast remove it, so a wire the run refuses stays. Removing nodes stays
-locked (phase 2).
+broadcast remove it, so a wire the run refuses stays. Removing nodes came with
+phase 2.
 
 Decided (2026-12-05): cutting the agent's `response` is not needed. A gate goes
 beside the agent's loop with the user, which stays intact:
 
-- **Value node → gate → previews.** It runs once, when it is added.
-- **Loop handle.** `task` → gate → `taskResult` in one edit, then the handle's
-  `tool` → agent `tools` in a second edit (tool wires go in an edit of their
-  own). The agent runs the gate by calling the tool and gets its result.
+- **Existing output → gate → previews.** It checks the output's current value
+  at once. A value node → gate → previews branch with no wire to the run ran
+  once when added until phase 2; since then it stays outside the run (decided
+  2026-12-06). Starting such a cluster on request is
+  [TBD-013](../../TBD.md#tbd-013--agent-starts-a-cluster-it-built-in-the-running-workflow).
+- **Loop handle.** `task` → gate → `taskResult` and the handle's `tool` → agent
+  `tools`, in one edit since phase 2. The agent runs the gate by calling the
+  tool and gets its result.
 
 Decided (2026-12-05): running a check again on demand needs nothing new. The
 agent calls a custom node that offers a tool (1a), or a gate behind a loop
@@ -227,8 +233,27 @@ OpenAI, Fake and Sub-Agent.
 - Add, connect and remove nodes that are not connected to the running part.
 - Saving and switching rules stay as they are.
 
-No runner change: it needs separate answers to "may this be edited?" and "may the
-workflow be switched?", which are one check today.
+Decided (2026-12-05):
+
+- **A node added during a run joins it only through a wire.** A run may cover
+  one cluster of the workflow (a partial start), so a node with no wire to the
+  run stays outside it: no context, no values. Wires between nodes outside the
+  run change the graph only. A wire to the run joins the node, and what it is
+  wired to that was added during the run, and then gets its run context.
+- **Only nodes added during this run can be removed.** The nodes the run started
+  with stay until it stops. The runner keeps the subscriptions of each added
+  node apart and ends them on removal; a `single` input it fed is left without
+  a source, a `merge` input keeps its other wires.
+- **A node waiting for an answer** (an ask-user or permission question) cannot
+  be removed until the question is answered.
+
+Landed (2026-12-05) as decided. Every graph edit during a run goes to
+`runner.applyLiveEdit`; agent tool wires are marked as read live, so the runner
+records them without wiring them, and tool wires no longer need an edit of their
+own. `edit_workflow` `removeNode` and the canvas (with **Unlock live edit**) can
+remove nodes added during the run. Open: a wire from a joining node to a node
+that is neither in the run nor added during it is kept in the graph but not
+wired.
 
 ### Phase 3 — Edit the running part
 

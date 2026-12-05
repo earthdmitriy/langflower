@@ -708,22 +708,36 @@ describe('FlowCanvasComponent', () => {
 			expect(restore).toHaveBeenCalledWith([toolEdge]);
 		});
 
-		it('never removes a node during a run', () => {
-			const remove = vi.spyOn(raw['editor.removeNode.requested'], 'next');
+		it('puts a deleted node back, and asks the server to remove it once unlocked', () => {
+			const removeNode = vi.spyOn(
+				raw['editor.removeNode.requested'],
+				'next',
+			);
+			const removeEdge = vi.spyOn(
+				raw['editor.removeEdge.requested'],
+				'next',
+			);
 			const restore = vi.spyOn(modelService, 'addNodes');
 			const node = modelService.liveNodes[0];
+			const removed = stubEvent<
+				Parameters<
+					FlowCanvasComponent['handlers']['handleSelectionRemoved']
+				>[0]
+			>({
+				deletedNodes: [node],
+				deletedEdges: [toolEdge],
+			});
 			raw['runner.started'].next('run-1');
-			TestBed.inject(LiveEditService).toggle();
 
-			canvas.handlers.handleSelectionRemoved(
-				stubEvent({
-					deletedNodes: [node],
-					deletedEdges: [toolEdge],
-				}),
-			);
-
-			expect(remove).not.toHaveBeenCalled();
+			canvas.handlers.handleSelectionRemoved(removed);
+			expect(removeNode).not.toHaveBeenCalled();
 			expect(restore).toHaveBeenCalledWith([node]);
+
+			TestBed.inject(LiveEditService).toggle();
+			canvas.handlers.handleSelectionRemoved(removed);
+			// The runner decides; editor.deleteNodes removes it if it may go.
+			expect(removeNode).toHaveBeenCalledWith('pack');
+			expect(removeEdge).not.toHaveBeenCalled();
 		});
 	});
 

@@ -416,24 +416,27 @@ These four are **not** the same thing.
   error. The canvas does not change. Check a gate both passes and fails before
   you wire it.
 - **Can:** Live edit. During a run `edit_workflow` may add nodes and wires that
-  take effect now. A gate goes beside the agent's loop with the user, which
-  stays as it is: a value node → the gate → previews (it runs once, when
-  added), or a Loop handle: `task` → gate → `taskResult`, then the handle's
-  `tool` → agent `tools` in a second edit, so the agent runs the gate by
-  calling the tool. A new wire gets its source's current value at once, so a
-  gate wired from an existing output checks what is already there. It may also add a self-contained tool
-  pack, and wire or unwire agent `tools` (callable from the agent's next step;
-  in an edit of their own). `edit_node` works during a run too: a label or an
-  input value takes effect now (the node gets the new value as its next one,
-  so set a new value node's value, then wire it), and settings apply at the
-  next start.
+  take effect now. A new node joins the run only through a wire to it; until
+  then it and its wires to other new nodes change the graph only, so a lone
+  value node → gate branch never runs. A gate goes beside the agent's loop
+  with the user, which stays as it is: an existing output → the gate →
+  previews, or a Loop handle: `task` → gate → `taskResult` and the handle's
+  `tool` → agent `tools`, in one edit, so the agent runs the gate by calling
+  the tool. A new wire gets its source's
+  current value at once, so a gate wired from an existing output checks what
+  is already there. It may also wire or unwire agent `tools` (callable from the
+  agent's next step), and remove nodes added during the run. `edit_node` works
+  during a run too: a label or an input value takes effect now (the node gets
+  the new value as its next one, so set a new value node's value, then wire
+  it), and settings apply at the next start.
   On the canvas, **Unlock live edit** (lock button) allows the same: drop any
-  node, draw and remove wires, rename nodes and change input values (on the
-  node and in the inspector). Settings and removing nodes stay locked during a
-  run; a wire the run cannot take stays on the canvas.
+  node, draw and remove wires, delete nodes added during the run, rename nodes
+  and change input values (on the node and in the inspector). Settings stay
+  locked during a run; a node or wire the run cannot take stays on the canvas.
 - **Cannot:** Change any workflow without Langflower Tools wired, or, during a
-  run: remove nodes, or rewire paired inputs (`combine` / `zip`) and router
-  lanes.
+  run: remove the nodes the run started with, remove a node waiting for an
+  answer to its question, or rewire paired inputs (`combine` / `zip`) and
+  router lanes.
 - **Can:** First-run `langflower.jsonc` seeds `permission` allow-all (project
   **floor**). Inspector **Tool permissions** table (`tool` / `deny` / `ask` /
   `allow`) sets per-agent `toolPermissions` (cannot loosen past floor). Presets

@@ -354,6 +354,62 @@ keys are never readable. If no: close the slice; A–C still land.
 [EMBEDDING.md](../reference/EMBEDDING.md) (UC2 pack path via `EmbedHandle`) ·
 [TBD-001](#tbd-001--sandboxed-user-node-execution)
 
+### TBD-013 — Agent starts a cluster it built in the running workflow
+
+**Horizon:** unresolved product tradeoff · **Area:** runtime / product
+
+**Goal:** During a run, an agent with Langflower Tools builds an independent
+cluster in the open workflow, such as a value node → gate → previews with no
+wire to the run, and then starts that cluster with a tool of its own (for
+example `start_cluster({ node })`). The cluster runs once, its results show on
+the canvas, and the agent's own run and conversation go on.
+
+**Why hard:** Since [Live edit](TODO/EPICS/live-edit.md) phase 2 a node added
+during a run joins it only through a wire to the run, so such a cluster stays
+outside and never runs (decided 2026-12-06). The runner has one active run:
+`startNode` throws while it is `running`. Either the active run takes the
+cluster into its scope on request (it ends with the run; Stop, Pause, points
+and telemetry must cover it), or a second run beside the first is allowed,
+which touches [TBD-004](#tbd-004--true-concurrent-loop--swarm-wall-clock-parallelism),
+session points and the UI's single run state. The new tool is one more way to
+spend the operator's resources, so the Langflower Tools consent and tool
+permissions must cover it.
+
+**Not yet:** A choice between "join the active run on request" and "a second
+run", and what Stop does to the cluster. `try_node` (1c) already covers one
+custom node beside a run; this is for a whole cluster of any nodes.
+
+**Related:** [Live edit](TODO/EPICS/live-edit.md) § Phase 2 ·
+[runtime spec § Live edits](../../packages/runtime/spec.md#live-edits) ·
+[TBD-004](#tbd-004--true-concurrent-loop--swarm-wall-clock-parallelism) ·
+[TBD-011](#tbd-011--live-editing-of-a-running-workflow)
+
+### TBD-014 — Agent adds an agent and becomes its Foreman
+
+**Horizon:** multi-quarter · **Area:** product / runtime / LLM nodes
+
+**Goal:** During a run, an agent with Langflower Tools adds another LLM node,
+wires itself as that node's Foreman, gives it a task, and then watches,
+steers, pauses and accepts its answers, as the Foreman node does today.
+
+**Why hard:** Only `common-foreman` puts out a `foreman-handle`; an agent node
+has a `foreman` input but no Foreman output and no Foreman control tools.
+Making an agent a Foreman needs a handle from the agent, its activity stream in
+the agent's turns, and control tools (accept, steer, pause, resume) in its tool
+loop, without resetting its own conversation (ADR-016). The new agent needs a
+first prompt and a run context when it joins mid-run, and removing it during
+the run must end its loop cleanly. Close to agents that create other agents,
+which is out of scope for live edit.
+
+**Not yet:** A decision on whether an agent may be a Foreman at all, or must
+add a `common-foreman` node it then drives through tools; and how a held
+answer reaches the parent agent when it is between turns.
+
+**Related:** [FOREMAN.md](../reference/FOREMAN.md) ·
+[Foreman NODE.md](../../packages/common-nodes/src/ai/nodes/foreman/NODE.md) ·
+[Dynamic agent swarm](TODO/EPICS/dynamic-agent-swarm.md) ·
+[Live edit](TODO/EPICS/live-edit.md) · [ADR-016](../adr/README.md)
+
 ---
 
 ## Promoted (left for trace)

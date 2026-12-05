@@ -45,9 +45,6 @@ export type EditPlan =
 	  }
 	| { readonly ok: false; readonly errors: readonly string[] };
 
-const RUN_HINT =
-	'During a run you can add nodes and wires, such as a gate beside an agent loop, and connect or disconnect agent tools (in an edit of their own). Removing nodes needs the run stopped. Settings and input values change with edit_node.';
-
 const NEW_NODE_GAP_X = 320;
 const NEW_NODE_GAP_Y = 160;
 
@@ -74,7 +71,8 @@ const inputPortsOf = (definition: ReactiveNodeDefinition): string[] => [
 /**
  * Check every edit of a batch on a scratch copy of the graph, with the same
  * checks the canvas uses, and say why each failing edit fails. Nothing real
- * changes here. During a run only the edits a running workflow can take pass.
+ * changes here. During a run the runner decides, when the batch is applied,
+ * what the run can take.
  */
 export const planWorkflowEdits = (options: {
 	readonly document: WorkflowLoadedPayload;
@@ -188,10 +186,6 @@ export const planWorkflowEdits = (options: {
 		return `${from === undefined ? edge.fromNodeId : titleOf(from)}.${edge.fromPort[0]} → ${to === undefined ? edge.toNodeId : titleOf(to)}.${edge.toPort[0]}`;
 	};
 
-	const refuseWhileRunning = (at: string, what: string): void => {
-		errors.push(`${at}: ${what} is not possible while the workflow runs.`);
-	};
-
 	const newPosition = (): { readonly x: number; readonly y: number } => {
 		const positions = [...nodes.values()].map((node) => node.ui.position);
 		const x =
@@ -266,16 +260,11 @@ export const planWorkflowEdits = (options: {
 					return;
 				}
 
-				if (running) {
-					refuseWhileRunning(at, 'removing a node');
-					return;
-				}
-
 				scratch.removeNode(node.id as NodeId);
 				nodes.delete(node.id);
 				planned.push({
 					op: 'removeNode',
-					summary: `removed ${titleOf(node)} and its wires`,
+					summary: `removed ${titleOf(node)} and its wires${running ? ' (live now)' : ''}`,
 				});
 				return;
 			}
@@ -393,12 +382,5 @@ export const planWorkflowEdits = (options: {
 		return { ok: true, graph, edits: planned };
 	}
 
-	return {
-		ok: false,
-		errors:
-			running &&
-			errors.some((error) => error.endsWith('while the workflow runs.'))
-				? [...errors, RUN_HINT]
-				: errors,
-	};
+	return { ok: false, errors };
 };

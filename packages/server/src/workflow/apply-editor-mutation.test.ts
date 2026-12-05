@@ -1348,57 +1348,48 @@ describe('edits during a run', () => {
 		toPort: ['userPrompt', 0],
 	};
 
-	it('adds a tool pack to the graph only; other nodes go to the runner', () => {
-		const session = runningSession();
-		const liveEdit = spyLiveEdit(session);
-		const add = (type: string) =>
-			applyEditorAddNode(
-				session,
-				{ type, position: { x: 0, y: 0 } },
-				resolve,
-			);
-
-		expect(add(toolPack.type)).toHaveLength(1);
-		expect(liveEdit).not.toHaveBeenCalled();
-		expect(add('common-string')).toEqual([]);
-		expect(liveEdit).toHaveBeenCalledTimes(1);
-		expectEditorSessionTopologyMatch(session);
-	});
-
-	it('changes agent tool wires in the graph only; other wires go to the runner', () => {
+	it('sends every graph edit to the runner; agent tool wires are read live', () => {
 		const session = runningSession();
 		const liveEdit = spyLiveEdit(session);
 
-		const { added } = applyEditorAddEdge(session, toolWire, resolve);
-		expect(added).toHaveLength(1);
-		expect(
-			applyEditorRemoveEdge(session, added[0]!.edgeId, resolve),
-		).toHaveLength(1);
-		expect(liveEdit).not.toHaveBeenCalled();
-		expectEditorSessionTopologyMatch(session);
-
-		expect(applyEditorAddEdge(session, textWire, resolve).added).toEqual(
-			[],
-		);
-		expect(liveEdit.mock.calls[0]?.[0].addEdges).toEqual([textWire]);
-	});
-
-	it('refuses tool wires and other wires in one edit', () => {
-		const session = runningSession();
-		const liveEdit = spyLiveEdit(session);
-
-		const result = applySessionGraphEdit(
+		applyEditorAddNode(
 			session,
-			{ addEdges: [toolWire, textWire] },
+			{ type: toolPack.type, position: { x: 0, y: 0 } },
+			resolve,
+		);
+		applySessionGraphEdit(
+			session,
+			{ addEdges: [toolWire, textWire], removeNodes: ['text' as NodeId] },
 			resolve,
 		);
 
+		expect(liveEdit).toHaveBeenCalledTimes(2);
+		const edit: RuntimeLiveEdit | undefined = liveEdit.mock.calls[1]?.[0];
+		expect(edit?.addEdges).toEqual([toolWire, textWire]);
+		expect(edit?.removeNodes).toEqual(['text']);
+		expect(edit?.readsLive?.(toolWire)).toBe(true);
+		expect(edit?.readsLive?.(textWire)).toBe(false);
+	});
+
+	it('refuses removing a node that waits for an answer to its question', () => {
+		const session = runningSession();
+		const liveEdit = spyLiveEdit(session);
+		void session.askUserAsks
+			.requestAskUser('run-1', 'agent', { question: 'Which?' }, () => {})
+			.catch(() => {});
+
+		const result = applySessionGraphEdit(
+			session,
+			{ removeNodes: ['agent' as NodeId] },
+			resolve,
+		);
+		session.askUserAsks.failAll();
+
 		expect(result).toEqual({
 			ok: false,
-			reason: 'While the workflow runs, change agent tool wires in an edit of their own.',
+			reason: 'Node agent is waiting for an answer to its question; answer it first.',
 		});
 		expect(liveEdit).not.toHaveBeenCalled();
-		expect(session.runtime.editor.getEdges()).toEqual([]);
 	});
 
 	it('gives a node that joins the run a context from the run', async () => {

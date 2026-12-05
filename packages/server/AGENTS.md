@@ -113,15 +113,15 @@ alone change the saved node only; the hot swap rebuilds instances.
 **Edits during a run.** `applySessionGraphEdit` routes each edit by the run
 route. Settings change the saved node only; they apply at the next start.
 Labels, positions and input values change now: an input value reaches the
-running node as its next value. Removing and rebuilding nodes are refused. Tool
-packs and agent `tools` wires change the graph only: agents read those wires
-from the live graph, and a `tools` input pairs its wires, so the runner cannot
-rewire it (`@langflower/shared/workflow/live-tool-edit`). Any other new node or wire, such as a value → gate → preview branch
-or a loop handle that runs a gate, goes to `runner.applyLiveEdit` and is wired
-now. A new node's
-context seed is built lazily from the run's `RunResources` (set by
-`buildContextSeeds` at start, released when the run ends). Tool wires and
-other wires in one edit are refused.
+running node as its next value. Rebuilding nodes is refused. Every other graph
+edit, such as an output → gate → preview branch or a loop handle that runs a gate,
+goes to `runner.applyLiveEdit`, which wires what joins the run now and removes
+only nodes added during the run. Agent `tools` wires are passed as `readsLive`
+(`@langflower/shared/workflow/live-tool-edit`): agents read them from the live
+graph, so the runner records them without wiring them. Removing a node with an
+open ask-user or permission question is refused. A new node's context seed is
+built lazily from the run's `RunResources` (set by `buildContextSeeds` at start,
+released when the run ends).
 
 **Workflow editing tools.** `workflow/edit/` serves the Langflower Tools
 `list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`,

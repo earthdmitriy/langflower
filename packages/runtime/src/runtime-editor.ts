@@ -53,13 +53,6 @@ export class RuntimeEditor implements RuntimeEditorApi {
 			return { ok: false, reason: 'The graph is locked during a run.' };
 		}
 
-		if (this.locked && (edit.removeNodes?.length ?? 0) > 0) {
-			return {
-				ok: false,
-				reason: 'Nodes cannot be removed while the graph is locked.',
-			};
-		}
-
 		return applyGraphTransaction(this.steps, edit, options?.check);
 	}
 

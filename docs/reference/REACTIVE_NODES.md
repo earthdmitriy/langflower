@@ -180,10 +180,10 @@ While a run is active or waiting for HITL:
 - `LangflowerSession.isGraphLocked()` reflects the runner's `running` status
   (topology / inputs / position edits are disabled). Panel `params` always
   patch the session document without runtime rebind (next-run ctx seeds).
-  Exceptions: self-contained tool packs can be added, and an agent's `tools` wires
-  added or removed; agents read those wires before each step. Other new nodes
-  and wires go to `runner.applyLiveEdit`, which wires them into the run at once
-  (a new wire gets its source's current value, as on start).
+  Exceptions: new nodes and wires, and removing nodes added during the run, go
+  to `runner.applyLiveEdit`, which wires what joins the run at once (a new wire
+  gets its source's current value, as on start). An agent's `tools` wires are
+  only recorded; agents read them from the live graph before each step.
 - The editor **composer** (bottom of the right sidebar) renders one control per
   input port with `config.hitl`; when several nodes await at once they are
   grouped behind a tab strip (see [features/hitl-chat.md](../product/features/hitl-chat.md)

@@ -44,12 +44,11 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   file (arranged when nodes came or went). The open workflow changes through
   the canvas edit paths, so every tab sees it, then arranges and zooms to fit
   (`editor.fit`); the user saves it. During a run these pass: new nodes and
-  wires, wired by the runner at once (a gate beside the agent's loop: a value
-  node → gate → previews, or a loop handle the agent calls to run the gate);
-  a **self-contained tool pack** (`defineToolRegistrations`: no inputs, settings
-  or host access) and wiring or unwiring agent `tools` (callable from the
-  agent's next step; tool wires go in an edit of their own). Removing nodes
-  waits for the run to stop.
+  wires, wired by the runner at once when they connect to the run (a gate
+  beside the agent's loop: an existing output → gate → previews, or a loop handle the
+  agent calls to run the gate); wiring or unwiring agent `tools` (callable from
+  the agent's next step); and removing nodes added during the run. The nodes
+  the run started with stay until it stops.
 - `read_node({ workflow?, node })` — one node as the inspector shows it: each
   `uiSchema` setting (value or default, options, configured models), the tool
   permission table (a decision per wired tool) and each input that takes a

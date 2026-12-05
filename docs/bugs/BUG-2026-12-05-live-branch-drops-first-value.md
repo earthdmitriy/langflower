@@ -21,4 +21,4 @@ fixed: yes
 | **Root cause**      | New nodes' outputs are watched before the added wires are connected, so the constant gave its value first. Every added wire was fresh-only and dropped it. |
 | **Fix**             | Every added wire now gets its source's last value, as on start. Only wires a rebuilt `merge` input already had stay fresh-only.                            |
 | **Design flaw**     | One rule ("no old values again") applied to every new wire, though only outputs already in the run have old values.                                        |
-| **Regression test** | `runtime-live-edit.test.ts` (a branch of new nodes); `tests/integration/ws/live-tool-edit.ws.test.ts` (value → gate → preview)                             |
+| **Regression test** | `runtime-live-edit.test.ts` (a branch of new nodes); `tests/integration/ws/live-tool-edit.ws.test.ts` (output → gate → preview)                            |

@@ -174,7 +174,7 @@ describe('RuntimeEditor.apply (graph transaction)', () => {
 		expect(editor.getAll()).toEqual(before);
 	});
 
-	it('a locked graph takes edits only when asked, and never a node removal', () => {
+	it('a locked graph takes edits, node removals included, only when asked', () => {
 		const editor = sampleEditor();
 		editor.setLocked(true);
 
@@ -185,12 +185,11 @@ describe('RuntimeEditor.apply (graph transaction)', () => {
 				{ whileLocked: true },
 			).ok,
 		).toBe(true);
-		expect(
-			editor.apply({ removeNodes: [id('b')] }, { whileLocked: true }),
-		).toEqual({
-			ok: false,
-			reason: 'Nodes cannot be removed while the graph is locked.',
-		});
+		expect(editor.apply({ removeNodes: [id('b')] }).ok).toBe(false);
 		expect(editor.getNode(id('b'))).not.toBe(false);
+		expect(
+			editor.apply({ removeNodes: [id('b')] }, { whileLocked: true }).ok,
+		).toBe(true);
+		expect(editor.getNode(id('b'))).toBe(false);
 	});
 });
