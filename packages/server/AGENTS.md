@@ -113,6 +113,9 @@ returns a reason per failure; `editWorkflow` then writes the file of a workflow
 that is not open, or applies the edits to the open one through the
 `applyEditor*` composers. Nothing changes unless every edit passes. The RPC
 broadcasts the open workflow's diff to every tab, then `editor.fit`.
+`tryNode` (`workflow/edit/try-node.ts`) serves `try_node`: a private instance of
+one custom node with a context from `buildExecutionContext`, never added to the
+session runtime.
 
 Handler and service code: follow [PRINCIPLES.md](../../docs/architecture/PRINCIPLES.md)
 (helpers must shrink call sites — inline trivial one-liners;

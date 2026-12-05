@@ -24,6 +24,9 @@ What changed in each version of the `langflower` npm package. The
   the workflow. If any edit is wrong, nothing changes and the agent is told why.
   Changes to the open workflow show on every tab, arranged and zoomed to fit, and
   stay unsaved until you save.
+- An agent with **Langflower Tools** can try a custom node on its own
+  (`try_node`): it runs the node once with inputs it chooses and sees what came
+  out, for example to check that a gate both passes and fails before using it.
 
 ### Fixed
 

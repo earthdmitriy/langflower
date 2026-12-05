@@ -124,7 +124,7 @@ const checkValue = (
 	}
 };
 
-const checkSettings = (
+export const checkSettings = (
 	at: string,
 	definition: ReactiveNodeDefinition,
 	settings: Readonly<Record<string, unknown>>,

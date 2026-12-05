@@ -21,6 +21,8 @@ const createRpc = (bridge: LangflowerBridge) =>
 		workflowService,
 		resolveDefinition: () => undefined,
 		customNodeRegistry,
+		projectDir: '/tmp/project',
+		langflowerConfigService: {} as ServerContext['langflowerConfigService'],
 	});
 
 describe('createLangflowerToolsRpc', () => {

@@ -19,6 +19,7 @@ import {
 	listWorkflows,
 	readWorkflow,
 } from '../workflow/edit/read-workflow.js';
+import { tryNode } from '../workflow/edit/try-node.js';
 import { bridgeEmit } from './bridge-outbound.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 
@@ -139,7 +140,11 @@ export const createLangflowerToolsRpc = (
 	session: LangflowerSession,
 	context: Pick<
 		ServerContext,
-		'workflowService' | 'resolveDefinition' | 'customNodeRegistry'
+		| 'workflowService'
+		| 'resolveDefinition'
+		| 'customNodeRegistry'
+		| 'projectDir'
+		| 'langflowerConfigService'
 	>,
 ): LangflowerBusRequest => {
 	const deps: WorkflowToolDeps = {
@@ -198,6 +203,8 @@ export const createLangflowerToolsRpc = (
 				return edit(payload);
 			case 'nodeTypes.describe':
 				return describeNodeTypes(nodeTypes(), body);
+			case 'node.try':
+				return tryNode(context, body);
 			default:
 				throw new Error(
 					`Langflower Tools does not allow intent: ${intent}`,

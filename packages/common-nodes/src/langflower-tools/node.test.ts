@@ -203,6 +203,7 @@ describe('common-langflower-tools', () => {
 				'read_workflow',
 				'describe_node_types',
 				'edit_workflow',
+				'try_node',
 			]);
 			expect(
 				tools.find((tool) => tool.toolId === 'arrange_canvas')

@@ -286,6 +286,28 @@ describe('live tool edits during a run (WS)', () => {
 		await interruptRunner(ws);
 	}, 90_000);
 
+	it('an agent tries a custom node beside its run without changing the canvas', async () => {
+		const { ws, toolLogs } = await open(
+			[
+				call('try_node', { nodeType: TOOL_TYPE }),
+				call('try_node', { nodeType: 'common-string' }),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+		const changes: unknown[] = [];
+		ws['editor.addNodes'].subscribe((nodes) => changes.push(nodes));
+
+		await runToEnd(ws);
+
+		const log = toolLogs.join('\n');
+		expect(log).toContain(`${TOOL_TYPE} gave:`);
+		expect(log).toContain('tools: live_echo');
+		expect(log).toContain('try_node runs custom nodes.');
+		expect(changes).toEqual([]);
+		await interruptRunner(ws);
+	}, 90_000);
+
 	it('the user adds and connects a tool during a run', async () => {
 		const { ws, toolLogs } = await open(
 			[

@@ -7,7 +7,7 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phases 1a and 1b have landed; the rest is a draft. Goes before
+**Status:** phases 1a, 1b and 1c have landed; the rest is a draft. Goes before
 [Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -150,6 +150,12 @@ Landed (2026-12-05) as above, with these differences:
   `try_node({ nodeType, inputs, settings })`.
 - This is how it checks that a gate both passes and fails before relying on it.
   It also covers custom nodes that are neither tools nor gates.
+
+Landed (2026-12-05) as `try_node({ nodeType, inputs?, settings?, timeoutSeconds? })`.
+A private instance beside any run answers open question 5: no second runtime is
+needed. It gets the node's real run context. Permission asks have no one to answer
+them, so the project's rules apply as they are. It runs custom nodes only. It ends
+when the outputs go quiet (streaming `progress` does not count) or at the timeout.
 
 **1d. Hard gates**
 

@@ -285,6 +285,39 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 		},
 		handler: workflowToolHandler('workflow.edit'),
 	},
+	{
+		toolId: 'try_node',
+		description:
+			'Run a compiled custom node once on its own, outside every workflow (also while one runs), with the inputs and settings you give, and get what each output gave or the error. Use it to check a node before you wire it, for example that a gate both passes and fails. Inputs you leave out get their default; an input with no default and no value never arrives, so the node may give nothing. It ends when the outputs go quiet or after timeoutSeconds.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				nodeType: {
+					type: 'string',
+					description:
+						'Custom node type, as compile_custom_nodes lists it.',
+				},
+				inputs: {
+					type: 'object',
+					additionalProperties: true,
+					description:
+						'Value per input port, for example { "trigger": "answer" }.',
+				},
+				settings: {
+					type: 'object',
+					additionalProperties: true,
+					description: 'Settings; the rest keep their defaults.',
+				},
+				timeoutSeconds: {
+					type: 'number',
+					description: 'Longest wait. Default 60, at most 600.',
+				},
+			},
+			required: ['nodeType'],
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('node.try'),
+	},
 ];
 
 /**
@@ -296,7 +329,7 @@ export const langflowerToolsNode = defineReactiveNode({
 	displayName: 'Langflower Tools',
 	category: 'Tools',
 	description: `
-Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), read and edit any workflow of the project (also the open one while it runs), and arrange the canvas (same as the canvas Arrange button).
+Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), read and edit any workflow of the project (also the open one while it runs), try a custom node on its own, and arrange the canvas (same as the canvas Arrange button).
 
 Wiring this node is what lets an agent change workflows: without it, an agent cannot.
 

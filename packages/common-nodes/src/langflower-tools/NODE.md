@@ -43,6 +43,14 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   or host access), wiring or unwiring agent `tools` (callable from the agent's
   next step), and settings (they apply at the next start).
 
+`try_node({ nodeType, inputs?, settings?, timeoutSeconds? })` (`node.try`) runs
+one compiled **custom** node once, off the canvas and beside any run. The server
+builds its real run context (`buildExecutionContext`, project permissions; no one
+answers permission asks), feeds the given inputs (others get their inline default),
+and reports every output value and error until the outputs go quiet or the time
+runs out (default 60 s, at most 600). Values of streaming ports such as `progress`
+are reported but do not end the try.
+
 `arrange_canvas` (no args) emits `editor.arrange.requested` — same as the
 canvas **Arrange** button. The server lays out every node (no overlaps, loops
 kept together, return nodes in a lane below the main flow, fewer crossings),

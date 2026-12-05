@@ -156,7 +156,8 @@ Project product data for Langflower lives under **`.langflower/`**.
 - **Langflower Tools** also provides `arrange_canvas` (canvas Arrange button
   equivalent; positions only, also during a run) and the workflow tools
   `list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`
-  (any workflow; all edits checked first, nothing changes on a failure).
+  (any workflow; all edits checked first, nothing changes on a failure), and
+  `try_node` (runs one custom node once, off the canvas, and reports its outputs).
   An already-wired custom tools pack can be invoked later in the same run
   after compile. Add and wire a new tools pack mid-run with `edit_workflow`.
   Other new types wait until Stop.

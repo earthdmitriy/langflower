@@ -203,7 +203,9 @@ Vitest config **includes** that glob; do not assume it.
    that pack’s `COMPILATION_ERRORS.md`, fix, and compile again. Already-placed types are live.
 6. New tools pack: call **`edit_workflow`** to add it (`addNode` with its type) and
    wire its `tools` to yours (`addWire`), then call each new tool once and report
-   what it returned. Other new types: add them after the run is stopped.
+   what it returned. Other new types, such as a gate: call **`try_node`** with
+   inputs that should pass and inputs that should fail, and report both results.
+   Add them to the workflow after the run is stopped.
 
 ## References in the project
 

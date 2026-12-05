@@ -402,6 +402,11 @@ These four are **not** the same thing.
   Every edit is checked first: if one fails, nothing changes and each failure
   says why. The open workflow changes on every tab, arranges and zooms to fit,
   and stays unsaved until the user saves. Another workflow is saved to its file.
+- **Can:** Try a compiled custom node on its own with **`try_node`**
+  `{ nodeType, inputs?, settings?, timeoutSeconds? }`: it runs once beside any
+  run, with the project's run context, and returns what each output gave or the
+  error. The canvas does not change. Check a gate both passes and fails before
+  you wire it.
 - **Can:** Live edit. During a run `edit_workflow` may add a self-contained tool
   pack, wire or unwire agent `tools` (callable from the agent's next step), and
   change settings (they apply at the next start). The user does the same with
