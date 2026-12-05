@@ -201,9 +201,9 @@ Vitest config **includes** that glob; do not assume it.
    `edit`. A chat paste is not a saved node.
 5. Call **`compile_custom_nodes`**. If the snapshot lists errors, `read`
    that pack’s `COMPILATION_ERRORS.md`, fix, and compile again. Already-placed types are live.
-6. New tools pack: call **`connect_tool`** with its node type, then call each new
-   tool once and report what it returned. Other new types: tell the user to place
-   them from Custom.
+6. New tools pack: call **`edit_workflow`** to add it (`addNode` with its type) and
+   wire its `tools` to yours (`addWire`), then call each new tool once and report
+   what it returned. Other new types: add them after the run is stopped.
 
 ## References in the project
 

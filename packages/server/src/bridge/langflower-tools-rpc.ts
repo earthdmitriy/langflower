@@ -5,47 +5,88 @@ import type {
 } from '@langflower/shared/types/langflower-custom-palette.js';
 import type { WorkflowNodePersisted } from '@langflower/shared/types/langflower-workflow.js';
 import type { LangflowerBusRequest } from '@langflower/common-nodes/run-host-services';
+import { getCommonReactiveNodeCatalog } from '@langflower/common-nodes';
+import type { WorkflowPersistedGraph } from '@langflower/shared/types/langflower-workflow.js';
+import type { ServerContext } from '../server-context.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
-import type { ResolveNodeDefinition } from '../workflow/workflow-document.js';
-import { bridgeEmit } from './bridge-outbound.js';
 import {
-	connectAgentTool,
-	disconnectAgentTool,
-	type AgentToolChange,
-	type AgentToolRequest,
-} from './connect-agent-tool.js';
+	editWorkflow,
+	type WorkflowToolDeps,
+	type WorkflowToolResult,
+} from '../workflow/edit/edit-workflow.js';
+import {
+	describeNodeTypes,
+	listWorkflows,
+	readWorkflow,
+} from '../workflow/edit/read-workflow.js';
+import { bridgeEmit } from './bridge-outbound.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 
-const isAgentToolRequest = (value: unknown): value is AgentToolRequest =>
-	value !== null &&
-	typeof value === 'object' &&
-	'nodeType' in value &&
-	typeof value.nodeType === 'string' &&
-	'agent' in value &&
-	typeof value.agent === 'string';
+const asRecord = (value: unknown): Readonly<Record<string, unknown>> =>
+	value !== null && typeof value === 'object' && !Array.isArray(value)
+		? (value as Readonly<Record<string, unknown>>)
+		: {};
 
-/** Every open tab shows the change, like an edit made on the canvas. */
-const broadcastAgentToolChange = (
+const emptyGraph: WorkflowPersistedGraph = {
+	viewport: { x: 0, y: 0, scale: 1 },
+	nodes: [],
+	edges: [],
+};
+
+/**
+ * Every open tab shows an agent's edit like its own canvas edit, then arranges
+ * and fits, so the user sees what changed.
+ */
+const broadcastGraphChange = (
 	bridge: LangflowerBridge,
 	session: LangflowerSession,
-	change: AgentToolChange,
+	before: WorkflowPersistedGraph,
 ): void => {
-	if (!change.ok) {
-		return;
-	}
+	const after = session.activeWorkflow?.graph ?? emptyGraph;
+	const idsOf = (items: readonly { readonly id: string }[]) =>
+		new Set(items.map((item) => item.id));
+	const edgeIdsOf = (graph: WorkflowPersistedGraph) =>
+		new Set(graph.edges.map((edge) => edge.edgeId));
+	const beforeNodes = new Map(before.nodes.map((node) => [node.id, node]));
+	const afterNodeIds = idsOf(after.nodes);
+	const afterEdgeIds = edgeIdsOf(after);
+	const beforeEdgeIds = edgeIdsOf(before);
 
-	if (change.addedNodes.length > 0) {
-		bridgeEmit(bridge, 'editor.addNodes', change.addedNodes);
-	}
+	const changes = [
+		[
+			'editor.deleteEdges',
+			before.edges.filter((edge) => !afterEdgeIds.has(edge.edgeId)),
+		],
+		[
+			'editor.deleteNodes',
+			before.nodes.filter((node) => !afterNodeIds.has(node.id)),
+		],
+		[
+			'editor.addNodes',
+			after.nodes.filter((node) => !beforeNodes.has(node.id)),
+		],
+		[
+			'editor.updateNodes',
+			after.nodes.filter((node) => {
+				const previous = beforeNodes.get(node.id);
+				return (
+					previous !== undefined &&
+					JSON.stringify(previous) !== JSON.stringify(node)
+				);
+			}),
+		],
+		[
+			'editor.addEdges',
+			after.edges.filter((edge) => !beforeEdgeIds.has(edge.edgeId)),
+		],
+	] as const;
 
-	if (change.removedEdges.length > 0) {
-		bridgeEmit(bridge, 'editor.deleteEdges', change.removedEdges);
-	}
-
-	if (change.addedEdges.length > 0) {
-		bridgeEmit(bridge, 'editor.addEdges', change.addedEdges);
-	}
-
+	changes.forEach(([event, items]) => {
+		if (items.length > 0) {
+			bridgeEmit(bridge, event, [...items]);
+		}
+	});
+	bridgeEmit(bridge, 'editor.fit', {});
 	bridgeEmit(bridge, 'workflow.currentStatus.snapshot', {
 		status: session.currentStatus,
 	});
@@ -89,36 +130,74 @@ const requestArrange = (
 
 /**
  * The actions the Langflower Tools pack may ask for. Compile and arrange are bus
- * intents (wait-then-emit, MCP `emitAction` shape). Tool wiring needs an answer
- * with a reason, so it is a direct call and the bus only carries the facts.
- * Does not import `@langflower/mcp`.
+ * intents (wait-then-emit, MCP `emitAction` shape). The workflow tools answer
+ * with text for the agent, so they are direct calls; the bus only carries the
+ * resulting facts. Does not import `@langflower/mcp`.
  */
 export const createLangflowerToolsRpc = (
 	bridge: LangflowerBridge,
 	session: LangflowerSession,
-	resolveDefinition: ResolveNodeDefinition,
+	context: Pick<
+		ServerContext,
+		'workflowService' | 'resolveDefinition' | 'customNodeRegistry'
+	>,
 ): LangflowerBusRequest => {
-	const changeAgentTool = (
-		apply: typeof connectAgentTool,
-		payload: unknown,
-	): AgentToolChange => {
-		const change: AgentToolChange = isAgentToolRequest(payload)
-			? apply(session, payload, resolveDefinition)
-			: { ok: false, message: 'nodeType and agent are required.' };
-		broadcastAgentToolChange(bridge, session, change);
-		return change;
+	const deps: WorkflowToolDeps = {
+		session,
+		workflowService: context.workflowService,
+		resolveDefinition: context.resolveDefinition,
+	};
+
+	const edit = async (payload: unknown): Promise<WorkflowToolResult> => {
+		const before = session.activeWorkflow?.graph ?? emptyGraph;
+		const result = await editWorkflow(deps, asRecord(payload));
+
+		if (result.openChanged === true) {
+			broadcastGraphChange(bridge, session, before);
+		}
+
+		if (result.fileChanged === true) {
+			bridgeEmit(bridge, 'workflow.list.snapshot', {
+				workflows: [...(await context.workflowService.list())],
+			});
+		}
+
+		return result;
+	};
+
+	const nodeTypes = () => {
+		const custom = context.customNodeRegistry.list();
+		const customTypes = new Set(custom.map((item) => item.type));
+		return [
+			...Object.values(getCommonReactiveNodeCatalog()).filter(
+				(item) => !customTypes.has(item.type),
+			),
+			...custom,
+		];
 	};
 
 	return async (intent, payload) => {
+		const body = asRecord(payload);
+
 		switch (intent) {
 			case 'customPalette.update.requested':
 				return requestCustomPaletteUpdate(bridge, payload);
 			case 'editor.arrange.requested':
 				return requestArrange(bridge);
-			case 'agentTool.connect':
-				return changeAgentTool(connectAgentTool, payload);
-			case 'agentTool.disconnect':
-				return changeAgentTool(disconnectAgentTool, payload);
+			case 'workflow.list':
+				return listWorkflows(deps);
+			case 'workflow.read':
+				return readWorkflow(
+					deps,
+					body,
+					typeof body['callerId'] === 'string'
+						? body['callerId']
+						: undefined,
+				);
+			case 'workflow.edit':
+				return edit(payload);
+			case 'nodeTypes.describe':
+				return describeNodeTypes(nodeTypes(), body);
 			default:
 				throw new Error(
 					`Langflower Tools does not allow intent: ${intent}`,

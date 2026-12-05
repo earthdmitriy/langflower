@@ -19,4 +19,8 @@ export class CustomNodeRegistry {
 	get(type: string): ReactiveNodeDefinition | undefined {
 		return this.byType.get(type);
 	}
+
+	list(): readonly ReactiveNodeDefinition[] {
+		return [...this.byType.values()];
+	}
 }

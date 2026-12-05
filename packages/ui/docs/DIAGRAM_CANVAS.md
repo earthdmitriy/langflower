@@ -254,7 +254,13 @@ hydrate uses the first seed graph only.
 arranges from persisted data and broadcasts `editor.updateNodes`, which the
 canvas applies like any node move. The viewport is not changed; use Fit
 afterwards if nodes moved off-screen. Algorithm and limits:
-[auto-arrange](../../../docs/_work/TODO/TBD/auto-arrange.md).
+[auto-arrange](../../../docs/_work/TODO/TBD/auto-arrange.md). The server also
+arranges during a run (positions only); only the button stays disabled.
+
+**Agent edits.** When an agent changes the open workflow with `edit_workflow`, the
+server broadcasts the diff as ordinary `editor.*` facts, arranges when nodes came
+or went, then emits `editor.fit` (no payload). `FlowCanvasComponent` answers it
+with `handleFitToNodes()`, so every tab zooms to show what changed.
 
 **Live edit.** `LiveEditService` holds the per-tab **Unlock live edit** toggle. During
 a run the canvas sends only edits the server would accept (`isSelfContainedToolPack`,

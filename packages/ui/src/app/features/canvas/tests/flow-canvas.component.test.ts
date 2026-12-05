@@ -77,6 +77,7 @@ function createRawSubjects() {
 		'editor.deleteEdges': new Subject(),
 		'editor.viewport.requested': new Subject(),
 		'editor.viewport.delta': new Subject(),
+		'editor.fit': new Subject(),
 		'runner.started': new Subject(),
 		'runner.startNode.started': new Subject(),
 		'runner.interrupted': new Subject(),

@@ -16,24 +16,38 @@ Local `emitRegistrationTools` peeks this node’s seeded ExecutionContext
 for bus RPC. Other packs keep `defineToolRegistrations` (agent `toolCtx`);
 do not put that peek in the author SDK factory.
 
-Tools: `compile_custom_nodes`, `arrange_canvas`, `connect_tool` and
-`disconnect_tool`. The wire is the user's consent: an agent without this node
-cannot change its own workflow.
+Tools: `compile_custom_nodes`, `arrange_canvas`, `list_workflows`,
+`read_workflow`, `describe_node_types` and `edit_workflow`. The wire is the
+user's consent: an agent without this node cannot change any workflow. There is
+no other permission.
 
-`connect_tool({ nodeType, agent? })` puts a tool node on the canvas when it is
-missing and wires it to the agent's `tools`. It works during a run, and the agent
-can call the new tools on its next step. `agent` is a node id or label and defaults
-to the caller. `disconnect_tool` takes the same arguments, removes the wire and
-leaves the node. Neither saves the workflow file. During a run only a
-**self-contained tool pack** can be added (`defineToolRegistrations`: no inputs, no
-settings, no host access). Other tool nodes must already be on the canvas.
+The workflow tools are direct server calls (`workflow.list`, `workflow.read`,
+`nodeTypes.describe`, `workflow.edit` on the Langflower Tools RPC); they answer
+with text for the agent, prefixed `{ ok: false }` on failure.
+
+- `list_workflows` — name, id, and which workflow is open or running.
+- `read_workflow({ workflow? })` — nodes with settings and inputs (the caller
+  marked "(you)") and wires as `node.port → node.port`.
+- `describe_node_types({ types? })` — one line per type; with `types`, ports
+  with wire types and settings with defaults and options.
+- `edit_workflow({ workflow?, edits })` — `workflow` is `"current"` (default), an
+  id or name, or `{ "create": "Name" }`. `edits` are `addNode` / `updateNode` /
+  `removeNode` / `addWire` / `removeWire`; nodes are named by id, label, or the
+  `ref` of a node added earlier in the batch, wire ends as `"node.port"`. Every
+  edit is checked on a scratch copy first; if one fails, nothing changes and
+  each failure has its reason. A workflow that is not open is written to its
+  file (arranged when nodes came or went). The open workflow changes through
+  the canvas edit paths, so every tab sees it, then arranges and zooms to fit
+  (`editor.fit`); the user saves it. During a run only these pass: adding a
+  **self-contained tool pack** (`defineToolRegistrations`: no inputs, settings
+  or host access), wiring or unwiring agent `tools` (callable from the agent's
+  next step), and settings (they apply at the next start).
 
 `arrange_canvas` (no args) emits `editor.arrange.requested` — same as the
 canvas **Arrange** button. The server lays out every node (no overlaps, loops
 kept together, return nodes in a lane below the main flow, fewer crossings),
-changes positions only, and marks the workflow unsaved. While a run is active
-the graph is locked and nothing moves (`moved: 0`); a chat agent that is itself
-running will usually hit that, so run Arrange from the canvas or between runs.
+changes positions only, and marks the workflow unsaved. It works during a run
+too.
 
 `compile_custom_nodes`: same intent as Custom → **Update**
 (`customPalette.update.requested` → `customPalette.snapshot`). After writing

@@ -199,8 +199,10 @@ describe('common-langflower-tools', () => {
 			expect(tools.map((tool) => tool.toolId)).toEqual([
 				'compile_custom_nodes',
 				'arrange_canvas',
-				'connect_tool',
-				'disconnect_tool',
+				'list_workflows',
+				'read_workflow',
+				'describe_node_types',
+				'edit_workflow',
 			]);
 			expect(
 				tools.find((tool) => tool.toolId === 'arrange_canvas')
@@ -224,7 +226,7 @@ describe('common-langflower-tools', () => {
 			const text = await invokeArrange(async () => []);
 
 			expect(text).toContain('moved: 0');
-			expect(text).toContain('locked while a run is active');
+			expect(text).toContain('already arranged');
 		});
 
 		it('returns { ok: false } text when the bus fails', async () => {
@@ -237,7 +239,7 @@ describe('common-langflower-tools', () => {
 		});
 	});
 
-	describe('connect_tool and disconnect_tool', () => {
+	describe('workflow tools', () => {
 		const call = async (
 			toolId: string,
 			args: Record<string, unknown>,
@@ -267,57 +269,47 @@ describe('common-langflower-tools', () => {
 				});
 		};
 
-		it('connects to the calling agent by default and lists the new tools', async () => {
-			const request = vi.fn(async () => ({
-				ok: true,
-				agent: 'Helper',
-				toolIds: ['echo'],
-				removedEdges: [],
-			}));
+		it('passes the calling agent to read_workflow', async () => {
+			const request = vi.fn(async () => ({ ok: true, text: 'Nodes:' }));
 
 			const text = await call(
-				'connect_tool',
-				{ nodeType: 'my-tools' },
+				'read_workflow',
+				{ workflow: 'current' },
 				request,
 			);
 
-			expect(request).toHaveBeenCalledWith('agentTool.connect', {
-				nodeType: 'my-tools',
-				agent: 'caller',
+			expect(request).toHaveBeenCalledWith('workflow.read', {
+				workflow: 'current',
+				callerId: 'caller',
 			});
-			expect(text).toContain('Connected to Helper');
-			expect(text).toContain('echo');
+			expect(text).toBe('Nodes:');
 		});
 
-		it('uses the named agent', async () => {
-			const request = vi.fn(async () => ({
-				ok: true,
-				agent: 'Writer',
-				toolIds: [],
-				removedEdges: [{}],
-			}));
+		it('sends the edit batch as is', async () => {
+			const request = vi.fn(async () => ({ ok: true, text: 'Saved' }));
+			const edits = [{ op: 'removeNode', node: 'Writer' }];
 
-			const text = await call(
-				'disconnect_tool',
-				{ nodeType: 'my-tools', agent: 'Writer' },
-				request,
-			);
+			await call('edit_workflow', { workflow: 'Other', edits }, request);
 
-			expect(request).toHaveBeenCalledWith('agentTool.disconnect', {
-				nodeType: 'my-tools',
-				agent: 'Writer',
+			expect(request).toHaveBeenCalledWith('workflow.edit', {
+				workflow: 'Other',
+				edits,
 			});
-			expect(text).toContain('Disconnected from Writer');
 		});
 
 		it('passes the reason of a refusal on', async () => {
 			const text = await call(
-				'connect_tool',
-				{ nodeType: 'nope' },
-				async () => ({ ok: false, message: 'not a known node type' }),
+				'edit_workflow',
+				{ edits: [] },
+				async () => ({
+					ok: false,
+					text: 'Nothing changed.\n"edits" must be a non-empty array.',
+				}),
 			);
 
-			expect(text).toBe('{ ok: false }\nnot a known node type');
+			expect(text).toBe(
+				'{ ok: false }\nNothing changed.\n"edits" must be a non-empty array.',
+			);
 		});
 	});
 });

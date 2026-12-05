@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { Subject } from 'rxjs';
 import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
+import type { ServerContext } from '../server-context.js';
 import { LangflowerSession } from '../session/langflower-session.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 import { createLangflowerToolsRpc } from './langflower-tools-rpc.js';
 
+const workflowService = {
+	list: async () => [
+		{ workflowId: 'other', name: 'Other', updatedAt: '2026-01-01' },
+	],
+} as unknown as ServerContext['workflowService'];
+
+const customNodeRegistry = {
+	list: () => [],
+} as unknown as ServerContext['customNodeRegistry'];
+
 const createRpc = (bridge: LangflowerBridge) =>
-	createLangflowerToolsRpc(bridge, new LangflowerSession(), () => undefined);
+	createLangflowerToolsRpc(bridge, new LangflowerSession(), {
+		workflowService,
+		resolveDefinition: () => undefined,
+		customNodeRegistry,
+	});
 
 describe('createLangflowerToolsRpc', () => {
 	it('injects customPalette.update.requested and returns non-compiling snapshot', async () => {
@@ -144,5 +159,20 @@ describe('createLangflowerToolsRpc', () => {
 			},
 		]);
 		expect(result).toEqual([{ id: 'a' }, { id: 'b' }]);
+	});
+
+	it('answers workflow.list with text for the agent', async () => {
+		const result = await createRpc({} as LangflowerBridge)(
+			'workflow.list',
+			{},
+		);
+
+		expect(result).toEqual({ ok: true, text: '- Other (other)' });
+	});
+
+	it('refuses intents it does not know', async () => {
+		await expect(
+			createRpc({} as LangflowerBridge)('agentTool.connect', {}),
+		).rejects.toThrow('does not allow intent');
 	});
 });

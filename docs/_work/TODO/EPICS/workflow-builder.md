@@ -124,7 +124,14 @@ needed on top (`{ create: name }` from a template name).
 | B. **Open workflow** button in the work log  | Simple; the user stays in control | One more click                                             |
 | C. Stop the run at once and switch           | Simple                            | A stopped turn is not saved, so the last answer is lost    |
 
-Starting guess: A. In `starter` the run does not end by itself: it waits at the
+**Decided by the user (2026-12-05):** the agent prepares the workflow with
+`edit_workflow`, describes it, then asks the user: "Is it OK? Should I activate this
+workflow? The current session will be paused." Only on a yes does the switch happen,
+and the current session is paused, not lost. This is A with the user's consent, asked
+through the agent. Still open: the tool that activates a workflow, and what "paused"
+means for the asking agent's own run.
+
+Starting guess before that: A. In `starter` the run does not end by itself: it waits at the
 Review Gate. The topbar already stops such a waiting run before a switch
 ([settle-parked-run.ts](../../../../packages/ui/src/app/features/topbar/settle-parked-run.ts)).
 

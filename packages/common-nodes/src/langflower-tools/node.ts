@@ -55,7 +55,7 @@ const formatArrangeResult = (value: unknown): string => {
 	if (value.length === 0) {
 		return [
 			'moved: 0',
-			'No nodes moved: the graph is locked while a run is active, no workflow is loaded, or the canvas is already arranged.',
+			'No nodes moved: no workflow is loaded, or the canvas is already arranged.',
 		].join('\n');
 	}
 
@@ -65,27 +65,13 @@ const formatArrangeResult = (value: unknown): string => {
 	].join('\n');
 };
 
-/** Format the result of `agentTool.connect` / `agentTool.disconnect`. */
-const formatAgentToolChange = (value: unknown): string => {
-	if (!isRecord(value) || value.ok !== true) {
-		const message =
-			isRecord(value) && typeof value.message === 'string'
-				? value.message
-				: 'Unexpected result';
-		return `{ ok: false }\n${message}`;
+/** Format a workflow tool result `{ ok, text }`; failures carry the reason. */
+const formatWorkflowToolResult = (value: unknown): string => {
+	if (!isRecord(value) || typeof value.text !== 'string') {
+		return '{ ok: false }\nUnexpected result';
 	}
 
-	const agent = String(value.agent);
-
-	if (Array.isArray(value.removedEdges) && value.removedEdges.length > 0) {
-		return `Disconnected from ${agent}. Its tools are gone from the next step. The node stays on the canvas.`;
-	}
-
-	const toolIds = Array.isArray(value.toolIds) ? value.toolIds : [];
-
-	return toolIds.length > 0
-		? `Connected to ${agent}. Callable from its next step: ${toolIds.join(', ')}.`
-		: `Connected to ${agent}, but the node offers no tools in this run. They become available on the next start.`;
+	return value.ok === true ? value.text : `{ ok: false }\n${value.text}`;
 };
 
 const requestBus = async (
@@ -102,37 +88,20 @@ const requestBus = async (
 	return (request as CapabilityEditorBus)(intent, payload);
 };
 
-const agentToolSchema = (agentDescription: string) => ({
-	type: 'object',
-	properties: {
-		nodeType: {
-			type: 'string',
-			description:
-				'Type of the tool node, as listed by compile_custom_nodes.',
-		},
-		agent: { type: 'string', description: agentDescription },
-	},
-	required: ['nodeType'],
-	additionalProperties: false,
-});
-
-const agentToolHandler =
-	(action: 'agentTool.connect' | 'agentTool.disconnect') =>
+const workflowToolHandler =
+	(intent: string, withCaller = false) =>
 	async (
 		args: Readonly<Record<string, unknown>>,
 		ctx: unknown,
 		callerId: string | undefined,
 	): Promise<string> => {
-		const agent =
-			typeof args.agent === 'string' && args.agent.trim().length > 0
-				? args.agent.trim()
-				: callerId;
-
 		try {
-			return formatAgentToolChange(
-				await requestBus(ctx, action, {
-					nodeType: args.nodeType,
-					agent,
+			return formatWorkflowToolResult(
+				await requestBus(ctx, intent, {
+					...args,
+					...(withCaller && callerId !== undefined
+						? { callerId }
+						: {}),
 				}),
 			);
 		} catch (error: unknown) {
@@ -141,6 +110,61 @@ const agentToolHandler =
 			return `{ ok: false }\n${message}`;
 		}
 	};
+
+const WORKFLOW_PROPERTY = {
+	description:
+		'"current" (default: the open workflow), a workflow id or name, or { "create": "Name" } for a new workflow.',
+	anyOf: [
+		{ type: 'string' },
+		{
+			type: 'object',
+			properties: { create: { type: 'string' } },
+			required: ['create'],
+			additionalProperties: false,
+		},
+	],
+};
+
+const RECORD = { type: 'object', additionalProperties: true };
+
+const EDIT_ITEM_SCHEMA = {
+	type: 'object',
+	description: [
+		'One edit. Fields by op:',
+		'- addNode: ref (name for later edits in this batch), type, label?, settings?, inputs?, position? { x, y }',
+		'- updateNode: node, label?, settings?, inputs?',
+		'- removeNode: node',
+		'- addWire / removeWire: from "node.port" (an output), to "node.port" (an input)',
+		'A node is its id, its label, or the ref of a node added earlier in the batch.',
+	].join('\n'),
+	properties: {
+		op: {
+			type: 'string',
+			enum: [
+				'addNode',
+				'updateNode',
+				'removeNode',
+				'addWire',
+				'removeWire',
+			],
+		},
+		ref: { type: 'string' },
+		type: { type: 'string' },
+		node: { type: 'string' },
+		label: { type: 'string' },
+		settings: RECORD,
+		inputs: RECORD,
+		position: {
+			type: 'object',
+			properties: { x: { type: 'number' }, y: { type: 'number' } },
+			required: ['x', 'y'],
+		},
+		from: { type: 'string' },
+		to: { type: 'string' },
+	},
+	required: ['op'],
+	additionalProperties: false,
+};
 
 const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
@@ -185,7 +209,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'arrange_canvas',
 		description:
-			'Arrange every node on the canvas of the open workflow: no overlapping nodes, loops kept together with return nodes below the main flow, fewer crossing wires. Changes positions only (never sizes, wires or params) and marks the workflow unsaved. Does nothing while a run is active. Same as the canvas Arrange button.',
+			'Arrange every node on the canvas of the open workflow: no overlapping nodes, loops kept together with return nodes below the main flow, fewer crossing wires. Changes positions only (never sizes, wires or params) and marks the workflow unsaved. Works during a run too. Same as the canvas Arrange button.',
 		inputSchema: {
 			type: 'object',
 			properties: {},
@@ -204,22 +228,62 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 		}) satisfies ToolHandler,
 	},
 	{
-		toolId: 'connect_tool',
+		toolId: 'list_workflows',
 		description:
-			"Give an agent the tools of a tool node, also during a run: adds the node to the canvas when it is missing and wires it to the agent. The tools are callable from the agent's next step. Use it after compile_custom_nodes to test a new tool node at once. Changes the open session only; the user saves the workflow.",
-		inputSchema: agentToolSchema(
-			'Agent that gets the tools: node id or label. Default: you.',
-		),
-		handler: agentToolHandler('agentTool.connect'),
+			'List the workflows of this project: name, id, and which one is open or running.',
+		inputSchema: {
+			type: 'object',
+			properties: {},
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('workflow.list'),
 	},
 	{
-		toolId: 'disconnect_tool',
+		toolId: 'read_workflow',
 		description:
-			'Take the tools of a tool node away from an agent, also during a run. The node stays on the canvas.',
-		inputSchema: agentToolSchema(
-			'Agent that loses the tools: node id or label. Default: you.',
-		),
-		handler: agentToolHandler('agentTool.disconnect'),
+			'Read a workflow: its nodes (id, type, label, settings, inputs; you are marked "(you)") and its wires as node.port → node.port.',
+		inputSchema: {
+			type: 'object',
+			properties: { workflow: WORKFLOW_PROPERTY },
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('workflow.read', true),
+	},
+	{
+		toolId: 'describe_node_types',
+		description:
+			'Without types: one line per node type you can add. With types: their input and output ports with wire types, and their settings with defaults and allowed values.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				types: {
+					type: 'array',
+					items: { type: 'string' },
+					description: 'Node types to describe in full.',
+				},
+			},
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('nodeTypes.describe'),
+	},
+	{
+		toolId: 'edit_workflow',
+		description:
+			"Change any workflow of this project, or create one: add, update or remove nodes, add or remove wires, change settings. Every edit is checked first; if one fails, nothing changes and the reasons are returned. The open workflow changes on every open tab, is arranged and zoomed to fit, and stays unsaved until the user saves it. Other workflows are saved to their file. During a run you may add self-contained tool nodes, wire or unwire tools to agents (callable from the agent's next step), and change settings (they apply on the next start).",
+		inputSchema: {
+			type: 'object',
+			properties: {
+				workflow: WORKFLOW_PROPERTY,
+				edits: {
+					type: 'array',
+					items: EDIT_ITEM_SCHEMA,
+					description: 'Applied in order, all or nothing.',
+				},
+			},
+			required: ['edits'],
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('workflow.edit'),
 	},
 ];
 
@@ -232,7 +296,9 @@ export const langflowerToolsNode = defineReactiveNode({
 	displayName: 'Langflower Tools',
 	category: 'Tools',
 	description: `
-Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), connect tool nodes to agents while the workflow runs, and arrange the canvas (same as the canvas Arrange button).
+Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), read and edit any workflow of the project (also the open one while it runs), and arrange the canvas (same as the canvas Arrange button).
+
+Wiring this node is what lets an agent change workflows: without it, an agent cannot.
 
 On starter, Helper and Writer already have this wired.
 `.trim(),

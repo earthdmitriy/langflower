@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
 	createTempProject,
 	removeTempProject,
+	writeWorkflowDocument,
 } from '../helpers/temp-project.js';
 import {
 	startTestServer,
@@ -95,6 +96,15 @@ describe('live tool edits during a run (WS)', () => {
 	) => {
 		projectDir = await createTempProject();
 		await writeToolPack(projectDir);
+		await writeWorkflowDocument(
+			projectDir,
+			savePayload(
+				'other',
+				scenarioMetadata('Other'),
+				[stringNode('note', 'old', { x: 0, y: 0 }, 'Note')],
+				[],
+			),
+		);
 		urls = await startTestServer({ projectDir });
 		const ws = createLangflowerWsClient(urls.wsUrl);
 		client = ws;
@@ -168,7 +178,7 @@ describe('live tool edits during a run (WS)', () => {
 			}
 		});
 
-		return { ws, toolLogs };
+		return { ws, toolLogs, projectDir };
 	};
 
 	const runToEnd = (ws: LangflowerWsClient) =>
@@ -179,12 +189,30 @@ describe('live tool edits during a run (WS)', () => {
 				typeof value === 'string' && value.includes('finished'),
 		});
 
-	it('an agent connects a tool, calls it, and loses it when disconnected', async () => {
+	it('an agent adds and wires a tool, calls it, and loses it when unwired', async () => {
 		const { ws, toolLogs } = await open(
 			[
-				call('connect_tool', { nodeType: TOOL_TYPE }),
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'addNode',
+							ref: 't',
+							type: TOOL_TYPE,
+							label: 'Live',
+						},
+						{ op: 'addWire', from: 't.tools', to: 'llm-1.tools' },
+					],
+				}),
 				call('live_echo'),
-				call('disconnect_tool', { nodeType: TOOL_TYPE }),
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'removeWire',
+							from: 'Live.tools',
+							to: 'llm-1.tools',
+						},
+					],
+				}),
 				call('live_echo'),
 				{ text: 'finished' },
 			],
@@ -193,18 +221,68 @@ describe('live tool edits during a run (WS)', () => {
 		const addedNodes = firstValueFrom(ws['editor.addNodes']);
 		const addedEdges = firstValueFrom(ws['editor.addEdges']);
 		const deletedEdges = firstValueFrom(ws['editor.deleteEdges']);
+		const fitted = firstValueFrom(ws['editor.fit']);
 
 		await runToEnd(ws);
 
 		const log = toolLogs.join('\n');
-		expect(log).toContain('Callable from its next step: live_echo');
+		expect(log).toContain('during its run');
+		expect(log).toContain('(live now)');
 		expect(log.match(/← live_echo: live-tag/g)).toHaveLength(1);
-		expect(log).toContain('Disconnected from');
 
-		// Other tabs see the same edits.
+		// Other tabs see the same edits, then zoom to fit.
 		expect((await addedNodes)[0]?.type).toBe(TOOL_TYPE);
 		expect((await addedEdges)[0]?.toNodeId).toBe('llm-1');
 		expect(await deletedEdges).toHaveLength(1);
+		await fitted;
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('an agent edits a workflow that is not open, and a refused batch changes nothing', async () => {
+		const {
+			ws,
+			toolLogs,
+			projectDir: dir,
+		} = await open(
+			[
+				call('edit_workflow', {
+					workflow: 'Other',
+					edits: [
+						{
+							op: 'updateNode',
+							node: 'Note',
+							inputs: { value: 'new' },
+						},
+					],
+				}),
+				call('edit_workflow', {
+					edits: [
+						{ op: 'addNode', ref: 't', type: TOOL_TYPE },
+						{ op: 'removeNode', node: 'Prompt' },
+					],
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+		const changes: unknown[] = [];
+		ws['editor.addNodes'].subscribe((nodes) => changes.push(nodes));
+
+		await runToEnd(ws);
+
+		const log = toolLogs.join('\n');
+		expect(log).toContain('Saved "Other" (other)');
+		expect(log).toContain(
+			'removing a node is not possible while the workflow runs.',
+		);
+		expect(changes).toEqual([]);
+		const other = JSON.parse(
+			await fs.readFile(
+				path.join(dir, '.langflower', 'workflows', 'other.json'),
+				'utf8',
+			),
+		) as { graph: { nodes: { inputs: unknown }[] } };
+		expect(other.graph.nodes[0]?.inputs).toEqual({ value: 'new' });
 		await interruptRunner(ws);
 	}, 90_000);
 
@@ -250,7 +328,9 @@ describe('live tool edits during a run (WS)', () => {
 	it('an agent without Langflower Tools cannot change the workflow', async () => {
 		const { ws, toolLogs } = await open(
 			[
-				call('connect_tool', { nodeType: TOOL_TYPE }),
+				call('edit_workflow', {
+					edits: [{ op: 'addNode', ref: 't', type: TOOL_TYPE }],
+				}),
 				{ text: 'finished' },
 			],
 			{ langflowerTools: false },
@@ -260,7 +340,7 @@ describe('live tool edits during a run (WS)', () => {
 
 		await runToEnd(ws);
 
-		expect(toolLogs.join('\n')).not.toContain('Connected to');
+		expect(toolLogs.join('\n')).not.toContain('during its run');
 		expect(changes).toEqual([]);
 		await interruptRunner(ws);
 	}, 90_000);

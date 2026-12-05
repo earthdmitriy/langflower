@@ -167,17 +167,15 @@ describe('applyEditorArrange', () => {
 		expect(applyEditorArrange(session, resolveDefinition)).toEqual([]);
 	});
 
-	it('returns an empty array when graph is locked', () => {
+	it('arranges during a run too: positions only', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, chain(), chainEdges());
 		session.runnerStatus = 'running';
 
-		expect(applyEditorArrange(session, resolveDefinition)).toEqual([]);
 		expect(
-			session.activeWorkflow?.graph.nodes.every(
-				(node) => node.ui.position.x === 0 && node.ui.position.y === 0,
-			),
-		).toBe(true);
+			applyEditorArrange(session, resolveDefinition).length,
+		).toBeGreaterThan(0);
+		expect(session.activeWorkflow?.graph.edges).toHaveLength(1);
 	});
 
 	it('returns an empty array without an active workflow', () => {

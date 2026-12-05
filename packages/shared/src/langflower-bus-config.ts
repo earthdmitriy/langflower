@@ -41,6 +41,7 @@ import type {
 import type {
 	EditorAddEdgeRequestedPayload,
 	EditorArrangeRequestedPayload,
+	EditorFitPayload,
 	EditorAddNodeRequestedPayload,
 	EditorPasteRequestedPayload,
 	EditorSelectedNodePayload,
@@ -250,6 +251,12 @@ const editorConfig = {
 
 		/** Shared canvas viewport — client applies via ng-diagram `setViewport`. */
 		'editor.viewport.delta': message<CanvasViewport>(),
+
+		/**
+		 * An agent changed the open workflow (Langflower Tools `edit_workflow`).
+		 * Each tab zooms to fit, so the user sees what changed.
+		 */
+		'editor.fit': message<EditorFitPayload>(),
 
 		/** Divider positions — broadcast to all tabs after server persistence. */
 		'editor.dividers.snapshot': message<DividerPositions>(),

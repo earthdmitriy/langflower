@@ -154,10 +154,12 @@ Project product data for Langflower lives under **`.langflower/`**.
   `noEmit` in pack `tsconfig.json` or `tsc --noEmit` fails (hello-embed seed).
   Stop is not required for already-placed custom types.
 - **Langflower Tools** also provides `arrange_canvas` (canvas Arrange button
-  equivalent; positions only, no-op while a run is active).
+  equivalent; positions only, also during a run) and the workflow tools
+  `list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`
+  (any workflow; all edits checked first, nothing changes on a failure).
   An already-wired custom tools pack can be invoked later in the same run
-  after compile. Connect a new tools pack mid-run with `connect_tool`
-  (`disconnect_tool` reverses it). Other new types wait until Stop.
+  after compile. Add and wire a new tools pack mid-run with `edit_workflow`.
+  Other new types wait until Stop.
   Tool handlers return short pass/fail text (not raw logs). Exclusive
   `ok`/`fail` gates: seed pulse is boolean `true` on `ok`; continue-the-graph
   gates passthrough `trigger` (`inferTypeFrom`). No shell Cap on public

@@ -17,9 +17,13 @@ What changed in each version of the `langflower` npm package. The
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away.
-- An agent with **Langflower Tools** can do the same itself (`connect_tool`,
-  `disconnect_tool`), so it can write a tool, compile it and test it without you
-  restarting the workflow.
+- An agent with **Langflower Tools** can read and edit workflows: list them, read
+  one, look up node types, and add, change or remove nodes and wires, settings
+  included. It can also create a workflow, and during a run add and wire tools to
+  itself, so it can write a tool, compile it and test it without you restarting
+  the workflow. If any edit is wrong, nothing changes and the agent is told why.
+  Changes to the open workflow show on every tab, arranged and zoomed to fit, and
+  stay unsaved until you save.
 
 ### Fixed
 

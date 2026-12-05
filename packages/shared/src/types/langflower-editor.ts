@@ -23,6 +23,9 @@ export type EditorAddNodeRequestedPayload = {
  */
 export type EditorArrangeRequestedPayload = Record<string, never>;
 
+/** Zoom every tab to fit the canvas, after an agent changed the open workflow. */
+export type EditorFitPayload = Record<string, never>;
+
 /** Serializable connect intent — server assigns `edgeId`. */
 export type EditorAddEdgeRequestedPayload = {
 	readonly fromNodeId: NodeId;

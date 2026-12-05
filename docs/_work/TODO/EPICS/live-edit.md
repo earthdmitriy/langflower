@@ -7,7 +7,7 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phase 1a has landed; the rest is a draft. Goes before
+**Status:** phases 1a and 1b have landed; the rest is a draft. Goes before
 [Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -131,6 +131,17 @@ arranges itself and zooms to fit in every open tab, so the user sees what change
 New nodes are placed by Arrange unless `position` is given. This needs arranging
 during a run (positions only), which is part of phase 2 brought forward. The agent's
 tool call and its result appear in the work log as for any tool.
+
+Landed (2026-12-05) as above, with these differences:
+
+- During a run, new nodes other than self-contained tool packs are refused, not
+  queued for the next start. Changed settings do apply at the next start.
+- Not checked yet: required inputs left empty, and secrets by name.
+- Agent edits arrange the whole canvas, not only the new nodes. The user accepts
+  this: in practice only `starter` is watched while an agent edits it.
+- An agent may edit a workflow that is not open. That is intended: it prepares a
+  workflow, describes it, and asks the user whether to activate it (see
+  [Workflow builder § R3](workflow-builder.md#r3-how-does-the-switch-happen)).
 
 **1c. Try any custom node**
 

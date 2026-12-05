@@ -98,12 +98,21 @@ node definitions, calls the pure `arrangeWorkflow` from `@langflower/shared`,
 upserts moved node positions, and broadcasts `editor.updateNodes`. The layout
 algorithm does not live here. The Langflower Tools RPC
 (`bridge/langflower-tools-rpc.ts`) injects the same intent in-process.
+Arrange changes positions only, so it also runs during a run.
 
 **Live tool edits.** `apply-editor-mutation.ts` refuses edits during a run, except
 two that agents read from the live graph: adding a self-contained tool pack, and
 adding or removing an agent's `tools` wire (`@langflower/shared/workflow/live-tool-edit`,
-also used by the canvas). `bridge/connect-agent-tool.ts` does both for
-`connect_tool`.
+also used by the canvas).
+
+**Workflow editing tools.** `workflow/edit/` serves the Langflower Tools
+`list_workflows`, `read_workflow`, `describe_node_types` and `edit_workflow`.
+`parseWorkflowEdits` checks the batch shape; `planWorkflowEdits` checks every
+edit on a scratch `RuntimeEditor` (the canvas checks plus the run rules) and
+returns a reason per failure; `editWorkflow` then writes the file of a workflow
+that is not open, or applies the edits to the open one through the
+`applyEditor*` composers. Nothing changes unless every edit passes. The RPC
+broadcasts the open workflow's diff to every tab, then `editor.fit`.
 
 Handler and service code: follow [PRINCIPLES.md](../../docs/architecture/PRINCIPLES.md)
 (helpers must shrink call sites — inline trivial one-liners;

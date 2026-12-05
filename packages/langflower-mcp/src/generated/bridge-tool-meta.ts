@@ -183,6 +183,16 @@ export const BRIDGE_TOOL_META = {
 			additionalProperties: true,
 		},
 	},
+	'editor.fit': {
+		description:
+			'An agent changed the open workflow (Langflower Tools `edit_workflow`). Each tab zooms to fit, so the user sees what changed.',
+		typeExpr: 'EditorFitPayload',
+		inputSchema: {
+			type: 'object',
+			description: 'TypeScript payload: EditorFitPayload',
+			additionalProperties: true,
+		},
+	},
 	'editor.dividers.snapshot': {
 		description:
 			'Divider positions — broadcast to all tabs after server persistence.',

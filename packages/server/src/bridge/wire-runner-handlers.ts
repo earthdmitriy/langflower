@@ -183,7 +183,7 @@ export const wireRunnerHandlers = (
 	const requestLangflowerBus = createLangflowerToolsRpc(
 		bridge,
 		session,
-		context.resolveDefinition,
+		context,
 	);
 
 	subscription.add(

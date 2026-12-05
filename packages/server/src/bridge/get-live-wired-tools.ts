@@ -48,7 +48,7 @@ export const refreshLiveWiredToolPacks = (session: LangflowerSession): void => {
 };
 
 /** Tools a canvas node offers right now on one of its outputs. */
-export const readToolPack = (
+const readToolPack = (
 	session: LangflowerSession,
 	nodeId: RuntimeNode['nodeId'],
 	portId: string,

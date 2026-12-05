@@ -521,6 +521,10 @@ export class FlowCanvasComponent {
 			this.viewportService.setViewport(x, y, scale);
 		});
 
+		subscribe('editor.fit', () => {
+			this.hostHandlers.handleFitToNodes();
+		});
+
 		subscribe('editor.deleteEdges', (edges) => {
 			this.diagramModel.deleteEdges(edges.map((edge) => edge.edgeId));
 		});

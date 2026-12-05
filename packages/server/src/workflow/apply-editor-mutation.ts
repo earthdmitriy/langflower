@@ -235,7 +235,7 @@ export const normalizeEditorUpdateNodePayload = (
 	};
 };
 
-const materializeRuntimeNode = (
+export const materializeRuntimeNode = (
 	node: WorkflowNodePersisted,
 	resolveDefinition: ResolveNodeDefinition,
 ) => {
@@ -364,7 +364,7 @@ const emptyPasteResult: EditorPasteResult = {
  * The graph is locked while a start is still preparing, too. Nothing may change
  * then: the runner would wire a node that has no run context.
  */
-const isRunActive = (session: LangflowerSession): boolean =>
+export const isRunActive = (session: LangflowerSession): boolean =>
 	session.runtime.runner.status === 'running';
 
 const canRewireNow = (
@@ -395,6 +395,24 @@ const canRewireNow = (
 	);
 };
 
+/** A new node as it is saved: setting defaults, then the given values. */
+export const buildPersistedNode = (
+	definition: ReactiveNodeDefinition,
+	payload: EditorAddNodeRequestedPayload,
+): WorkflowNodePersisted => ({
+	id: crypto.randomUUID(),
+	type: payload.type,
+	params: {
+		...defaultParamsFromDefinition(definition),
+		...(payload.params ?? {}),
+	},
+	inputs: prunePersistedInputs(payload.inputs ?? {}, definition),
+	ui: {
+		position: payload.position,
+		...(payload.label !== undefined ? { label: payload.label } : {}),
+	},
+});
+
 /**
  * Composer: resolve defaults → materialize → runtime add → sync session from editor.
  * During a run only a self-contained tool pack can be added.
@@ -423,19 +441,7 @@ export const applyEditorAddNode = (
 		return [];
 	}
 
-	const persisted: WorkflowNodePersisted = {
-		id: crypto.randomUUID(),
-		type: payload.type,
-		params: {
-			...defaultParamsFromDefinition(definition),
-			...(payload.params ?? {}),
-		},
-		inputs: prunePersistedInputs(payload.inputs ?? {}, definition),
-		ui: {
-			position: payload.position,
-			...(payload.label !== undefined ? { label: payload.label } : {}),
-		},
-	};
+	const persisted = buildPersistedNode(definition, payload);
 
 	// 2. Materialize runtime node
 	const runtimeNode = materializeRuntimeNode(persisted, resolveDefinition);
@@ -648,8 +654,8 @@ export const applyEditorUpdateNode = (
 
 /**
  * Composer: model geometry from node definitions → arrange → upsert moved
- * nodes → sync + dirty. Positions only; sizes and topology are untouched.
- * Locked graph, no active workflow, an invalid graph, or a layout that is
+ * nodes → sync + dirty. Positions only; sizes and topology are untouched,
+ * so it also works during a run. No active workflow, an invalid graph, or a layout that is
  * already arranged (nothing moves) → empty result.
  */
 export const applyEditorArrange = (
@@ -658,7 +664,8 @@ export const applyEditorArrange = (
 ): WorkflowNodePersisted[] => {
 	const active = session.activeWorkflow;
 
-	if (session.isGraphLocked() || active === null) {
+	// Positions only, so a run does not care.
+	if (active === null) {
 		return [];
 	}
 
