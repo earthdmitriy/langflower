@@ -105,12 +105,15 @@ Arrange changes positions only, so it also runs during a run.
 runtime instances → one `editor.apply` transaction → the saved workflow follows
 the editor. All or nothing. The canvas composers (`applyEditorAddNode`,
 `…AddEdge`, `…Paste`, `…UpdateNode`, `…RemoveEdge`, `…RemoveNode`) and the
-custom-node hot swap only build a batch for it. A changed input value swaps
-that one node's instance; settings alone change the saved node only.
+custom-node hot swap only build a batch for it. A changed input value connects
+that input of the same instance to the new value (`connectInputValue`, the
+path a new node's values take too); a wired input keeps its wire. Settings
+alone change the saved node only; the hot swap rebuilds instances.
 
 **Edits during a run.** `applySessionGraphEdit` routes each edit by the run
 route. Settings change the saved node only; they apply at the next start.
-Removing nodes, renaming them and changing input values are refused. Tool
+Labels, positions and input values change now: an input value reaches the
+running node as its next value. Removing and rebuilding nodes are refused. Tool
 packs and agent `tools` wires change the graph only: agents read those wires
 from the live graph, and a `tools` input pairs its wires, so the runner cannot
 rewire it (`@langflower/shared/workflow/live-tool-edit`, also used by the
@@ -122,14 +125,22 @@ context seed is built lazily from the run's `RunResources` (set by
 other wires in one edit are refused.
 
 **Workflow editing tools.** `workflow/edit/` serves the Langflower Tools
-`list_workflows`, `read_workflow`, `describe_node_types` and `edit_workflow`.
+`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`,
+`read_node` and `edit_node`. `edit_workflow` is topology only.
 `parseWorkflowEdits` checks the batch shape; `planWorkflowEdits` checks every
 edit on a scratch `RuntimeEditor` (the canvas checks plus the run rules) and
 returns a reason per failure; `editWorkflow` then writes the file of a workflow
 that is not open, or sends the open one the difference between its graph and
 the checked one as one `applySessionGraphEdit`, with the planner's node and
 wire ids. Nothing changes unless every edit passes. The RPC
-broadcasts the open workflow's diff to every tab, then `editor.fit`.
+broadcasts the open workflow's diff to every tab, then `editor.fit` when nodes
+came or went. `readNode` / `editNode` (`workflow/edit/edit-node.ts`) read and
+change one node as the inspector does: `uiSchema` settings with their resolved
+options, the tool permission table (`buildToolPermissionTableRows`, shared with
+the inspector) and inline input values; the open workflow goes through
+`applyEditorUpdateNode`, another workflow is saved to its file.
+`describeNodeTypes` gives a palette type in full, or only the `parts` asked
+for.
 `tryNode` (`workflow/edit/try-node.ts`) serves `try_node`: a private instance of
 one custom node with a context from `buildExecutionContext`, never added to the
 session runtime.

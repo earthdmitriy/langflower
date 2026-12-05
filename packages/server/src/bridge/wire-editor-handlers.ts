@@ -104,11 +104,12 @@ export const wireEditorHandlers = (
 				context.resolveDefinition,
 			);
 
-			const delta = applyEditorUpdateNode(
+			const updated = applyEditorUpdateNode(
 				session,
 				normalizedPayload,
 				context.resolveDefinition,
 			);
+			const delta = updated.ok ? updated.updated : [];
 
 			bridgeEmit(bridge, 'editor.updateNodes', delta);
 

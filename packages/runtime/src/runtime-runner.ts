@@ -179,8 +179,8 @@ const multyGroupOf = (
 
 /**
  * Only values that arrive after subscribing. A live output replays its last
- * value to a new subscriber; a wire added during a run must not deliver it
- * again.
+ * value to a new subscriber; a wire that already delivered it, rebuilt into a
+ * `merge` input during a run, must not deliver it again.
  */
 const freshValues = <T>(source$: Observable<T>): Observable<T> =>
 	new Observable<T>((subscriber) => {
@@ -1196,9 +1196,10 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 
 	/**
 	 * Wire what a live edit changed, in the order `wireScope` uses: new nodes'
-	 * outputs → removed wires → added wires (fresh values only) → rebuilt
-	 * multi-inputs → direct watchers → input defaults → seeds. A new node's
-	 * outputs have no old values, so wires from them carry everything.
+	 * outputs → removed wires → added wires → rebuilt multi-inputs → direct
+	 * watchers → input defaults → seeds. An added wire is a new consumer, so it
+	 * gets its source's last value, as on start. A wire that was there before
+	 * already delivered it: in a rebuilt `merge` input it passes only new values.
 	 *
 	 * The run's outputs are held for the whole change. An output whose only
 	 * wire is replaced would otherwise drop to no subscriber, reset, and
@@ -1218,8 +1219,11 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		const watchCandidates = new Set<SlotKey>();
 		const needDefaults = new Set<NodeId>();
 		const newNodeIds = change.addedNodes.map((node) => node.nodeId);
-		const replaysOld = (edge: RuntimeEdge): boolean =>
-			!newNodeIds.includes(edge.fromNodeId);
+		const addedEdgeIds = new Set(
+			change.addedEdges.map((edge) => edge.edgeId),
+		);
+		const delivered = (edge: RuntimeEdge): boolean =>
+			!addedEdgeIds.has(edge.edgeId);
 
 		// a. New nodes join the run
 		for (const node of change.addedNodes) {
@@ -1277,7 +1281,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			needDefaults.add(edge.toNodeId);
 		}
 
-		// c. Added wires from old outputs carry only values that arrive from now on
+		// c. Added wires, each with its source's last value
 		for (const edge of change.addedEdges) {
 			const fromKey = edgePortSlotKey(edge.fromNodeId, edge.fromPort);
 			const source = run.watchedByKey.get(fromKey);
@@ -1300,17 +1304,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				continue;
 			}
 
-			this.connectSingleInput(
-				run,
-				edge,
-				input,
-				replaysOld(edge)
-					? statefulObservable({
-							loader: () => freshValues(source.value$),
-							meta: source.meta,
-						})
-					: source,
-			);
+			this.connectSingleInput(run, edge, input, source);
 		}
 
 		// d. Multi-inputs whose wires changed
@@ -1323,7 +1317,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				needDefaults.add(group.nodeId);
 				continue;
 			}
-			this.connectMultyGroup(run, group, replaysOld);
+			this.connectMultyGroup(run, group, delivered);
 			run.wiredSlotKeys.add(groupKey);
 		}
 
@@ -1434,15 +1428,15 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 	}
 
 	/**
-	 * Connect a multi-input port to all its wires at once. A wire whose source
-	 * `replaysOld` (live edits: an output that was in the run before) passes
-	 * only values that arrive after connecting, so rebuilding the group does
-	 * not deliver its sources' last values again.
+	 * Connect a multi-input port to all its wires at once. A wire that already
+	 * `delivered` its source's last value (live edits: a wire from before the
+	 * edit) passes only values that arrive after connecting, so rebuilding the
+	 * group does not deliver them again.
 	 */
 	private connectMultyGroup(
 		run: ActiveRun,
 		group: MultyInputGroup,
-		replaysOld: (edge: RuntimeEdge) => boolean,
+		delivered: (edge: RuntimeEdge) => boolean,
 	): void {
 		const orderedEdges = [...group.edges].sort(
 			(left, right) => left.edge.toPort[1] - right.edge.toPort[1],
@@ -1452,7 +1446,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			edge,
 			source,
 		}: MultyInputGroup['edges'][number]): Observable<unknown> =>
-			replaysOld(edge) ? freshValues(source.value$) : source.value$;
+			delivered(edge) ? freshValues(source.value$) : source.value$;
 		const meta = {
 			dir: 'out',
 			portId: group.portId,

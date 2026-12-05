@@ -670,6 +670,10 @@ describe('applyEditorRemoveEdge', () => {
 });
 
 describe('applyEditorUpdateNode', () => {
+	const updatedBy = (
+		result: ReturnType<typeof applyEditorUpdateNode>,
+	): readonly WorkflowNodePersisted[] => (result.ok ? result.updated : []);
+
 	it('updates position and ui without runtime rebind', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, [stringNode('string-1')]);
@@ -680,10 +684,8 @@ describe('applyEditorUpdateNode', () => {
 			ui: { width: 200, height: 96, label: 'Moved' },
 		};
 
-		const result = applyEditorUpdateNode(
-			session,
-			payload,
-			resolveDefinition,
+		const result = updatedBy(
+			applyEditorUpdateNode(session, payload, resolveDefinition),
 		);
 
 		expect(result).toHaveLength(1);
@@ -700,13 +702,15 @@ describe('applyEditorUpdateNode', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, [numberNode('number-1')]);
 
-		const result = applyEditorUpdateNode(
-			session,
-			{
-				nodeId: 'number-1' as NodeId,
-				inputs: { value: '1000' },
-			},
-			resolveDefinition,
+		const result = updatedBy(
+			applyEditorUpdateNode(
+				session,
+				{
+					nodeId: 'number-1' as NodeId,
+					inputs: { value: '1000' },
+				},
+				resolveDefinition,
+			),
 		);
 
 		expect(result).toHaveLength(1);
@@ -726,7 +730,7 @@ describe('applyEditorUpdateNode', () => {
 		expect(normalized.inputs).toEqual({ value: 1000 });
 	});
 
-	it('returns empty array when no update fields are present', () => {
+	it('says there is nothing to change when no update fields are present', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, [stringNode('string-1')]);
 
@@ -736,24 +740,39 @@ describe('applyEditorUpdateNode', () => {
 				{ nodeId: 'string-1' as NodeId },
 				resolveDefinition,
 			),
-		).toEqual([]);
+		).toEqual({ ok: false, reason: 'Nothing to change.' });
 	});
 
-	it('returns empty array for position while graph is locked', () => {
+	it('says which node is missing', () => {
+		const session = new LangflowerSession();
+		seedActiveWorkflow(session, [stringNode('string-1')]);
+
+		expect(
+			applyEditorUpdateNode(
+				session,
+				{ nodeId: 'ghost' as NodeId, ui: { label: 'X' } },
+				resolveDefinition,
+			),
+		).toEqual({ ok: false, reason: 'No node ghost.' });
+	});
+
+	it('moves a node while the graph is locked', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, [stringNode('string-1')]);
 		session.runnerStatus = 'running';
 
 		expect(
-			applyEditorUpdateNode(
-				session,
-				{
-					nodeId: 'string-1' as NodeId,
-					position: { x: 10, y: 10 },
-				},
-				resolveDefinition,
-			),
-		).toEqual([]);
+			updatedBy(
+				applyEditorUpdateNode(
+					session,
+					{
+						nodeId: 'string-1' as NodeId,
+						position: { x: 10, y: 10 },
+					},
+					resolveDefinition,
+				),
+			)[0]?.ui.position,
+		).toMatchObject({ x: 10, y: 10 });
 	});
 
 	it('applies params-only while graph is locked without rebind', () => {
@@ -774,17 +793,19 @@ describe('applyEditorUpdateNode', () => {
 		session.runnerStatus = 'running';
 		session.runtime.editor.setLocked(true);
 
-		const result = applyEditorUpdateNode(
-			session,
-			{
-				nodeId: 'llm-1' as NodeId,
-				params: {
-					rolePreset: 'custom',
-					maxIterations: 7,
-					maxFeedbackTurns: 3,
+		const result = updatedBy(
+			applyEditorUpdateNode(
+				session,
+				{
+					nodeId: 'llm-1' as NodeId,
+					params: {
+						rolePreset: 'custom',
+						maxIterations: 7,
+						maxFeedbackTurns: 3,
+					},
 				},
-			},
-			resolveDefinition,
+				resolveDefinition,
+			),
 		);
 
 		expect(result).toHaveLength(1);
@@ -805,26 +826,34 @@ describe('applyEditorUpdateNode', () => {
 		expect(session.currentStatus).toBe('dirty');
 	});
 
-	it('rejects inputs while graph is locked', () => {
+	it('connects a new input value to the same node while the graph is locked', () => {
 		const session = new LangflowerSession();
 		seedActiveWorkflow(session, [numberNode('number-1')]);
 		session.runnerStatus = 'running';
+		const node = session.runtime.editor.getNode('number-1' as NodeId);
+		const seen: unknown[] = [];
+		const sub =
+			node === false
+				? undefined
+				: node.inputs['value']?.value$.subscribe((value) =>
+						seen.push(value),
+					);
 
-		expect(
-			applyEditorUpdateNode(
-				session,
-				{
-					nodeId: 'number-1' as NodeId,
-					inputs: { value: 42 },
-				},
-				resolveDefinition,
-			),
-		).toEqual([]);
+		const result = applyEditorUpdateNode(
+			session,
+			{ nodeId: 'number-1' as NodeId, inputs: { value: 42 } },
+			resolveDefinition,
+		);
+		sub?.unsubscribe();
+
+		expect(result.ok).toBe(true);
+		expect(session.runtime.editor.getNode('number-1' as NodeId)).toBe(node);
+		expect(seen).toEqual([0, 42]);
 		expect(
 			session.activeWorkflow?.graph.nodes.find(
-				(node) => node.id === 'number-1',
+				(item) => item.id === 'number-1',
 			)?.inputs,
-		).toEqual({ value: 0 });
+		).toEqual({ value: 42 });
 	});
 
 	it('persists idle params-only without requiring inputs rebind', () => {
@@ -843,17 +872,19 @@ describe('applyEditorUpdateNode', () => {
 			},
 		]);
 
-		const result = applyEditorUpdateNode(
-			session,
-			{
-				nodeId: 'llm-1' as NodeId,
-				params: {
-					rolePreset: 'custom',
-					maxIterations: 12,
-					maxFeedbackTurns: 2,
+		const result = updatedBy(
+			applyEditorUpdateNode(
+				session,
+				{
+					nodeId: 'llm-1' as NodeId,
+					params: {
+						rolePreset: 'custom',
+						maxIterations: 12,
+						maxFeedbackTurns: 2,
+					},
 				},
-			},
-			resolveDefinition,
+				resolveDefinition,
+			),
 		);
 
 		expect(result).toHaveLength(1);
@@ -896,24 +927,26 @@ describe('applyEditorUpdateNode', () => {
 		);
 		expect(bindWhileLocked.ok).toBe(false);
 
-		const result = applyEditorUpdateNode(
-			session,
-			{
-				nodeId: 'proposer' as NodeId,
-				params: {
-					rolePreset: 'custom',
-					providerId: 'lmstudio',
-					model: 'test-model',
-					toolPermissions: {
-						read: 'allow',
-						glob: 'allow',
-						grep: 'allow',
+		const result = updatedBy(
+			applyEditorUpdateNode(
+				session,
+				{
+					nodeId: 'proposer' as NodeId,
+					params: {
+						rolePreset: 'custom',
+						providerId: 'lmstudio',
+						model: 'test-model',
+						toolPermissions: {
+							read: 'allow',
+							glob: 'allow',
+							grep: 'allow',
+						},
+						maxIterations: 7,
+						maxFeedbackTurns: 3,
 					},
-					maxIterations: 7,
-					maxFeedbackTurns: 3,
 				},
-			},
-			resolveDefinition,
+				resolveDefinition,
+			),
 		);
 
 		expect(result).toHaveLength(1);

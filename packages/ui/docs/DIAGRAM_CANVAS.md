@@ -258,13 +258,17 @@ afterwards if nodes moved off-screen. Algorithm and limits:
 arranges during a run (positions only); only the button stays disabled.
 
 **Agent edits.** When an agent changes the open workflow with `edit_workflow`, the
-server broadcasts the diff as ordinary `editor.*` facts, arranges when nodes came
-or went, then emits `editor.fit` (no payload). `FlowCanvasComponent` answers it
+server broadcasts the diff as ordinary `editor.*` facts; when nodes came or went it
+arranges, then emits `editor.fit` (no payload). `edit_node` changes broadcast as
+`editor.updateNodes` only. `FlowCanvasComponent` answers it
 with `handleFitToNodes()`, so every tab zooms to show what changed.
 
 **Live edit.** `LiveEditService` holds the per-tab **Unlock live edit** toggle. During
 a run the canvas sends only edits the server would accept (`isSelfContainedToolPack`,
-`isLiveToolWire` from `@langflower/shared/workflow/live-tool-edit`). ngDiagram deletes a
+`isLiveToolWire` from `@langflower/shared/workflow/live-tool-edit`). With the toggle on,
+inline input values and node labels unlock too (`LiveEditService.canEdit` in `LfNodeComponent`
+and the inspector's inline fields): the server connects a changed value to the same running
+node. Settings stay locked during a run. ngDiagram deletes a
 selection before `selectionRemoved` fires, so `removeDuringRun` puts refused deletions
 back into the model.
 

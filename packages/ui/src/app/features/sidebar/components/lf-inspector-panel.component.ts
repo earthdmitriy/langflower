@@ -21,12 +21,14 @@ import type {
 import type { PaletteNodeDefinition } from '@langflower/shared/types/langflower-palette';
 import type { WorkflowPersistedGraph } from '@langflower/shared/types/langflower-workflow';
 import {
+	buildToolPermissionTableRows,
 	clampToolPermissionForUi,
 	paramsAfterRolePresetApply,
 	parseLlmRolePreset,
 	resolveEffectiveToolPermissions,
 	toolFloorDecisionForUi,
 	type ToolPermissionDecision,
+	type ToolPermissionTableRow,
 } from '@langflower/common-nodes/ai/llm-role-preset';
 import { defaultModelEmptyTitle } from '@langflower/shared/langflower-config/parse-default-chat-model';
 import { mergeProviderModelOptions } from '@langflower/shared/langflower-config/merge-provider-model-options';
@@ -37,6 +39,7 @@ import { LangflowerBridgeService } from '../../../services/langflower-bridge.ser
 import { LangflowerConfigProjectionService } from '../../../services/langflower-config-projection.service';
 import { ModelsCatalogProjectionService } from '../../../services/models-catalog-projection.service';
 import { SelectedNodeProjectionService } from '../../../services/selected-node-projection.service';
+import { LiveEditService } from '../../../services/live-edit.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
 import { LfInlineFieldComponent } from '../../../components/lf-inline-field.component';
 import { renderNodeDescriptionMarkdown } from '../../../utils/render-markdown.js';
@@ -48,11 +51,7 @@ import {
 import { groupPanelRows } from '../group-panel-rows';
 import { withSelectEmptyOption } from '../select-empty-option';
 import { numberInlineConfigFromUiSchema } from '../number-inline-config-from-ui-schema';
-import {
-	buildToolPermissionTableRows,
-	LfToolPermissionTableComponent,
-	type ToolPermissionTableRow,
-} from './lf-tool-permission-table.component';
+import { LfToolPermissionTableComponent } from './lf-tool-permission-table.component';
 
 type InspectorPanelRow = {
 	readonly field: string;
@@ -575,7 +574,9 @@ const buildPanelRows = (
 								<lf-inline-field
 									[config]="row.inline"
 									[value]="row.value"
-									[disabled]="isRunning() || row.connected"
+									[disabled]="
+										!canEditInputs() || row.connected
+									"
 									[expandable]="!row.connected"
 									[expandLabel]="row.label"
 									(valueChange)="
@@ -664,6 +665,8 @@ export class LfInspectorPanelComponent {
 	readonly langflowerConfig = this.configProjection.config;
 	readonly activeGraph = this.execution.activeGraph;
 	readonly isRunning = this.execution.isRunning;
+	/** Input values: locked during a run unless live edit is on. */
+	readonly canEditInputs = inject(LiveEditService).canEdit;
 
 	/**
 	 * Panel param rows from catalogs$ (+ selection / config / graph).
@@ -817,7 +820,7 @@ export class LfInspectorPanelComponent {
 
 		if (
 			node === null ||
-			this.execution.isRunning() ||
+			!this.canEditInputs() ||
 			inputPortConnected(this.activeGraph(), node.id, portId)
 		) {
 			return;

@@ -80,29 +80,34 @@ One contract for every workflow. Langflower Tools gets these tools; they replace
 
 Reading:
 
-| Tool                              | Returns                                                                                                                            |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `list_workflows()`                | Id, name, and whether it is open or running                                                                                        |
-| `read_workflow({ workflow })`     | Nodes (id, type, label, settings, inputs) and wires (`node.port` → `node.port`)                                                    |
-| `describe_node_types({ types? })` | Ports with wire types, settings with allowed values and defaults, description. From the live palette, so custom nodes are included |
+| Tool                                      | Returns                                                                                                                                                          |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_workflows()`                        | Id, name, and whether it is open or running                                                                                                                      |
+| `read_workflow({ workflow })`             | Nodes (id, type, label) and wires (`node.port` → `node.port`)                                                                                                    |
+| `read_node({ workflow, node })`           | One node as the inspector shows it: settings (value, default, allowed values, a permission per wired tool) and input values                                      |
+| `describe_node_types({ types?, parts? })` | Description, inputs (wire type, value kind, default, allowed values), outputs, settings. `parts` picks some. From the live palette, so custom nodes are included |
 
-Editing: `edit_workflow({ workflow, edits })`.
+Editing: `edit_workflow({ workflow, edits })` for the topology, and
+`edit_node({ workflow, node, label?, settings?, inputs? })` for one node's label,
+settings and input values. Decided (2026-12-05): two tools, so `edit_workflow`
+stays small in the agent's context.
 
 - `workflow` is an id or name, `"current"` for the open one, or `{ create: name }`.
 - Edits, applied in order:
 
-| Edit         | Fields                                                       |
-| ------------ | ------------------------------------------------------------ |
-| `addNode`    | `ref`, `type`, `label?`, `settings?`, `inputs?`, `position?` |
-| `updateNode` | `node`, `label?`, `settings?`, `inputs?`                     |
-| `removeNode` | `node`                                                       |
-| `addWire`    | `from: "node.port"`, `to: "node.port"`                       |
-| `removeWire` | `from`, `to`                                                 |
+| Edit         | Fields                                 |
+| ------------ | -------------------------------------- |
+| `addNode`    | `ref`, `type`, `label?`, `position?`   |
+| `removeNode` | `node`                                 |
+| `addWire`    | `from: "node.port"`, `to: "node.port"` |
+| `removeWire` | `from`, `to`                           |
 
 - `node` is an id, a label, or the `ref` of a node added earlier in the same batch.
   Slots of multi-input ports are chosen automatically.
-- `settings` covers everything the inspector shows, for example the command and
-  arguments that start an MCP server. Secrets are set by name only, never by value.
+- `edit_node` `settings` covers everything the inspector shows, for example an
+  agent's model, role preset and tool permissions. `inputs` covers every input
+  that takes a value, such as the command that starts an MCP server. Secrets are
+  set by name only, never by value.
 - **All or nothing.** Every edit is checked before anything changes. One failure
   leaves the workflow as it was.
 - **Every failure says why, in words the agent can act on.** Each problem names the
@@ -122,9 +127,10 @@ Where the edits land:
 | The open workflow, running  | The same, and each edit is marked **now**, **next start**, or refused with the reason |
 
 During a run, at first: tool nodes and tool wires (1a) and a node inserted after an
-output (1d) take effect **now**. Changed settings and other new nodes take effect at
-the **next start**. Removing or rewiring a node that is running is refused. Phases 2
-and 3 widen this without new tools.
+output (1d) take effect **now**. Changed settings take effect at the **next start**.
+A changed input value or label takes effect **now**: decided (2026-12-05), the
+input is connected to the new value and the node is not rebuilt. Removing a node
+that is running is refused. Phases 2 and 3 widen this without new tools.
 
 **Observability.** When an edit to the open workflow adds or moves nodes, the canvas
 arranges itself and zooms to fit in every open tab, so the user sees what changed.
@@ -194,9 +200,10 @@ Both are proven in `tests/integration/ws/live-tool-edit.ws.test.ts`. They found
 one runner bug, now fixed: a wire from a node added in the same edit dropped
 that node's first value as if it were a replay.
 
-- The new node's inputs take existing outputs and do not get their last value again.
+- The new node's inputs take existing outputs and get their current value, so a gate
+  checks what is already there (decided 2026-12-05).
 - Its outputs can replace the source of an existing `single` input, or join a `merge`
-  input such as `feedback`, without that input repeating its last value.
+  input such as `feedback`, without the input's other wires repeating their values.
 - Build the run context for one node. A gate needs at least the project folder.
 - Show the new wires' values in the work log and the run state, as for other wires.
 

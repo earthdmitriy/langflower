@@ -183,8 +183,7 @@ While a run is active or waiting for HITL:
   Exceptions: self-contained tool packs can be added, and an agent's `tools` wires
   added or removed; agents read those wires before each step. Other new nodes
   and wires go to `runner.applyLiveEdit`, which wires them into the run at once
-  (a wire from an output already in the run passes only values that arrive
-  after the edit).
+  (a new wire gets its source's current value, as on start).
 - The editor **composer** (bottom of the right sidebar) renders one control per
   input port with `config.hitl`; when several nodes await at once they are
   grouped behind a tab strip (see [features/hitl-chat.md](../product/features/hitl-chat.md)

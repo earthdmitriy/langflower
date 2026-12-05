@@ -258,12 +258,12 @@ new nodes' seeds are checked first; the transaction's check refuses any changed 
 rewire, the editor's own removals included. The runner then wires exactly the
 difference.
 
-- A new wire from an output that was already in the run carries only values
-  that arrive after it is added; the source's last value is not delivered
-  again. A wire from a node added in the same edit carries everything: that
-  node has no old values.
+- A new wire is a new consumer: it gets its source's last value, then every
+  new one, as on start. An output can have many consumers; the old ones get no
+  repeat. Use a skip node when a new consumer must not see the current value.
 - A `single` input switches to its new source. A `merge` input is rebuilt from
-  its wires, with the same rule per wire.
+  its wires; the wires it had before pass only values that arrive after the
+  edit, so the input does not get their values again.
 - `combine` and `zip` inputs, inputs fed by the user, router lanes, and nodes
   outside the run are refused.
 - New nodes join the run: their outputs are watched for telemetry and

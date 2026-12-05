@@ -16,7 +16,9 @@ What changed in each version of the `langflower` npm package. The
 
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
-  its next step. Disconnecting a tool takes it away.
+  its next step. Disconnecting a tool takes it away. With live edit on you can
+  also rename nodes and change input values on the canvas or in the inspector;
+  the running node gets the new value at once.
 - An agent with **Langflower Tools** can read and edit workflows: list them, read
   one, look up node types, and add, change or remove nodes and wires, settings
   included. It can also create a workflow, and during a run add and wire tools to
@@ -24,6 +26,12 @@ What changed in each version of the `langflower` npm package. The
   the workflow. If any edit is wrong, nothing changes and the agent is told why.
   Changes to the open workflow show on every tab, arranged and zoomed to fit, and
   stay unsaved until you save.
+- An agent with **Langflower Tools** can read and change any node's settings and
+  input values, the same ones the inspector shows: for example the model, role,
+  system prompt and tool permissions of an agent it just added. It can also look
+  up everything about a node type in the palette, or only its inputs, outputs or
+  settings. A changed input value reaches a running node at once, without
+  restarting the workflow.
 - An agent with **Langflower Tools** can try a custom node on its own
   (`try_node`): it runs the node once with inputs it chooses and sees what came
   out, for example to check that a gate both passes and fails before using it.
@@ -40,12 +48,13 @@ What changed in each version of the `langflower` npm package. The
 - A workflow edit by an agent applies completely or not at all; it no longer
   stops halfway. A paste whose wires do not fit adds nothing.
 - Changing a node's input value on the canvas no longer drops wires of other
-  nodes whose types no longer matched; only the changed node is rebuilt.
+  nodes whose types no longer matched; the node keeps running and gets the new
+  value.
 - During a run an agent can add nodes and wires with `edit_workflow`, and the
   run wires them at once. For example it adds a gate beside its loop with the
   user: a value node → the gate → previews, or a loop handle it calls as a tool
-  to run the gate (the tool wire in a second edit). A new wire from an existing
-  output sees only values that arrive after the edit.
+  to run the gate (the tool wire in a second edit). A new wire gets its source's
+  current value, so a gate wired from an existing output checks it at once.
 
 ## 0.5.0 (2026-12-03)
 

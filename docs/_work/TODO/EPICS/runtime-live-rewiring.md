@@ -53,6 +53,14 @@ the learning tests show:
 - a gate inserted in front of a `single` input: no repeat, then only gated values;
 - a `merge` input rebuilt from fresh sources: no repeats, the new source joins.
 
+**Decided (2026-12-05): a new wire shares the last value.** Fresh-only for every
+new wire was too strict: a gate wired from an output that already had a value
+waited for the next one. An output can have many consumers, and a new consumer
+gets the last value as on start. Old consumers still get no repeat: wires that
+were in a rebuilt `merge` input before the edit stay fresh-only. Where a new
+consumer must not see the current value, a skip node belongs in front of it
+(none exists yet).
+
 ## Design (built)
 
 One runner method takes the whole edit, so a gate insert (add a node, remove a
@@ -75,7 +83,7 @@ runner.applyLiveEdit({ addNodes?, removeEdges?, addEdges? }): RuntimeLiveEditRes
    (`live-graph-edit.ts`) is `apply` with `whileLocked` and the run's check of
    every changed wire (`LiveRunView`).
 2. **Wiring** of exactly that difference, in `wireScope` order: new nodes' outputs → removed wires → added
-   wires (fresh values only) → rebuilt `merge` inputs → direct watchers for
+   wires (with the source's last value) → rebuilt `merge` inputs (old wires fresh only) → direct watchers for
    outputs left unwired and `stopsRun` → port defaults → new nodes' seeds.
 
 The run keeps what it wired, so teardown still disconnects everything:
@@ -91,8 +99,8 @@ wiring.
 **Found with the side-branch gate (step 4b):** a value node → gate branch added
 in one edit never fired. The value node gave its value when its output was
 watched, before the wire to the gate existed, and fresh-only wiring then
-dropped it. Fresh-only now applies only to wires from outputs that were in the
-run before the edit; a new node has no old values.
+dropped it. Superseded the same day: every added wire now shares its source's
+last value.
 
 ## Steps
 
@@ -109,8 +117,8 @@ run before the edit; a new node has no old values.
       Canvas composers and the custom-node hot swap build batches for it;
       `edit_workflow` sends the difference between the open graph and the
       planner's checked graph, with its ids. No replay, no id mapping, no
-      partial apply. A changed input value swaps one node instead of rebinding
-      the whole graph. The transaction now removes edges before nodes, so a
+      partial apply. A changed input value connects that input of the same
+      node to the new value (no swap, also during a run). The transaction now removes edges before nodes, so a
       node removed with its wires leaves no splice.
     - 4b. **Running edits through the runner** — done: during a run,
       `applySessionGraphEdit` sends new nodes and wires to `applyLiveEdit`.

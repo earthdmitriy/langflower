@@ -20,7 +20,7 @@ import { buildExecutionContext } from '../../bridge/build-execution-context.js';
 import type { ServerContext } from '../../server-context.js';
 import { buildPersistedNode } from '../apply-editor-mutation.js';
 import type { WorkflowToolResult } from './edit-workflow.js';
-import { checkSettings } from './plan-workflow-edits.js';
+import { checkSettings } from './node-fields.js';
 
 export type TryNodeDeps = Pick<
 	ServerContext,

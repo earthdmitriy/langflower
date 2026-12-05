@@ -6,6 +6,7 @@ import { getCommonReactiveNodeCatalog } from '@langflower/common-nodes';
 import type { WorkflowPersistedGraph } from '@langflower/shared/types/langflower-workflow.js';
 import type { ServerContext } from '../server-context.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
+import { editNode, readNode } from '../workflow/edit/edit-node.js';
 import {
 	editWorkflow,
 	type WorkflowToolDeps,
@@ -32,8 +33,8 @@ const emptyGraph: WorkflowPersistedGraph = {
 };
 
 /**
- * Every open tab shows an agent's edit like its own canvas edit, then arranges
- * and fits, so the user sees what changed.
+ * Every open tab shows an agent's edit like its own canvas edit. When nodes
+ * came or went, the canvas zooms to fit, so the user sees what changed.
  */
 const broadcastGraphChange = (
 	bridge: LangflowerBridge,
@@ -84,7 +85,16 @@ const broadcastGraphChange = (
 			bridgeEmit(bridge, event, [...items]);
 		}
 	});
-	bridgeEmit(bridge, 'editor.fit', {});
+	if (
+		changes.some(
+			([event, items]) =>
+				(event === 'editor.addNodes' ||
+					event === 'editor.deleteNodes') &&
+				items.length > 0,
+		)
+	) {
+		bridgeEmit(bridge, 'editor.fit', {});
+	}
 	bridgeEmit(bridge, 'workflow.currentStatus.snapshot', {
 		status: session.currentStatus,
 	});
@@ -150,9 +160,12 @@ export const createLangflowerToolsRpc = (
 		resolveDefinition: context.resolveDefinition,
 	};
 
-	const edit = async (payload: unknown): Promise<WorkflowToolResult> => {
+	/** A change by an agent: every tab follows the open workflow, the list a file. */
+	const change = async (
+		run: () => Promise<WorkflowToolResult>,
+	): Promise<WorkflowToolResult> => {
 		const before = session.activeWorkflow?.graph ?? emptyGraph;
-		const result = await editWorkflow(deps, asRecord(payload));
+		const result = await run();
 
 		if (result.openChanged === true) {
 			broadcastGraphChange(bridge, session, before);
@@ -197,9 +210,25 @@ export const createLangflowerToolsRpc = (
 						: undefined,
 				);
 			case 'workflow.edit':
-				return edit(payload);
+				return change(() => editWorkflow(deps, body));
+			case 'node.read':
+				return readNode(
+					{
+						...deps,
+						config: await context.langflowerConfigService.read(),
+					},
+					body,
+				);
+			case 'node.edit': {
+				const config = await context.langflowerConfigService.read();
+				return change(() => editNode({ ...deps, config }, body));
+			}
 			case 'nodeTypes.describe':
-				return describeNodeTypes(nodeTypes(), body);
+				return describeNodeTypes(
+					nodeTypes(),
+					await context.langflowerConfigService.read(),
+					body,
+				);
 			case 'node.try':
 				return tryNode(context, body);
 			default:

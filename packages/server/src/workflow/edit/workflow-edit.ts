@@ -1,7 +1,8 @@
 /**
- * One edit of an `edit_workflow` batch, as the agent sends it. Nodes are named
- * by id, by label, or by the `ref` of a node added earlier in the same batch.
- * Wire ends are `"node.port"`.
+ * One edit of an `edit_workflow` batch, as the agent sends it: topology only.
+ * Settings and input values change with `edit_node`. Nodes are named by id, by
+ * label, or by the `ref` of a node added earlier in the same batch. Wire ends
+ * are `"node.port"`.
  */
 export type WorkflowEdit =
 	| {
@@ -9,16 +10,7 @@ export type WorkflowEdit =
 			readonly ref: string;
 			readonly type: string;
 			readonly label?: string;
-			readonly settings?: Readonly<Record<string, unknown>>;
-			readonly inputs?: Readonly<Record<string, unknown>>;
 			readonly position?: { readonly x: number; readonly y: number };
-	  }
-	| {
-			readonly op: 'updateNode';
-			readonly node: string;
-			readonly label?: string;
-			readonly settings?: Readonly<Record<string, unknown>>;
-			readonly inputs?: Readonly<Record<string, unknown>>;
 	  }
 	| { readonly op: 'removeNode'; readonly node: string }
 	| { readonly op: 'addWire'; readonly from: string; readonly to: string }
@@ -31,15 +23,9 @@ export type ParsedEdits =
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const OPS = [
-	'addNode',
-	'updateNode',
-	'removeNode',
-	'addWire',
-	'removeWire',
-] as const;
+const OPS = ['addNode', 'removeNode', 'addWire', 'removeWire'] as const;
 
-type Field = 'string' | 'record' | 'position';
+type Field = 'string' | 'position';
 
 const FIELDS: Readonly<
 	Record<
@@ -53,15 +39,7 @@ const FIELDS: Readonly<
 		ref: { kind: 'string', required: true },
 		type: { kind: 'string', required: true },
 		label: { kind: 'string', required: false },
-		settings: { kind: 'record', required: false },
-		inputs: { kind: 'record', required: false },
 		position: { kind: 'position', required: false },
-	},
-	updateNode: {
-		node: { kind: 'string', required: true },
-		label: { kind: 'string', required: false },
-		settings: { kind: 'record', required: false },
-		inputs: { kind: 'record', required: false },
 	},
 	removeNode: { node: { kind: 'string', required: true } },
 	addWire: {
@@ -78,8 +56,6 @@ const fitsKind = (value: unknown, kind: Field): boolean => {
 	switch (kind) {
 		case 'string':
 			return typeof value === 'string' && value.trim().length > 0;
-		case 'record':
-			return isRecord(value);
 		case 'position':
 			return (
 				isRecord(value) &&
@@ -91,17 +67,27 @@ const fitsKind = (value: unknown, kind: Field): boolean => {
 
 const KIND_TEXT: Readonly<Record<Field, string>> = {
 	string: 'a non-empty string',
-	record: 'an object',
 	position: 'an object { x: number, y: number }',
 };
 
 const isOp = (value: unknown): value is (typeof OPS)[number] =>
 	typeof value === 'string' && (OPS as readonly string[]).includes(value);
 
+/** Settings and input values have their own tool; say so instead of "no field". */
+const MOVED_FIELDS = new Set(['settings', 'inputs']);
+
 const checkEdit = (raw: unknown, index: number): readonly string[] => {
 	const at = `edits[${index}]`;
 
-	if (!isRecord(raw) || !isOp(raw['op'])) {
+	if (!isRecord(raw) || raw['op'] === 'updateNode') {
+		return isRecord(raw)
+			? [
+					`${at}: updateNode is gone. Change a node's label, settings and input values with edit_node.`,
+				]
+			: [`${at}: needs "op", one of ${OPS.join(', ')}.`];
+	}
+
+	if (!isOp(raw['op'])) {
 		return [`${at}: needs "op", one of ${OPS.join(', ')}.`];
 	}
 
@@ -109,9 +95,10 @@ const checkEdit = (raw: unknown, index: number): readonly string[] => {
 	const fields = FIELDS[op];
 	const unknown = Object.keys(raw)
 		.filter((key) => key !== 'op' && !(key in fields))
-		.map(
-			(key) =>
-				`${at}: ${op} has no field "${key}". Fields: ${Object.keys(fields).join(', ')}.`,
+		.map((key) =>
+			MOVED_FIELDS.has(key)
+				? `${at}: set "${key}" with edit_node after the node exists.`
+				: `${at}: ${op} has no field "${key}". Fields: ${Object.keys(fields).join(', ')}.`,
 		);
 	const invalid = Object.entries(fields).flatMap(([key, spec]) =>
 		raw[key] === undefined

@@ -6,27 +6,9 @@ import {
 } from '@angular/core';
 import type {
 	ToolPermissionDecision,
-	ToolPermissionsMap,
+	ToolPermissionTableRow,
 } from '@langflower/common-nodes/ai/llm-role-preset';
-import {
-	clampToolPermissionForUi,
-	isHarnessToolAlwaysDenied,
-	LLM_CONTROL_TOOL_IDS,
-	toolFloorDecisionForUi,
-	validNodePermissionOptionsForUi,
-	type ProjectPermissionConfig,
-} from '@langflower/common-nodes/ai/llm-role-preset';
-import type { InlineSelectOption } from '@langflower/node-sdk';
 import { LfHoverTipComponent } from '../../../components/lf-hover-tip.component';
-
-export type ToolPermissionTableRow = {
-	readonly toolId: string;
-	readonly title: string;
-	/** What the agent is told this tool does; absent when none is known. */
-	readonly description?: string;
-	readonly decision: ToolPermissionDecision;
-	readonly options: readonly ToolPermissionDecision[];
-};
 
 const ALL_DECISIONS: readonly ToolPermissionDecision[] = [
 	'deny',
@@ -38,50 +20,6 @@ const DECISION_ACCENT: Readonly<Record<ToolPermissionDecision, string>> = {
 	deny: 'accent-rose-600',
 	ask: 'accent-amber-500',
 	allow: 'accent-emerald-600',
-};
-
-export const buildToolPermissionTableRows = (
-	toolOptions: readonly InlineSelectOption[],
-	toolPermissions: ToolPermissionsMap,
-	projectPermission: ProjectPermissionConfig | undefined,
-): readonly ToolPermissionTableRow[] => {
-	const rows: ToolPermissionTableRow[] = [];
-
-	for (const option of toolOptions) {
-		const toolId = String(option.value);
-
-		if (isHarnessToolAlwaysDenied(projectPermission, toolId)) {
-			continue;
-		}
-
-		const floor = toolFloorDecisionForUi(projectPermission, toolId);
-		const options = validNodePermissionOptionsForUi(floor);
-
-		if (options.length === 0) {
-			continue;
-		}
-
-		// Control tools (handover, skill) are off unless set; the rest default on.
-		const raw =
-			toolPermissions[toolId] ??
-			((LLM_CONTROL_TOOL_IDS as readonly string[]).includes(toolId)
-				? 'deny'
-				: 'allow');
-		const decision = clampToolPermissionForUi(floor, raw);
-
-		rows.push({
-			toolId,
-			title: option.title ?? toolId,
-			...(option.description !== undefined &&
-			option.description.trim().length > 0
-				? { description: option.description }
-				: {}),
-			decision,
-			options,
-		});
-	}
-
-	return rows;
 };
 
 @Component({

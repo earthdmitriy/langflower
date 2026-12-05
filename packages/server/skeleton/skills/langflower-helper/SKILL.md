@@ -395,13 +395,21 @@ These four are **not** the same thing.
   **`arrange_canvas`** (no args): lays out every node on the canvas like the
   Arrange button (positions only; works during a run too).
 - **Can:** Edit any workflow of the project, or create one, with the same
-  node: **`list_workflows`**, **`read_workflow`** `{ workflow? }`,
-  **`describe_node_types`** `{ types? }` and **`edit_workflow`**
-  `{ workflow?, edits }` (`addNode` / `updateNode` / `removeNode` / `addWire` /
-  `removeWire`; settings and input values too, such as an MCP `command`).
-  Every edit is checked first: if one fails, nothing changes and each failure
-  says why. The open workflow changes on every tab, arranges and zooms to fit,
-  and stays unsaved until the user saves. Another workflow is saved to its file.
+  node: **`list_workflows`**, **`read_workflow`** `{ workflow? }` (nodes and
+  wires), **`describe_node_types`** `{ types?, parts? }` (full detail of a
+  palette type: description, inputs, outputs, settings with allowed values) and
+  **`edit_workflow`** `{ workflow?, edits }` for the topology (`addNode` /
+  `removeNode` / `addWire` / `removeWire`). Every edit is checked first: if one
+  fails, nothing changes and each failure says why. The open workflow changes
+  on every tab, arranges and zooms to fit, and stays unsaved until the user
+  saves. Another workflow is saved to its file.
+- **Can:** Read and change one node as the inspector does: **`read_node`**
+  `{ workflow?, node }` shows every setting (value or default, allowed values,
+  configured models, a permission per wired tool) and every input that takes a
+  value; **`edit_node`** `{ workflow?, node, label?, settings?, inputs? }`
+  changes only what it is given, such as an agent's model, role preset, tool
+  permissions (`{ "tool": "allow" }`) or system prompt, or an MCP `command`.
+  A wired input takes no value.
 - **Can:** Try a compiled custom node on its own with **`try_node`**
   `{ nodeType, inputs?, settings?, timeoutSeconds? }`: it runs once beside any
   run, with the project's run context, and returns what each output gave or the
@@ -412,15 +420,19 @@ These four are **not** the same thing.
   stays as it is: a value node → the gate → previews (it runs once, when
   added), or a Loop handle: `task` → gate → `taskResult`, then the handle's
   `tool` → agent `tools` in a second edit, so the agent runs the gate by
-  calling the tool. A new wire from an existing output carries only values
-  that arrive after the edit. It may also add a self-contained tool
-  pack, wire or unwire agent `tools` (callable from the agent's next step; in
-  an edit of their own), and change settings (they apply at the next start).
-  On the canvas, **Unlock live edit** (lock button) still allows only tool
-  packs and tool wires.
+  calling the tool. A new wire gets its source's current value at once, so a
+  gate wired from an existing output checks what is already there. It may also add a self-contained tool
+  pack, and wire or unwire agent `tools` (callable from the agent's next step;
+  in an edit of their own). `edit_node` works during a run too: a label or an
+  input value takes effect now (the node gets the new value as its next one,
+  so set a new value node's value, then wire it), and settings apply at the
+  next start.
+  On the canvas, **Unlock live edit** (lock button) allows tool packs, tool
+  wires, input values and labels (on the node and in the inspector); other
+  settings stay locked during a run.
 - **Cannot:** Change any workflow without Langflower Tools wired, or, during a
-  run: remove or rename nodes, change input values, or rewire paired inputs
-  (`combine` / `zip`) and router lanes.
+  run: remove nodes, or rewire paired inputs (`combine` / `zip`) and router
+  lanes.
 - **Can:** First-run `langflower.jsonc` seeds `permission` allow-all (project
   **floor**). Inspector **Tool permissions** table (`tool` / `deny` / `ask` /
   `allow`) sets per-agent `toolPermissions` (cannot loosen past floor). Presets

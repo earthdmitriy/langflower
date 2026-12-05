@@ -218,7 +218,7 @@ const FIT_TO_NODES_PADDING_PX = 24;
 							[tip]="
 								liveEdit.unlocked()
 									? 'Lock live edit'
-									: 'Unlock live edit: add tool nodes and connect or disconnect agent tools while running'
+									: 'Unlock live edit: add and connect agent tools, rename nodes and change input values while running'
 							"
 							side="top"
 							align="center"

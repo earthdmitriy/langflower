@@ -11,6 +11,7 @@ import {
 	type RuntimeGraphChange,
 	type RuntimeGraphEdit,
 	type RuntimeGraphEditResult,
+	type RuntimeNode,
 	type RuntimeSeedPortValue,
 } from '@langflower/runtime';
 import type {
@@ -211,6 +212,93 @@ export const normalizeEditorUpdateNodePayload = (
 	};
 };
 
+type NodeInput = RuntimeNode['inputs'][string];
+
+/**
+ * Connect one input to its saved value, or to the type's default when none is
+ * saved. Building a node and changing a value later take this one path: a new
+ * value is a new source for the same input, so the node is not rebuilt and a
+ * running node gets it as its next value.
+ */
+const connectInputValue = (
+	input: NodeInput,
+	config: ReactiveNodeDefinition['inputsConfigs'][number],
+	inputs: WorkflowNodePersisted['inputs'],
+): void => {
+	if (typeof config.portId !== 'string') {
+		return;
+	}
+
+	// HITL ports stay inactive until `pushIntoInput` (composer Start /
+	// reply). Connecting a persisted Chat Input message here would
+	// double-emit when cold-start does startNode + pushIntoInput.
+	if (config.hitl !== undefined) {
+		return;
+	}
+
+	// ADR-028: persisted inputs are overrides only. Missing keys get the
+	// *current* definition defaultValue (not a baked copy from disk).
+	if (Object.hasOwn(inputs, config.portId)) {
+		input.connect(of(inputs[config.portId]));
+		return;
+	}
+
+	// `connect(of(null))` emits raw `null` and breaks @rx-evo
+	// `isSuccess` (reads `.state` on null). Leave null-default ports
+	// inactive; they are not part of LLM inventory `combineInputs`.
+	if (config.defaultValue === undefined || config.defaultValue === null) {
+		input.disconnect();
+		return;
+	}
+
+	input.connect(of(config.defaultValue));
+};
+
+/**
+ * Connect the inputs whose saved values changed, on the node already in the
+ * graph. A wired input keeps its wire.
+ */
+const connectChangedInputValues = (
+	session: LangflowerSession,
+	before: WorkflowNodePersisted,
+	after: WorkflowNodePersisted,
+	resolveDefinition: ResolveNodeDefinition,
+): void => {
+	const node = session.runtime.editor.getNode(after.id as NodeId);
+	const definition = resolveDefinition(after);
+
+	if (node === false || definition === undefined) {
+		return;
+	}
+
+	const wired = new Set(
+		session.runtime.editor
+			.getEdges()
+			.filter((edge) => edge.toNodeId === after.id)
+			.map((edge) => edge.toPort[0]),
+	);
+
+	definition.inputsConfigs
+		.filter(
+			(config) =>
+				typeof config.portId === 'string' &&
+				!wired.has(config.portId) &&
+				!sameJson(
+					before.inputs[config.portId],
+					after.inputs[config.portId],
+				),
+		)
+		.forEach((config) => {
+			const input =
+				typeof config.portId === 'string'
+					? node.inputs[config.portId]
+					: undefined;
+			if (input !== undefined) {
+				connectInputValue(input, config, after.inputs);
+			}
+		});
+};
+
 export const materializeRuntimeNode = (
 	node: WorkflowNodePersisted,
 	resolveDefinition: ResolveNodeDefinition,
@@ -223,43 +311,15 @@ export const materializeRuntimeNode = (
 
 	const instance = definition.getInstance();
 
-	// ADR-028: persisted inputs are overrides only. Missing keys get the
-	// *current* definition defaultValue (not a baked copy from disk).
 	for (const config of definition.inputsConfigs) {
-		if (typeof config.portId !== 'string') {
-			continue;
+		const input =
+			typeof config.portId === 'string'
+				? instance.inputs[config.portId]
+				: undefined;
+
+		if (input !== undefined) {
+			connectInputValue(input, config, node.inputs);
 		}
-
-		const input = instance.inputs[config.portId];
-
-		if (input === undefined) {
-			continue;
-		}
-
-		// HITL ports stay inactive until `pushIntoInput` (composer Start /
-		// reply). Connecting a persisted Chat Input message here would
-		// double-emit when cold-start does startNode + pushIntoInput.
-		if (config.hitl !== undefined) {
-			continue;
-		}
-
-		if (Object.hasOwn(node.inputs, config.portId)) {
-			input.connect(of(node.inputs[config.portId]));
-			continue;
-		}
-
-		if (config.defaultValue === undefined) {
-			continue;
-		}
-
-		// `connect(of(null))` emits raw `null` and breaks @rx-evo
-		// `isSuccess` (reads `.state` on null). Leave null-default ports
-		// inactive; they are not part of LLM inventory `combineInputs`.
-		if (config.defaultValue === null) {
-			continue;
-		}
-
-		input.connect(of(config.defaultValue));
 	}
 
 	return {
@@ -347,7 +407,10 @@ export const isRunActive = (session: LangflowerSession): boolean =>
 export type SessionGraphEdit = {
 	/** New nodes as saved; their ids are kept. */
 	readonly addNodes?: readonly WorkflowNodePersisted[];
-	/** Changed saved nodes. `rebind` swaps the runtime instance (inputs changed). */
+	/**
+	 * Changed saved nodes. Changed input values connect to the node in place;
+	 * `rebind` swaps the runtime instance (a new build of the node type).
+	 */
 	readonly updateNodes?: readonly {
 		readonly node: WorkflowNodePersisted;
 		readonly rebind: boolean;
@@ -427,19 +490,11 @@ const runRoute = (
 	];
 
 	if (
-		(edit.updateNodes ?? []).some(({ node, rebind }) => {
-			const before = saved.get(node.id);
-			return (
-				rebind ||
-				before === undefined ||
-				!sameJson(before.ui, node.ui) ||
-				!sameJson(before.inputs, node.inputs)
-			);
-		})
+		(edit.updateNodes ?? []).some(
+			({ node, rebind }) => rebind || !saved.has(node.id),
+		)
 	) {
-		return refuse(
-			'While the workflow runs, only settings can change; they apply at the next start.',
-		);
+		return refuse('Nodes cannot be rebuilt while the workflow runs.');
 	}
 
 	if (!touchesGraph(edit)) {
@@ -595,10 +650,26 @@ export const applySessionGraphEdit = (
 		return applied;
 	}
 
-	// 3. Saved workflow follows the editor, when anything changed
 	const savedById = new Map(
 		active.graph.nodes.map((node) => [node.id, node] as const),
 	);
+
+	// 3. Changed input values: new sources for the same inputs
+	(edit.updateNodes ?? [])
+		.filter(({ rebind }) => !rebind)
+		.forEach(({ node }) => {
+			const before = savedById.get(node.id);
+			if (before !== undefined && !sameJson(before.inputs, node.inputs)) {
+				connectChangedInputValues(
+					session,
+					before,
+					node,
+					resolveDefinition,
+				);
+			}
+		});
+
+	// 4. Saved workflow follows the editor, when anything changed
 	const added = edit.addNodes ?? [];
 	const updated = (edit.updateNodes ?? [])
 		.map(({ node }) => node)
@@ -749,60 +820,77 @@ export const applyEditorPaste = (
 };
 
 /**
+ * A saved node with the payload's position, size, label, settings and input
+ * values. Number and boolean values given as text are converted.
+ */
+export const patchPersistedNode = (
+	existing: WorkflowNodePersisted,
+	payload: EditorUpdateNodeRequestedPayload,
+	resolveDefinition: ResolveNodeDefinition,
+): WorkflowNodePersisted => ({
+	...patchPersistedNodeUi(existing, payload),
+	...(payload.params !== undefined
+		? {
+				params: normalizeNodeParams(
+					existing.type,
+					payload.params,
+					resolveDefinition,
+					existing,
+				),
+			}
+		: {}),
+	...(payload.inputs !== undefined
+		? {
+				inputs: normalizeNodeInputs(
+					existing.type,
+					payload.inputs,
+					resolveDefinition,
+					existing,
+				),
+			}
+		: {}),
+});
+
+/**
  * Composer: patch saved fields → one edit; changed input values swap the
  * node's runtime instance. Session document owns payload fields
  * (params/inputs/ui); the editor owns topology. During a run only settings
- * change, and they take effect at the next start.
+ * change, and they take effect at the next start. The inspector and
+ * `edit_node` both come here.
  */
 export const applyEditorUpdateNode = (
 	session: LangflowerSession,
 	payload: EditorUpdateNodeRequestedPayload,
 	resolveDefinition: ResolveNodeDefinition,
-): WorkflowNodePersisted[] => {
-	if (!hasUpdateNodeFields(payload)) {
-		return [];
-	}
-
+): SessionGraphEditResult => {
 	const existing = session.activeWorkflow?.graph.nodes.find(
 		(node) => node.id === payload.nodeId,
 	);
 
 	if (existing === undefined) {
-		return [];
+		return { ok: false, reason: `No node ${payload.nodeId}.` };
 	}
 
-	const patched = patchPersistedNodeUi(existing, payload);
-	const node: WorkflowNodePersisted = {
-		...patched,
-		...(payload.params !== undefined
-			? {
-					params: normalizeNodeParams(
-						existing.type,
-						payload.params,
-						resolveDefinition,
-						existing,
-					),
-				}
-			: {}),
-		...(payload.inputs !== undefined
-			? {
-					inputs: normalizeNodeInputs(
-						existing.type,
-						payload.inputs,
-						resolveDefinition,
-						existing,
-					),
-				}
-			: {}),
-	};
+	if (!hasUpdateNodeFields(payload)) {
+		return { ok: false, reason: 'Nothing to change.' };
+	}
 
-	const result = applySessionGraphEdit(
+	return applySessionGraphEdit(
 		session,
-		{ updateNodes: [{ node, rebind: payload.inputs !== undefined }] },
+		{
+			updateNodes: [
+				{
+					node: patchPersistedNode(
+						existing,
+						payload,
+						resolveDefinition,
+					),
+					rebind: false,
+				},
+			],
+		},
 		resolveDefinition,
 	);
-
-	return result.ok ? [node] : [];
 };
 
 /**

@@ -29,8 +29,9 @@ You help the user **author valid Langflower workflow JSON** under
 - Recompile is opt-in: wire `common-langflower-tools` `tools` → agent
   `tools`. Do **not** add that pack to every agent unless the user wants
   `compile_custom_nodes`. It also has `arrange_canvas`, `list_workflows`,
-  `read_workflow`, `describe_node_types`, `edit_workflow` and `try_node`. With them, edit
-  workflows through `edit_workflow` instead of writing JSON. Do not invent
+  `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node` and `try_node`. With them, edit
+  workflows through `edit_workflow` (topology) and `edit_node` (settings and
+  input values) instead of writing JSON. Do not invent
   other editor tools.
 
 ## On-disk shape

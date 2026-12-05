@@ -626,10 +626,9 @@ export type RuntimeRunnerApi = {
 	}): RunId | false;
 
 	/**
-	 * Change the graph of the active run and its wiring together. New wires
-	 * from outputs already in the run carry only values that arrive after the
-	 * edit, so no node gets an old value again; wires from new nodes carry
-	 * everything. A `single` input switches to its new source; a `merge`
+	 * Change the graph of the active run and its wiring together. A new wire
+	 * gets its source's last value, then new ones, as on start; inputs that
+	 * already had a wire get no repeat. A `single` input switches to its new source; a `merge`
 	 * input is rebuilt from its sources. New nodes get their seeds and input
 	 * defaults after their wires, as on start.
 	 *

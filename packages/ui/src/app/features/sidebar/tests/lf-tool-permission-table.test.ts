@@ -6,10 +6,8 @@ import {
 	platformBrowserTesting,
 } from '@angular/platform-browser/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-	LfToolPermissionTableComponent,
-	type ToolPermissionTableRow,
-} from '../components/lf-tool-permission-table.component';
+import type { ToolPermissionTableRow } from '@langflower/common-nodes/ai/llm-role-preset';
+import { LfToolPermissionTableComponent } from '../components/lf-tool-permission-table.component';
 
 const rows: readonly ToolPermissionTableRow[] = [
 	{

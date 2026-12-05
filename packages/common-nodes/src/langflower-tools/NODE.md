@@ -17,22 +17,27 @@ for bus RPC. Other packs keep `defineToolRegistrations` (agent `toolCtx`);
 do not put that peek in the author SDK factory.
 
 Tools: `compile_custom_nodes`, `arrange_canvas`, `list_workflows`,
-`read_workflow`, `describe_node_types` and `edit_workflow`. The wire is the
+`read_workflow`, `describe_node_types`, `edit_workflow`, `read_node` and
+`edit_node`. The wire is the
 user's consent: an agent without this node cannot change any workflow. There is
 no other permission.
 
 The workflow tools are direct server calls (`workflow.list`, `workflow.read`,
-`nodeTypes.describe`, `workflow.edit` on the Langflower Tools RPC); they answer
+`nodeTypes.describe`, `workflow.edit`, `node.read`, `node.edit` on the
+Langflower Tools RPC); they answer
 with text for the agent, prefixed `{ ok: false }` on failure.
 
 - `list_workflows` — name, id, and which workflow is open or running.
-- `read_workflow({ workflow? })` — nodes with settings and inputs (the caller
-  marked "(you)") and wires as `node.port → node.port`.
-- `describe_node_types({ types? })` — one line per type; with `types`, ports
-  with wire types and settings with defaults and options.
+- `read_workflow({ workflow? })` — the topology: nodes as id, type and label
+  (the caller marked "(you)") and wires as `node.port → node.port`.
+- `describe_node_types({ types?, parts? })` — one line per type; with `types`,
+  the full description, input ports (wire type, inline value kind, default,
+  options), output ports and settings (default, options the project resolves);
+  `parts` picks some of `description` / `inputs` / `outputs` / `settings`.
 - `edit_workflow({ workflow?, edits })` — `workflow` is `"current"` (default), an
-  id or name, or `{ "create": "Name" }`. `edits` are `addNode` / `updateNode` /
-  `removeNode` / `addWire` / `removeWire`; nodes are named by id, label, or the
+  id or name, or `{ "create": "Name" }`. `edits` are topology only: `addNode`
+  (`ref`, `type`, `label?`, `position?`) / `removeNode` / `addWire` /
+  `removeWire`; nodes are named by id, label, or the
   `ref` of a node added earlier in the batch, wire ends as `"node.port"`. Every
   edit is checked on a scratch copy first; if one fails, nothing changes and
   each failure has its reason. A workflow that is not open is written to its
@@ -43,9 +48,19 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   node → gate → previews, or a loop handle the agent calls to run the gate);
   a **self-contained tool pack** (`defineToolRegistrations`: no inputs, settings
   or host access) and wiring or unwiring agent `tools` (callable from the
-  agent's next step; tool wires go in an edit of their own); and settings (they
-  apply at the next start). Removing or renaming nodes and changing input
-  values wait for the run to stop.
+  agent's next step; tool wires go in an edit of their own). Removing nodes
+  waits for the run to stop.
+- `read_node({ workflow?, node })` — one node as the inspector shows it: each
+  `uiSchema` setting (value or default, options, configured models), the tool
+  permission table (a decision per wired tool) and each input that takes a
+  value (value or default, options, or the wire that feeds it).
+- `edit_node({ workflow?, node, label?, settings?, inputs? })` — the inspector
+  edit path (`applyEditorUpdateNode`) for the open workflow, the file for
+  others. Only the fields passed change: `rolePreset` applies the preset's
+  params first, `toolPermissions` merges `{ toolId: decision }` into the table.
+  Values are checked against options; wired inputs take no value. During a run
+  settings apply at the next start; labels and input values change now (the
+  input is connected to the new value, the node is not rebuilt).
 
 `try_node({ nodeType, inputs?, settings?, timeoutSeconds? })` (`node.try`) runs
 one compiled **custom** node once, off the canvas and beside any run. The server

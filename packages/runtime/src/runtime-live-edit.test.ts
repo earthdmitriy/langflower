@@ -195,7 +195,7 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		});
 	});
 
-	it('a node wired to a live output gets only values from now on', async () => {
+	it('a node wired to a live output gets its last value, then new ones; the old consumer gets no repeat', async () => {
 		const source = createPushableTestNode({ nodeId: 'src' });
 		await run(
 			[source.node, createPreviewTestNode({ nodeId: 'first' })],
@@ -203,6 +203,7 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		);
 		source.next('v1');
 		const addedIn = portValues(harness, 'in', 'added', 'text');
+		const firstIn = portValues(harness, 'in', 'first', 'text');
 		const sourceOut = portValues(harness, 'out', 'src', 'value');
 
 		const result = harness.runner.applyLiveEdit({
@@ -213,11 +214,11 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		await tick();
 
 		expect(result.ok).toBe(true);
-		expect(addedIn.values).toEqual(['v2']);
+		expect(addedIn.values).toEqual(['v1', 'v2']);
+		expect(firstIn.values).toEqual(['v2']);
 		// The source's telemetry names both wires now.
 		expect(sourceOut.edgeIds.at(-1)).toHaveLength(2);
-		addedIn.stop();
-		sourceOut.stop();
+		[addedIn, firstIn, sourceOut].forEach((log) => log.stop());
 	});
 
 	it('a branch of new nodes gets the first value of its new source', async () => {
@@ -241,7 +242,7 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		showIn.stop();
 	});
 
-	it('inserting a gate before an input: no repeat, only gated values pass', async () => {
+	it('inserting a gate before an input: it checks the last value, then only gated values pass', async () => {
 		const agent = createPushableTestNode({ nodeId: 'agent' });
 		await run(
 			[agent.node, createPreviewTestNode({ nodeId: 'next' })],
@@ -267,7 +268,7 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		nextIn.stop();
 	});
 
-	it("a gate's fail joins a merge input without repeating the others", async () => {
+	it("a gate's fail joins a merge input with its value; the others do not repeat", async () => {
 		const agent = createPushableTestNode({ nodeId: 'agent' });
 		const user = createPushableTestNode({ nodeId: 'user' });
 		await run(
@@ -280,6 +281,7 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		);
 		const feedbackIn = portValues(harness, 'in', 'feedback', 'values');
 		user.next('user-1');
+		agent.next('answer-0 bad');
 
 		const result = harness.runner.applyLiveEdit({
 			addNodes: [{ node: createGateNode('gate') }],
@@ -296,6 +298,7 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		expect(result.ok).toBe(true);
 		expect(feedbackIn.values).toEqual([
 			'user-1',
+			'rejected: answer-0 bad',
 			'rejected: answer bad',
 			'user-2',
 		]);

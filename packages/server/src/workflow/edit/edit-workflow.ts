@@ -145,13 +145,11 @@ export const resolveWorkflow = async (
 		: { ok: false, message: loaded.message };
 };
 
-const sameJson = (left: unknown, right: unknown): boolean =>
-	JSON.stringify(left) === JSON.stringify(right);
-
 /**
- * The checked graph as one edit of the open one. Ids carry over, so new nodes
- * and wires keep the ids the planner gave them. A removed node loses its wires
- * first, so the planner's own splices arrive as added wires.
+ * The checked graph as one edit of the open one: topology only, so nodes come
+ * and go but do not change. Ids carry over, so new nodes and wires keep the ids
+ * the planner gave them. A removed node loses its wires first, so the
+ * planner's own splices arrive as added wires.
  */
 const editToReach = (
 	before: WorkflowPersistedGraph,
@@ -164,12 +162,6 @@ const editToReach = (
 
 	return {
 		addNodes: after.nodes.filter((node) => !beforeNodes.has(node.id)),
-		updateNodes: after.nodes.flatMap((node) => {
-			const old = beforeNodes.get(node.id);
-			return old === undefined || sameJson(old, node)
-				? []
-				: [{ node, rebind: !sameJson(old.inputs, node.inputs) }];
-		}),
 		removeNodes: before.nodes
 			.filter((node) => !afterNodeIds.has(node.id))
 			.map((node) => node.id as NodeId),

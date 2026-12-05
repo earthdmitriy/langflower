@@ -17,7 +17,6 @@ import {
 	materializeRuntimeNode,
 } from '../apply-editor-mutation.js';
 import type { ResolveNodeDefinition } from '../workflow-document.js';
-import { prunePersistedInputs } from '../workflow-persisted-inputs.js';
 import type { WorkflowEdit } from './workflow-edit.js';
 
 /** Where a batch lands: a file, the open workflow, or the running one. */
@@ -35,7 +34,7 @@ export type PlannedEdit = { readonly summary: string } & (
 			readonly nodeId: string;
 			readonly ref: string;
 	  }
-	| { readonly op: 'updateNode' | 'removeNode' | 'addWire' | 'removeWire' }
+	| { readonly op: 'removeNode' | 'addWire' | 'removeWire' }
 );
 
 export type EditPlan =
@@ -47,7 +46,7 @@ export type EditPlan =
 	| { readonly ok: false; readonly errors: readonly string[] };
 
 const RUN_HINT =
-	'During a run you can add nodes and wires, such as a gate after an agent response, connect or disconnect agent tools (in an edit of their own), and change settings (they apply at the next start). Removing nodes, renaming them and changing input values need the run stopped.';
+	'During a run you can add nodes and wires, such as a gate beside an agent loop, and connect or disconnect agent tools (in an edit of their own). Removing nodes needs the run stopped. Settings and input values change with edit_node.';
 
 const NEW_NODE_GAP_X = 320;
 const NEW_NODE_GAP_Y = 160;
@@ -71,118 +70,6 @@ const inputPortsOf = (definition: ReactiveNodeDefinition): string[] => [
 	),
 	...Object.keys(definition.bypassPorts),
 ];
-
-const sameJson = (left: unknown, right: unknown): boolean =>
-	JSON.stringify(left) === JSON.stringify(right);
-
-type Choice = { readonly title: string; readonly value: unknown };
-
-/** `undefined` when the value fits; otherwise what is allowed. */
-const checkValue = (
-	kind: string | undefined,
-	value: unknown,
-	options: readonly Choice[] | undefined,
-	limits: { readonly min?: number; readonly max?: number },
-): string | undefined => {
-	if (options !== undefined && options.length > 0) {
-		return options.some((option) => sameJson(option.value, value))
-			? undefined
-			: `one of ${options.map((option) => JSON.stringify(option.value)).join(', ')}`;
-	}
-
-	switch (kind) {
-		case 'number':
-			return typeof value !== 'number'
-				? 'a number'
-				: limits.min !== undefined && value < limits.min
-					? `a number ≥ ${limits.min}`
-					: limits.max !== undefined && value > limits.max
-						? `a number ≤ ${limits.max}`
-						: undefined;
-		case 'boolean':
-			return typeof value === 'boolean' ? undefined : 'true or false';
-		case 'string':
-		case 'text':
-		case 'text-multiline':
-		case 'markdown':
-		case 'url':
-		case 'file-path':
-			return typeof value === 'string' ? undefined : 'a string';
-		default:
-			return undefined;
-	}
-};
-
-export const checkSettings = (
-	at: string,
-	definition: ReactiveNodeDefinition,
-	settings: Readonly<Record<string, unknown>>,
-): string[] => {
-	const fields = new Map(
-		definition.uiSchema.map((item) => [item.field, item]),
-	);
-
-	return Object.entries(settings).flatMap(([field, value]) => {
-		const item = fields.get(field);
-
-		if (item === undefined) {
-			return [
-				`${at}: ${definition.type} has no setting "${field}". Settings: ${list([...fields.keys()])}.`,
-			];
-		}
-
-		// Options read from the project at run time cannot be listed here.
-		const allowed = checkValue(
-			item.type,
-			value,
-			item.optionsSource === undefined ? item.options : undefined,
-			item,
-		);
-
-		return allowed === undefined
-			? []
-			: [`${at}: setting "${field}" must be ${allowed}.`];
-	});
-};
-
-const inlineKind = (
-	inline: unknown,
-):
-	| {
-			readonly kind: string;
-			readonly options?: readonly Choice[];
-			readonly min?: number;
-			readonly max?: number;
-	  }
-	| undefined => {
-	if (typeof inline === 'string') {
-		return inline.startsWith('preview') ? undefined : { kind: inline };
-	}
-
-	if (typeof inline !== 'object' || inline === null || !('type' in inline)) {
-		return undefined;
-	}
-
-	const kind = String(inline.type);
-
-	return kind.startsWith('preview')
-		? undefined
-		: {
-				kind,
-				...('options' in inline && Array.isArray(inline.options)
-					? { options: inline.options.filter(isChoice) }
-					: {}),
-				...('min' in inline && typeof inline.min === 'number'
-					? { min: inline.min }
-					: {}),
-				...('max' in inline && typeof inline.max === 'number'
-					? { max: inline.max }
-					: {}),
-			};
-};
-
-const isChoice = (value: unknown): value is Choice =>
-	typeof value === 'object' && value !== null && 'value' in value;
 
 /**
  * Check every edit of a batch on a scratch copy of the graph, with the same
@@ -305,50 +192,6 @@ export const planWorkflowEdits = (options: {
 		errors.push(`${at}: ${what} is not possible while the workflow runs.`);
 	};
 
-	const checkInputs = (
-		at: string,
-		node: { readonly id: string; readonly type: string },
-		definition: ReactiveNodeDefinition,
-		inputs: Readonly<Record<string, unknown>>,
-	): string[] =>
-		Object.entries(inputs).flatMap(([port, value]) => {
-			const config = definition.inputsConfigs.find(
-				(item) => item.portId === port,
-			);
-			const editable = inlineKind(config?.inline);
-
-			if (config === undefined || editable === undefined) {
-				const valued = definition.inputsConfigs.flatMap((item) =>
-					typeof item.portId === 'string' &&
-					inlineKind(item.inline) !== undefined
-						? [item.portId]
-						: [],
-				);
-				return [
-					`${at}: ${node.type} has no input "${port}" that takes a value. Inputs with a value: ${list(valued)}. Other inputs take wires.`,
-				];
-			}
-
-			const wired = wiresInto(node.id, port)[0];
-
-			if (wired !== undefined) {
-				return [
-					`${at}: input "${port}" gets its value from the wire ${wireText(wired)}. Remove the wire first.`,
-				];
-			}
-
-			const allowed = checkValue(
-				editable.kind === 'text' ? 'string' : editable.kind,
-				value,
-				editable.options,
-				editable,
-			);
-
-			return allowed === undefined
-				? []
-				: [`${at}: input "${port}" must be ${allowed}.`];
-		});
-
 	const newPosition = (): { readonly x: number; readonly y: number } => {
 		const positions = [...nodes.values()].map((node) => node.ui.position);
 		const x =
@@ -376,7 +219,7 @@ export const planWorkflowEdits = (options: {
 
 				const definition = resolveDefinition({
 					type: edit.type,
-					params: edit.settings ?? {},
+					params: {},
 				});
 
 				if (definition === undefined) {
@@ -386,30 +229,9 @@ export const planWorkflowEdits = (options: {
 					return;
 				}
 
-				const problems = [
-					...checkSettings(at, definition, edit.settings ?? {}),
-					...checkInputs(
-						at,
-						{ id: '', type: edit.type },
-						definition,
-						edit.inputs ?? {},
-					),
-				];
-
-				if (problems.length > 0) {
-					errors.push(...problems);
-					return;
-				}
-
 				const payload: EditorAddNodeRequestedPayload = {
 					type: edit.type,
 					position: edit.position ?? newPosition(),
-					...(edit.settings !== undefined
-						? { params: edit.settings }
-						: {}),
-					...(edit.inputs !== undefined
-						? { inputs: edit.inputs }
-						: {}),
 					...(edit.label !== undefined ? { label: edit.label } : {}),
 				};
 				const persisted = buildPersistedNode(definition, payload);
@@ -434,66 +256,6 @@ export const planWorkflowEdits = (options: {
 					nodeId: persisted.id,
 					ref: edit.ref,
 					summary: `added ${titleOf(persisted)} (${edit.type}) as "${edit.ref}"${running ? ' (live now)' : ''}`,
-				});
-				return;
-			}
-			case 'updateNode': {
-				const node = findNode(at, edit.node);
-				const definition =
-					node === undefined ? undefined : definitionOf(node);
-
-				if (node === undefined || definition === undefined) {
-					return;
-				}
-
-				if (running && edit.label !== undefined) {
-					refuseWhileRunning(at, 'renaming a node');
-					return;
-				}
-
-				if (running && edit.inputs !== undefined) {
-					refuseWhileRunning(at, 'changing input values');
-					return;
-				}
-
-				const problems = [
-					...checkSettings(at, definition, edit.settings ?? {}),
-					...checkInputs(at, node, definition, edit.inputs ?? {}),
-				];
-
-				if (problems.length > 0) {
-					errors.push(...problems);
-					return;
-				}
-
-				const params =
-					edit.settings === undefined
-						? undefined
-						: { ...node.params, ...edit.settings };
-				const inputs =
-					edit.inputs === undefined
-						? undefined
-						: prunePersistedInputs(
-								{ ...node.inputs, ...edit.inputs },
-								definition,
-							);
-				const label = edit.label?.trim();
-
-				nodes.set(node.id, {
-					...node,
-					...(params !== undefined ? { params } : {}),
-					...(inputs !== undefined ? { inputs } : {}),
-					...(label !== undefined
-						? { ui: { ...node.ui, label } }
-						: {}),
-				});
-				planned.push({
-					op: 'updateNode',
-					summary: `updated ${titleOf(node)}${
-						running && params !== undefined
-							? ' (settings apply at the next start)'
-							: ''
-					}`,
 				});
 				return;
 			}

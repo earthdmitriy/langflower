@@ -203,6 +203,8 @@ describe('common-langflower-tools', () => {
 				'read_workflow',
 				'describe_node_types',
 				'edit_workflow',
+				'read_node',
+				'edit_node',
 				'try_node',
 			]);
 			expect(
@@ -296,6 +298,18 @@ describe('common-langflower-tools', () => {
 				workflow: 'Other',
 				edits,
 			});
+		});
+
+		it('sends a node edit as is', async () => {
+			const request = vi.fn(async () => ({ ok: true, text: 'Changed' }));
+			const args = {
+				node: 'Writer',
+				settings: { model: 'gpt-x', toolPermissions: { shell: 'ask' } },
+			};
+
+			await call('edit_node', args, request);
+
+			expect(request).toHaveBeenCalledWith('node.edit', args);
 		});
 
 		it('passes the reason of a refusal on', async () => {

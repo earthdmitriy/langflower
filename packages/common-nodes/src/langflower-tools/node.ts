@@ -127,12 +127,16 @@ const WORKFLOW_PROPERTY = {
 
 const RECORD = { type: 'object', additionalProperties: true };
 
+const NODE_PROPERTY = {
+	type: 'string',
+	description: 'The node: its id, or its label when no other node has it.',
+};
+
 const EDIT_ITEM_SCHEMA = {
 	type: 'object',
 	description: [
 		'One edit. Fields by op:',
-		'- addNode: ref (name for later edits in this batch), type, label?, settings?, inputs?, position? { x, y }',
-		'- updateNode: node, label?, settings?, inputs?',
+		'- addNode: ref (name for later edits in this batch), type, label?, position? { x, y }',
 		'- removeNode: node',
 		'- addWire / removeWire: from "node.port" (an output), to "node.port" (an input)',
 		'A node is its id, its label, or the ref of a node added earlier in the batch.',
@@ -140,20 +144,12 @@ const EDIT_ITEM_SCHEMA = {
 	properties: {
 		op: {
 			type: 'string',
-			enum: [
-				'addNode',
-				'updateNode',
-				'removeNode',
-				'addWire',
-				'removeWire',
-			],
+			enum: ['addNode', 'removeNode', 'addWire', 'removeWire'],
 		},
 		ref: { type: 'string' },
 		type: { type: 'string' },
 		node: { type: 'string' },
 		label: { type: 'string' },
-		settings: RECORD,
-		inputs: RECORD,
 		position: {
 			type: 'object',
 			properties: { x: { type: 'number' }, y: { type: 'number' } },
@@ -241,7 +237,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'read_workflow',
 		description:
-			'Read a workflow: its nodes (id, type, label, settings, inputs; you are marked "(you)") and its wires as node.port → node.port.',
+			'Read the topology of a workflow: its nodes (id, type, label; you are marked "(you)") and its wires as node.port → node.port. Settings and input values of a node: read_node.',
 		inputSchema: {
 			type: 'object',
 			properties: { workflow: WORKFLOW_PROPERTY },
@@ -252,7 +248,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'describe_node_types',
 		description:
-			'Without types: one line per node type you can add. With types: their input and output ports with wire types, and their settings with defaults and allowed values.',
+			'Without types: one line per node type you can add. With types: the full description, input ports (wire type, whether it takes a value, default, allowed values), output ports, and settings (default, allowed values). Pass parts to get only some of these.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -260,6 +256,14 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 					type: 'array',
 					items: { type: 'string' },
 					description: 'Node types to describe in full.',
+				},
+				parts: {
+					type: 'array',
+					items: {
+						type: 'string',
+						enum: ['description', 'inputs', 'outputs', 'settings'],
+					},
+					description: 'Only these parts. Default: all of them.',
 				},
 			},
 			additionalProperties: false,
@@ -269,7 +273,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'edit_workflow',
 		description:
-			'Change any workflow of this project, or create one: add, update or remove nodes, add or remove wires, change settings. Every edit is checked first; if one fails, nothing changes and the reasons are returned. The open workflow changes on every open tab, is arranged and zoomed to fit, and stays unsaved until the user saves it. Other workflows are saved to their file. During a run you may add nodes and wires, which take effect now (for example a gate beside your loop with the user: a value node → the gate → previews, or a loop handle → the gate → back into the loop handle, which you then call as a tool); wire or unwire tools to agents in an edit of their own (callable from your next step); and change settings (they apply on the next start).',
+			'Change the topology of any workflow of this project, or create one: add or remove nodes, add or remove wires. The label, settings and input values of a node change with edit_node. Every edit is checked first; if one fails, nothing changes and the reasons are returned. The open workflow changes on every open tab, is arranged and zoomed to fit, and stays unsaved until the user saves it. Other workflows are saved to their file. During a run you may add nodes and wires, which take effect now (for example a gate beside your loop with the user: a value node → the gate → previews, or a loop handle → the gate → back into the loop handle, which you then call as a tool); and wire or unwire tools to agents in an edit of their own (callable from your next step). Removing nodes needs the run stopped.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -284,6 +288,42 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			additionalProperties: false,
 		},
 		handler: workflowToolHandler('workflow.edit'),
+	},
+	{
+		toolId: 'read_node',
+		description:
+			'Read one node of a workflow: every setting the inspector shows (value or default, allowed values, tool permissions per wired tool) and every input that takes a value (value or default, allowed values, and whether a wire feeds it instead).',
+		inputSchema: {
+			type: 'object',
+			properties: { workflow: WORKFLOW_PROPERTY, node: NODE_PROPERTY },
+			required: ['node'],
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('node.read'),
+	},
+	{
+		toolId: 'edit_node',
+		description:
+			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, settings apply at the next start and input values cannot change.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				workflow: WORKFLOW_PROPERTY,
+				node: NODE_PROPERTY,
+				label: { type: 'string' },
+				settings: {
+					...RECORD,
+					description: 'Setting → new value.',
+				},
+				inputs: {
+					...RECORD,
+					description: 'Input port → new value.',
+				},
+			},
+			required: ['node'],
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('node.edit'),
 	},
 	{
 		toolId: 'try_node',
@@ -329,7 +369,7 @@ export const langflowerToolsNode = defineReactiveNode({
 	displayName: 'Langflower Tools',
 	category: 'Tools',
 	description: `
-Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), read and edit any workflow of the project (also the open one while it runs), try a custom node on its own, and arrange the canvas (same as the canvas Arrange button).
+Wire this into an agent so it can recompile custom nodes from chat (same intent as Custom → **Update**), read and edit any workflow of the project (also the open one while it runs), read and change any node's settings and input values, try a custom node on its own, and arrange the canvas (same as the canvas Arrange button).
 
 Wiring this node is what lets an agent change workflows: without it, an agent cannot.
 

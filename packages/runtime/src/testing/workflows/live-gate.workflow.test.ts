@@ -179,7 +179,7 @@ describe('live gate workflow', () => {
 		harness.runner.dispose();
 	});
 
-	it('a gate inserted after the answer: no repeat, a rejection becomes feedback, the retry passes', async () => {
+	it('a gate inserted after the answer checks it at once: a rejection becomes feedback, the retry passes', async () => {
 		const started = await startAgentRun();
 		harness = started.harness;
 		const nextIn = portLog(harness, 'in', 'next', 'text');
@@ -189,20 +189,14 @@ describe('live gate workflow', () => {
 		started.ask('task-1');
 		await until(() => nextIn.values.length === 1);
 		const result = insertGate(harness, createGateNode('gate', passesRetry));
-		await tick();
-
-		// The last answer is not sent again through the new wires.
-		expect(result.ok).toBe(true);
-		expect(nextIn.values).toEqual(['Final: task-1']);
-		expect(feedbackIn.values).toEqual([]);
-
-		started.ask('task-2');
 		await until(() => nextIn.values.length === 2);
 
-		expect(feedbackIn.values).toEqual(['rejected by gate: Final: task-2']);
+		// The new wire shares the last answer, so the gate checks it now.
+		expect(result.ok).toBe(true);
+		expect(feedbackIn.values).toEqual(['rejected by gate: Final: task-1']);
 		expect(nextIn.values).toEqual([
 			'Final: task-1',
-			'Final: rejected by gate: Final: task-2',
+			'Final: rejected by gate: Final: task-1',
 		]);
 		// The work log names the gate wire, not the removed one.
 		const gateWire = edgeIdOf(harness, 'agent', 'gate');

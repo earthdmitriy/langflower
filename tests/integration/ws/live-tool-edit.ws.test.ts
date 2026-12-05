@@ -355,12 +355,30 @@ describe('live tool edits during a run (WS)', () => {
 							op: 'addNode',
 							ref: 'v',
 							type: 'common-string',
-							inputs: { value: 'build' },
+							label: 'Value',
 						},
-						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
+						{
+							op: 'addNode',
+							ref: 'gate',
+							type: GATE_TYPE,
+							label: 'Gate',
+						},
 						{ op: 'addNode', ref: 'show', type: 'common-preview' },
-						{ op: 'addWire', from: 'v.value', to: 'gate.trigger' },
 						{ op: 'addWire', from: 'gate.ok', to: 'show.input' },
+					],
+				}),
+				// A node added during the run takes its value now, as it is.
+				call('edit_node', {
+					node: 'Value',
+					inputs: { value: 'build' },
+				}),
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'addWire',
+							from: 'Value.value',
+							to: 'Gate.trigger',
+						},
 					],
 				}),
 				{ text: 'finished' },
@@ -372,7 +390,35 @@ describe('live tool edits during a run (WS)', () => {
 		await runToEnd(ws);
 		await verdict;
 
-		expect(toolLogs.join('\n')).toContain('(live now)');
+		const log = toolLogs.join('\n');
+		expect(log).toContain('(live now)');
+		expect(log).toContain('The node gets the new input values now.');
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('a gate wired from an output that already has a value checks it at once', async () => {
+		const { ws } = await open(
+			[
+				call('edit_workflow', {
+					edits: [
+						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
+						{ op: 'addNode', ref: 'show', type: 'common-preview' },
+						{
+							op: 'addWire',
+							from: 'Prompt.value',
+							to: 'gate.trigger',
+						},
+						{ op: 'addWire', from: 'gate.ok', to: 'show.input' },
+					],
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+		const verdict = gateSaid(ws, 'checked go in the project');
+
+		await runToEnd(ws);
+		await verdict;
 		await interruptRunner(ws);
 	}, 90_000);
 
@@ -387,7 +433,6 @@ describe('live tool edits during a run (WS)', () => {
 							ref: 'handle',
 							type: 'common-loop-handle',
 							label: 'Check',
-							inputs: { name: 'run_check' },
 						},
 						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
 						{
@@ -414,7 +459,6 @@ describe('live tool edits during a run (WS)', () => {
 							ref: 'handle',
 							type: 'common-loop-handle',
 							label: 'Check',
-							inputs: { name: 'run_check' },
 						},
 						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
 						{
@@ -428,6 +472,10 @@ describe('live tool edits during a run (WS)', () => {
 							to: 'handle.taskResult',
 						},
 					],
+				}),
+				call('edit_node', {
+					node: 'Check',
+					inputs: { name: 'run_check' },
 				}),
 				call('edit_workflow', {
 					edits: [
@@ -461,15 +509,10 @@ describe('live tool edits during a run (WS)', () => {
 			projectDir: dir,
 		} = await open(
 			[
-				call('edit_workflow', {
+				call('edit_node', {
 					workflow: 'Other',
-					edits: [
-						{
-							op: 'updateNode',
-							node: 'Note',
-							inputs: { value: 'new' },
-						},
-					],
+					node: 'Note',
+					inputs: { value: 'new' },
 				}),
 				call('edit_workflow', {
 					edits: [
@@ -487,7 +530,7 @@ describe('live tool edits during a run (WS)', () => {
 		await runToEnd(ws);
 
 		const log = toolLogs.join('\n');
-		expect(log).toContain('Saved "Other" (other)');
+		expect(log).toContain('Saved "Other": Note — inputs.value.');
 		expect(log).toContain(
 			'removing a node is not possible while the workflow runs.',
 		);
@@ -499,6 +542,49 @@ describe('live tool edits during a run (WS)', () => {
 			),
 		) as { graph: { nodes: { inputs: unknown }[] } };
 		expect(other.graph.nodes[0]?.inputs).toEqual({ value: 'new' });
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('an agent reads and changes the settings of an agent node', async () => {
+		const { ws, toolLogs } = await open(
+			[
+				call('read_node', { node: 'llm-1' }),
+				call('edit_node', {
+					node: 'llm-1',
+					label: 'Writer',
+					settings: {
+						maxIterations: 20,
+						toolPermissions: { read: 'allow' },
+					},
+				}),
+				call('edit_node', {
+					node: 'Writer',
+					settings: { toolPermissions: { nope: 'allow' } },
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+		const updated = firstValueFrom(
+			ws['editor.updateNodes'].pipe(
+				filter((nodes) => nodes.some((node) => node.id === 'llm-1')),
+				take(1),
+				timeout(60_000),
+			),
+		);
+
+		await runToEnd(ws);
+
+		const log = toolLogs.join('\n');
+		expect(log).toMatch(/- read: ask \(may be /);
+		expect(log).toContain('Settings apply at the next start.');
+		expect(log).toContain('settings.toolPermissions: no tool "nope"');
+		const node = (await updated).find((item) => item.id === 'llm-1');
+		expect(node?.ui.label).toBe('Writer');
+		expect(node?.params).toMatchObject({
+			maxIterations: 20,
+			toolPermissions: { read: 'allow' },
+		});
 		await interruptRunner(ws);
 	}, 90_000);
 

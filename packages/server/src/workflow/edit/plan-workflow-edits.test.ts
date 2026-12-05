@@ -101,12 +101,7 @@ describe('planWorkflowEdits', () => {
 	it('adds a node and wires it by its ref in the same batch', () => {
 		const result = plan([
 			{ op: 'removeWire', from: 'Text.value', to: 'Show.input' },
-			{
-				op: 'addNode',
-				ref: 'more',
-				type: 'common-string',
-				inputs: { value: 'x' },
-			},
+			{ op: 'addNode', ref: 'more', type: 'common-string' },
 			{ op: 'addWire', from: 'more.value', to: 'Show.input' },
 		]);
 
@@ -115,7 +110,6 @@ describe('planWorkflowEdits', () => {
 		const added = result.graph.nodes.find(
 			(item) => item.type === 'common-string' && item.id !== 'text',
 		);
-		expect(added?.inputs).toEqual({ value: 'x' });
 		expect(added?.ui.position.x).toBeGreaterThan(600);
 		expect(result.graph.edges).toEqual([
 			expect.objectContaining({
@@ -130,29 +124,12 @@ describe('planWorkflowEdits', () => {
 		]);
 	});
 
-	it('sets the command of an MCP server', () => {
-		const result = plan([
-			{
-				op: 'updateNode',
-				node: 'mcp',
-				inputs: { command: 'npx my-mcp' },
-			},
-		]);
-
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(
-			result.graph.nodes.find((item) => item.id === 'mcp')?.inputs,
-		).toEqual({ command: 'npx my-mcp' });
-	});
-
 	it('says why each edit fails and changes nothing', () => {
 		const result = plan([
 			{ op: 'addNode', ref: 'x', type: 'no-such-type' },
-			{ op: 'updateNode', node: 'Nobody', label: 'x' },
+			{ op: 'removeNode', node: 'Nobody' },
 			{ op: 'addWire', from: 'Text.nope', to: 'Show.input' },
 			{ op: 'addWire', from: 'Text.value', to: 'Show.input' },
-			{ op: 'updateNode', node: 'Show', inputs: { input: 1 } },
 		]);
 
 		expect(errorsOf(result)).toEqual([
@@ -164,51 +141,6 @@ describe('planWorkflowEdits', () => {
 				/^edits\[2\]: Text \(type common-string\) has no output "nope"\. Outputs: value/,
 			),
 			'edits[3]: input Show.input already has the wire Text.value → Show.input. Remove it first, or wire to another input.',
-			expect.stringMatching(
-				/^edits\[4\]: common-preview has no input "input" that takes a value\./,
-			),
-		]);
-	});
-
-	it('checks settings against the node type', () => {
-		expect(
-			errorsOf(
-				plan([
-					{ op: 'updateNode', node: 'cmp', settings: { op: 'nope' } },
-					{ op: 'updateNode', node: 'cmp', settings: { size: 1 } },
-				]),
-			),
-		).toEqual([
-			expect.stringMatching(
-				/^edits\[0\]: setting "op" must be one of "eq"/,
-			),
-			'edits[1]: common-compare has no setting "size". Settings: op.',
-		]);
-		expect(
-			plan([{ op: 'updateNode', node: 'cmp', settings: { op: 'eq' } }])
-				.ok,
-		).toBe(true);
-	});
-
-	it('refuses a value for a wired input', () => {
-		const document = documentOf(
-			[
-				node('a', 'common-string', { inputs: { value: 'a' } }),
-				node('b', 'common-string', { inputs: { value: 'b' } }),
-			],
-			[wire('e', 'a', 'value', 'b', 'value')],
-		);
-
-		expect(
-			errorsOf(
-				plan(
-					[{ op: 'updateNode', node: 'b', inputs: { value: 'new' } }],
-					'idle',
-					document,
-				),
-			),
-		).toEqual([
-			'edits[0]: input "value" gets its value from the wire a.value → b.value. Remove the wire first.',
 		]);
 	});
 
@@ -228,17 +160,6 @@ describe('planWorkflowEdits', () => {
 				expect.stringContaining('added'),
 				expect.stringContaining('(live now)'),
 			]);
-		});
-
-		it('takes settings for the next start', () => {
-			const result = plan(
-				[{ op: 'updateNode', node: 'cmp', settings: { op: 'eq' } }],
-				'running',
-			);
-
-			expect(result.ok && result.edits[0]?.summary).toContain(
-				'settings apply at the next start',
-			);
 		});
 
 		it('inserts a node between two wired nodes, live now', () => {
@@ -265,26 +186,13 @@ describe('planWorkflowEdits', () => {
 			).toBe(true);
 		});
 
-		it('refuses other edits and says what is possible', () => {
+		it('refuses removing a node and says what is possible', () => {
 			const errors = errorsOf(
-				plan(
-					[
-						{ op: 'removeNode', node: 'Show' },
-						{ op: 'updateNode', node: 'Text', label: 'Renamed' },
-						{
-							op: 'updateNode',
-							node: 'Text',
-							inputs: { value: 'x' },
-						},
-					],
-					'running',
-				),
+				plan([{ op: 'removeNode', node: 'Show' }], 'running'),
 			);
 
 			expect(errors).toEqual([
 				'edits[0]: removing a node is not possible while the workflow runs.',
-				'edits[1]: renaming a node is not possible while the workflow runs.',
-				'edits[2]: changing input values is not possible while the workflow runs.',
 				expect.stringMatching(
 					/^During a run you can add nodes and wires/,
 				),

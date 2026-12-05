@@ -32,7 +32,7 @@ import { fromOutputPortId } from '../../../diagram/diagram-port-id.js';
 import { resolveNodePorts } from '../../../diagram/resolve-diagram-node-ports.js';
 import { LangflowerBridgeService } from '../../../services/langflower-bridge.service';
 import { NodeHoverService } from '../../../services/node-hover.service';
-import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
+import { LiveEditService } from '../../../services/live-edit.service';
 import { CanvasNodeStatusService } from '../../canvas-node-status-folding/canvas-node-status.service';
 import { NodeContentMinSizeService } from '../services/node-content-min-size.service.js';
 import { NodePreviewValuesService } from '../services/node-preview-values.service.js';
@@ -115,7 +115,7 @@ const displayLabel = (data: WorkflowNodePersisted): string => {
 							[details]="row.details"
 							[inline]="row.inline"
 							[value]="row.value"
-							[disabled]="row.connected || isRunning()"
+							[disabled]="row.connected || !canEdit()"
 							[expandable]="!row.connected"
 							[hidden]="row.hidden"
 							[previewValue]="previewValueFor(row.basePortId)"
@@ -196,9 +196,10 @@ export class LfNodeComponent {
 	private readonly injector = inject(Injector);
 	private readonly destroyRef = inject(DestroyRef);
 	readonly hover = inject(NodeHoverService);
-	private readonly execution = inject(WorkflowExecutionService);
+	private readonly liveEdit = inject(LiveEditService);
 	private readonly canvasNodeStatus = inject(CanvasNodeStatusService);
-	readonly isRunning = this.execution.isRunning;
+	/** Inline values and the label: locked during a run unless live edit is on. */
+	readonly canEdit = this.liveEdit.canEdit;
 
 	private seResizeCleanup: (() => void) | undefined;
 
@@ -342,7 +343,7 @@ export class LfNodeComponent {
 	}
 
 	onPortInlineChange(basePortId: string, value: unknown): void {
-		if (this.execution.isRunning()) {
+		if (!this.canEdit()) {
 			return;
 		}
 		this.bridge.raw['editor.updateNode.requested'].next({
@@ -355,7 +356,7 @@ export class LfNodeComponent {
 	}
 
 	startLabelEdit(): void {
-		if (this.execution.isRunning()) {
+		if (!this.canEdit()) {
 			return;
 		}
 		this.labelDraft.set(this.node().data.ui.label ?? '');
@@ -400,7 +401,7 @@ export class LfNodeComponent {
 	}
 
 	commitLabelEdit(): void {
-		if (!this.editingLabel() || this.execution.isRunning()) {
+		if (!this.editingLabel() || !this.canEdit()) {
 			this.editingLabel.set(false);
 			return;
 		}

@@ -75,19 +75,13 @@ describe('editWorkflow', () => {
 	it('writes a workflow that is not open and leaves the open one alone', async () => {
 		const result = await editWorkflow(deps, {
 			workflow: 'other one',
-			edits: [
-				{ op: 'updateNode', node: 'Text', inputs: { value: 'new' } },
-			],
+			edits: [{ op: 'addNode', ref: 'show', type: 'common-preview' }],
 		});
 
 		expect(result).toMatchObject({ ok: true, fileChanged: true });
 		expect(result.text).toContain('Saved "Other one" (other)');
-		expect((await saved('other'))?.graph.nodes[0]?.inputs).toEqual({
-			value: 'new',
-		});
-		expect(deps.session.activeWorkflow?.graph.nodes[0]?.inputs).toEqual({
-			value: 'hi',
-		});
+		expect((await saved('other'))?.graph.nodes).toHaveLength(2);
+		expect(deps.session.activeWorkflow?.graph.nodes).toHaveLength(1);
 	});
 
 	it('changes the open workflow without saving it', async () => {
@@ -122,37 +116,6 @@ describe('editWorkflow', () => {
 			deps.session.runtime.editor.getEdges().map((edge) => edge.edgeId),
 		);
 		expect(graph?.edges[0]?.toNodeId).toBe(reported);
-	});
-
-	it('swaps only the node whose input values change', async () => {
-		await editWorkflow(deps, {
-			edits: [{ op: 'addNode', ref: 'show', type: 'common-preview' }],
-		});
-		const editor = deps.session.runtime.editor;
-		const [text, show] = ['text', 'show'].map((label) =>
-			editor
-				.getNodes()
-				.find((node) =>
-					label === 'text'
-						? node.nodeId === 'text'
-						: node.nodeId !== 'text',
-				),
-		);
-
-		const result = await editWorkflow(deps, {
-			edits: [
-				{ op: 'updateNode', node: 'Text', inputs: { value: 'new' } },
-			],
-		});
-
-		expect(result.ok).toBe(true);
-		expect(editor.getNode(text!.nodeId)).not.toBe(text);
-		expect(editor.getNode(show!.nodeId)).toBe(show);
-		expect(
-			deps.session.activeWorkflow?.graph.nodes.find(
-				(node) => node.id === 'text',
-			)?.inputs,
-		).toEqual({ value: 'new' });
 	});
 
 	it('replaces a wire into a single input in one batch', async () => {
@@ -249,7 +212,10 @@ describe('read tools', () => {
 			expect(read.text).toContain(
 				'- Text — id text, type common-string (you)',
 			);
-			expect(read.text).toContain('inputs: {"value":"hi"}');
+			expect(read.text).not.toContain('"hi"');
+			expect(read.text).toContain(
+				'Settings and input values: read_node.',
+			);
 		} finally {
 			await fs.rm(projectDir, { recursive: true, force: true });
 		}
