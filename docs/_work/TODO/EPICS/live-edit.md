@@ -201,6 +201,11 @@ beside the agent's loop with the user, which stays intact:
   `tool` → agent `tools` in a second edit (tool wires go in an edit of their
   own). The agent runs the gate by calling the tool and gets its result.
 
+Decided (2026-12-05): running a check again on demand needs nothing new. The
+agent calls a custom node that offers a tool (1a), or a gate behind a loop
+handle wired to its `tools`; each call runs it again. A finished node does not
+run again because of an edit (see Rules).
+
 Both are proven in `tests/integration/ws/live-tool-edit.ws.test.ts`. They found
 one runner bug, now fixed: a wire from a node added in the same edit dropped
 that node's first value as if it were a replay.
