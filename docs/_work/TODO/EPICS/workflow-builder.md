@@ -29,7 +29,10 @@ implementation until the research questions are answered.
   That tool exists and is off by default.
 - It creates new workflows and changes existing ones.
 - Workflows are edited through a **tool with built-in checks**, not by writing JSON
-  with file tools.
+  with file tools. That tool is `edit_workflow`, with `read_workflow`,
+  `list_workflows` and `describe_node_types`, built in phase 1b of
+  [Live edit](live-edit.md#phase-1--edit-workflows-tools-and-gates-during-a-run). It
+  works on any workflow, open or not, and covers nodes, wires and settings.
 - It may write custom nodes. It tests them in the same conversation, which needs
   [Live edit](live-edit.md).
 
@@ -46,19 +49,22 @@ implementation until the research questions are answered.
 
 ## Missing capabilities
 
-### 1. Edit workflows reliably
+### 1. Edit workflows reliably — moves to Live edit
 
-Checked: Langflower Tools has only `compile_custom_nodes` and `arrange_canvas`
-([node.ts](../../../../packages/common-nodes/src/langflower-tools/node.ts)).
-An agent can still edit a workflow **file**. What is missing around that:
+Checked before Live edit: Langflower Tools had only `compile_custom_nodes` and
+`arrange_canvas`. An agent could still edit a workflow **file**. What was missing
+around that, and where Live edit 1b answers it:
 
 - **No check.** Nothing validates the JSON until the user opens the workflow. The
-  agent cannot find out that a node type, port or wire is wrong.
+  agent cannot find out that a node type, port or wire is wrong. _Answered:_
+  `edit_workflow` refuses with a reason per edit.
 - **No node catalog.** The skill tells the agent to read ports from `NODE.md`,
-  but those files are not in a user's project or in the npm package.
+  but those files are not in a user's project or in the npm package. _Answered:_
+  `describe_node_types`.
 - **No layout.** `arrange_canvas` works on the open workflow only, and does
-  nothing during a run.
-- **The workflow list is stale.** The editor updates its list when a workflow is
+  nothing during a run. _Answered for the open workflow:_ every edit arranges and
+  zooms to fit. A workflow that is not open is arranged when it is written.
+- **The workflow list is stale.** _Open here._ The editor updates its list when a workflow is
   saved or renamed in the editor, or on connect. A file an agent wrote does not
   appear there.
 
@@ -106,22 +112,9 @@ asked. This is the baseline, and it shows which gap costs the most.
 
 ### R2. What does the editing tool look like?
 
-Decided: a tool that checks every edit and returns the mistakes to the agent.
-Nothing invalid reaches the disk. It covers at least unknown nodes, missing ports,
-wires between types that do not match, required inputs with nothing connected, and
-unknown settings. It also places the nodes and updates the workflow list.
-
-Open is what the agent passes in:
-
-| Option                                        | For                                       | Against                                          |
-| --------------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
-| A. The whole workflow as JSON                 | One call; the current format              | Long and error-prone for small models            |
-| B. Small edits (add node, connect, set value) | Each mistake is reported where it happens | Many calls for a new workflow                    |
-| C. A template name plus small edits           | Most likely to run; teaches known shapes  | Needs good templates; poor fit for unusual tasks |
-
-Starting guess: B, with C for new workflows. R1 may change it. The tool must work on
-a workflow that is not open. If the edited workflow is the open one, the rules of
-[Live edit](live-edit.md) apply.
+**Answered** by [Live edit](live-edit.md) 1b: small edits in one batch, applied all or
+nothing, each failure returned with its reason. R1 decides only whether templates are
+needed on top (`{ create: name }` from a template name).
 
 ### R3. How does the switch happen?
 
@@ -158,10 +151,11 @@ Also answer:
 
 ## Scope after research (provisional)
 
-**In:** the editing tool, a node catalog, opening a workflow from an agent, the
+**In:** templates if R1 asks for them, opening a workflow from an agent, the
 workflow list refresh, pattern knowledge, `starter` prompts, and a new use-case.
 
-**Out:** editing a running graph ([Live edit](live-edit.md)), starting the new workflow without the
+**Out:** the editing tools and the node catalog, and editing a running graph (all
+[Live edit](live-edit.md)), starting the new workflow without the
 user, agents created at run time ([Dynamic agent swarm](dynamic-agent-swarm.md)),
 and comparing several built workflows ([Eval kit](eval-kit.md)).
 

@@ -7,8 +7,8 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phase 1a has landed; 1b, 1c and the later phases are a draft. Goes before
-[Workflow builder](workflow-builder.md). Takes over
+**Status:** phase 1a has landed; the rest is a draft. Goes before
+[Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
 
@@ -26,8 +26,11 @@ nor an agent can add a node, draw a wire or move a box.
 
 ## Goal
 
-A running workflow can be edited by the user and by an agent. An agent uses a tool
-that was connected during the run on its next step, and keeps its conversation.
+An agent can read and edit any workflow through one set of tools. The open
+workflow, and the running one, are special cases of that, not separate tools. A
+running workflow takes the edits it can; an agent uses a tool connected during the
+run on its next step, and keeps its conversation. The user sees every change on the
+canvas.
 
 The prompt that must work in `starter`: **"Create the tools you need, and hard gates
 for running the project and its tests."**
@@ -55,38 +58,95 @@ between: it needs new data wires, but always the same few.
 
 Each phase is useful on its own and leaves the tree green.
 
-### Phase 1 — Tools and gates during a run
+### Phase 1 — Edit workflows, tools and gates during a run
 
-Solves the problem statement. Three parts, in this order.
+Solves the problem statement. Four parts, in this order.
 
-**1a. Tools — landed (2026-12-04)**
+**1a. Tools during a run — landed (2026-12-04)**
 
 - The user or an agent adds a **tool node** and connects it to the `tools` input of
   a running agent. The agent can call it on its next step.
 - Disconnecting the tool takes it away on the next step.
-- Langflower Tools has `connect_tool({ nodeType, agent? })` and `disconnect_tool`, so
-  an agent can write, compile, connect and test a node in one conversation.
 - On the canvas the user first presses **Unlock live edit**. Without it a run locks the
   canvas as before. Agents do not need it: their consent is the Langflower Tools wire.
-- Only tool packs without run context can be added. MCP nodes, Sub-Agents and Loop
-  handles wait for phase 3, but one that is already on the canvas can be connected.
-  Wires through a router or a muted node stay locked.
+- Only tool packs without run context can be added. Other tool nodes that are already
+  on the canvas can be connected. Wires through a router or a muted node stay locked.
+- Shipped as `connect_tool` / `disconnect_tool`. Replaced by `edit_workflow` in 1b.
 
-**1b. Try any custom node**
+**1b. Workflow editing tools**
+
+One contract for every workflow. Langflower Tools gets these tools; they replace
+`connect_tool` and `disconnect_tool`.
+
+Reading:
+
+| Tool                              | Returns                                                                                                                            |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `list_workflows()`                | Id, name, and whether it is open or running                                                                                        |
+| `read_workflow({ workflow })`     | Nodes (id, type, label, settings, inputs) and wires (`node.port` → `node.port`)                                                    |
+| `describe_node_types({ types? })` | Ports with wire types, settings with allowed values and defaults, description. From the live palette, so custom nodes are included |
+
+Editing: `edit_workflow({ workflow, edits })`.
+
+- `workflow` is an id or name, `"current"` for the open one, or `{ create: name }`.
+- Edits, applied in order:
+
+| Edit         | Fields                                                       |
+| ------------ | ------------------------------------------------------------ |
+| `addNode`    | `ref`, `type`, `label?`, `settings?`, `inputs?`, `position?` |
+| `updateNode` | `node`, `label?`, `settings?`, `inputs?`                     |
+| `removeNode` | `node`                                                       |
+| `addWire`    | `from: "node.port"`, `to: "node.port"`                       |
+| `removeWire` | `from`, `to`                                                 |
+
+- `node` is an id, a label, or the `ref` of a node added earlier in the same batch.
+  Slots of multi-input ports are chosen automatically.
+- `settings` covers everything the inspector shows, for example the command and
+  arguments that start an MCP server. Secrets are set by name only, never by value.
+- **All or nothing.** Every edit is checked before anything changes. One failure
+  leaves the workflow as it was.
+- **Every failure says why, in words the agent can act on.** Each problem names the
+  edit by its position and what to do instead, for example: `edits[2]: node "Tests"
+(type my-tests) has no input "input". Inputs: trigger.` Checks cover unknown node
+  types, nodes, ports and settings, values that are not allowed, wire types that do
+  not match, a second wire into a single input, required inputs left empty, and
+  edits a running workflow cannot take yet.
+- A success lists what changed and, during a run, when each edit takes effect.
+
+Where the edits land:
+
+| Target                      | Effect                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| A workflow that is not open | Written to its file once every check passes                                           |
+| The open workflow, idle     | Applied to the open session, like a canvas edit. Saving stays manual                  |
+| The open workflow, running  | The same, and each edit is marked **now**, **next start**, or refused with the reason |
+
+During a run, at first: tool nodes and tool wires (1a) and a node inserted after an
+output (1d) take effect **now**. Changed settings and other new nodes take effect at
+the **next start**. Removing or rewiring a node that is running is refused. Phases 2
+and 3 widen this without new tools.
+
+**Observability.** When an edit to the open workflow adds or moves nodes, the canvas
+arranges itself and zooms to fit in every open tab, so the user sees what changed.
+New nodes are placed by Arrange unless `position` is given. This needs arranging
+during a run (positions only), which is part of phase 2 brought forward. The agent's
+tool call and its result appear in the work log as for any tool.
+
+**1c. Try any custom node**
 
 - An agent runs a compiled node once, outside the workflow, with inputs it chooses,
   and gets the outputs or the error back. For example
-  `try_node({ nodeType, inputs, params })`.
+  `try_node({ nodeType, inputs, settings })`.
 - This is how it checks that a gate both passes and fails before relying on it.
   It also covers custom nodes that are neither tools nor gates.
 
-**1c. Hard gates**
+**1d. Hard gates**
 
 A hard gate is a node the agent's answer must pass, such as "the project starts" or
 "the tests are green". The agent cannot skip it, unlike a tool it may forget to call.
 
-Adding one always makes the same change. The wire from the agent's `response` to the
-next node is replaced by three:
+There is no gate tool. A gate is one `edit_workflow` batch: remove the wire from the
+agent's `response` to the next node, add the gate, and add three wires:
 
 | From             | To                                    |
 | ---------------- | ------------------------------------- |
@@ -94,13 +154,15 @@ next node is replaced by three:
 | gate `ok`        | the node that received `response`     |
 | gate `fail`      | agent `feedback` (next to the others) |
 
-A second gate goes between the first one and the next node. The agent gets one tool
-for this, for example `add_gate({ nodeType, agent })`, and not free wiring. The user
-can do the same on the canvas.
+A second gate goes between the first one and the next node. The user can do the same
+on the canvas.
 
-What the runner must learn, and no more:
+What the runner must learn: **insert a node after an output during a run.** General
+enough for any check, still far short of phase 3.
 
-- Connect and disconnect these wires in an active run.
+- The new node's inputs take existing outputs and do not get their last value again.
+- Its outputs can replace the source of an existing `single` input, or join a `merge`
+  input such as `feedback`, without that input repeating its last value.
 - Build the run context for one node. A gate needs at least the project folder.
 - Show the new wires' values in the work log and the run state, as for other wires.
 
@@ -110,7 +172,7 @@ OpenAI, Fake and Sub-Agent.
 
 ### Phase 2 — Edits that do not touch the running part
 
-- Move, resize, rename and arrange nodes.
+- Move, resize, rename and arrange nodes (arranging comes early, with 1b).
 - Add, connect and remove nodes that are not connected to the running part.
 - Saving and switching rules stay as they are.
 
@@ -132,18 +194,18 @@ phase 3 goes back to TBD.
 
 - **An agent can manage nodes only when Langflower Tools is wired to it.** By default
   agents cannot change their own workflow. The wire is the user's consent: it covers
-  adding, connecting, removing, recompiling and trying nodes, gates included. There is
-  no extra question for each edit. The project's tool permissions apply as they do to
+  reading and editing any workflow, recompiling and trying nodes, gates included.
+  There is no extra question for each edit, removing a gate included. The project's tool permissions apply as they do to
   any tool.
 - `starter` has Langflower Tools wired, so it can do this from the start.
 - An agent's conversation is never reset by an edit
   ([ADR-016](../../../adr/016-llm-session-init-vs-feedback-turns.md)).
 - Finished nodes do not run again because of an edit.
-- Edits go into the open **session's** copy of the graph, as all edits in a session
-  do ([SESSIONS](../../../reference/SESSIONS.md)). The workflow file changes only
-  when the user saves the session graph as the workflow. An edit makes the
-  session's earlier Continue points outdated.
-- `connect_tool` and `add_gate` never save the workflow file. Saving stays manual.
+- Edits to the open workflow go into the open **session's** copy of the graph, as all
+  edits in a session do ([SESSIONS](../../../reference/SESSIONS.md)). The workflow
+  file changes only when the user saves. An edit makes the session's earlier
+  Continue points outdated.
+- Edits to a workflow that is not open are written to its file.
 - All open browser tabs see the edit.
 
 ## Research before phase 1
@@ -177,10 +239,13 @@ the canvas, and agents other than the OpenAI-compatible one.
    call. Is that true today?
 3. What happens to the new node when the run stops, and on the next start?
 4. What does the canvas need to show a node that joined during a run?
-5. Can a node run alone beside an active run? A second, private runtime is the first
+5. Can `try_node` run a node alone beside an active run? A second, private runtime is the first
    thing to try.
 6. Which ports make a node a gate? `trigger`, `ok` and `fail` are a habit today, not
-   a rule.
+   a rule. `describe_node_types` could say so, so an agent finds gates.
+7. Where does `edit_workflow` share checks with workflow load
+   ([repair-workflow-graph.ts](../../../../packages/server/src/workflow/repair-workflow-graph.ts))?
+   Load repairs quietly; the tool must refuse with a reason.
 
 ## Out of scope
 
@@ -195,12 +260,18 @@ the canvas, and agents other than the OpenAI-compatible one.
 **Phase 1**
 
 - In `starter`, one prompt is enough: the agent writes a tool node, compiles it,
-  connects it, calls it and reports the result. The user does not stop the run or
+  connects it with `edit_workflow`, calls it and reports the result. The user does not stop the run or
   touch the canvas.
 - The prompt from the [Goal](#goal) works: the agent writes the tools and the gates,
   tries each gate with a passing and a failing case, and connects them. Its next
   answer reaches the user only after the gates pass. A failure goes back to the agent.
 - The user can do the same by hand: drag the node from the palette, draw the wire.
+- An agent changes a setting of a node, such as an MCP server's command, in the open
+  workflow and in one that is not open.
+- An invalid batch changes nothing, and its result tells the agent what is wrong and
+  what is allowed instead.
+- After an agent adds a node to the open workflow, every tab shows the canvas
+  arranged and zoomed to fit.
 - A disconnected tool is gone on the next step.
 - The agent's conversation continues through all of it.
 - An agent without Langflower Tools has no way to change the workflow.
@@ -214,12 +285,19 @@ the canvas, and agents other than the OpenAI-compatible one.
 
 ## Open questions
 
-None for phase 1. The queued [Wiring helper](../wiring-helper.md) locks wiring in the UI
-during a run; it must follow **Unlock live edit**.
+- A workflow that is not open, but has sessions: loading it opens its newest session,
+  which has its own copy of the graph, so the user would not see the agent's edit.
+  Proposed: after an edit, the next load opens a new session from the file. The older
+  sessions stay in the session list.
+- Arranging the whole canvas moves the user's own layout. Arrange only the new nodes
+  and their neighbours if that turns out to annoy.
+- The queued [Wiring helper](../wiring-helper.md) locks wiring in the UI during a run;
+  it must follow **Unlock live edit**.
 
 ## Verify
 
 **Close-out (required):** `npm run format`, then `npm run typecheck` **and**
 `npm run test` or full `verify`. Integration covers a tool connected to and
-disconnected from a running agent, a gate added during a run that fails once and then
+disconnected from a running agent, a setting changed in a workflow that is not open, a
+refused batch that changes nothing, a gate added during a run that fails once and then
 passes, and an agent without Langflower Tools that cannot change the workflow.
