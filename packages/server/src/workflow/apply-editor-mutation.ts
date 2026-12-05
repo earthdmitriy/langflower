@@ -1,4 +1,7 @@
-import type { ReactiveNodeDefinition } from '@langflower/node-sdk';
+import {
+	contextSymbol,
+	type ReactiveNodeDefinition,
+} from '@langflower/node-sdk';
 import {
 	wireTypeIs,
 	type EdgeId,
@@ -8,6 +11,7 @@ import {
 	type RuntimeGraphChange,
 	type RuntimeGraphEdit,
 	type RuntimeGraphEditResult,
+	type RuntimeSeedPortValue,
 } from '@langflower/runtime';
 import type {
 	EditorAddEdgeRequestedPayload,
@@ -25,7 +29,7 @@ import {
 	isLiveToolWire,
 	isSelfContainedToolPack,
 } from '@langflower/shared/workflow/live-tool-edit.js';
-import { of } from 'rxjs';
+import { defer, isObservable, of, switchMap } from 'rxjs';
 import type { LangflowerSession } from '../session/langflower-session.js';
 import type { ResolveNodeDefinition } from './workflow-document.js';
 import { prunePersistedInputs } from './workflow-persisted-inputs.js';
@@ -384,14 +388,23 @@ const touchesGraph = (edit: SessionGraphEdit): boolean =>
 	(edit.addEdges ?? []).length > 0;
 
 /**
- * What a running workflow can take (Live edit 1a): self-contained tool packs,
- * agent tool wires, and settings, which apply at the next start.
+ * How a running workflow takes an edit. Settings apply at the next start.
+ * Tool packs and agent tool wires change the graph only: agents read their
+ * tool wires from the live graph (Live edit 1a), and a `tools` input pairs its
+ * wires, so the runner cannot rewire it. Anything else, such as a gate inserted
+ * after an output (Live edit 1d), goes to the runner, which wires it now.
  */
-const runPolicyProblem = (
+type RunRoute =
+	| { readonly ok: true; readonly via: 'graph' | 'runner' }
+	| { readonly ok: false; readonly reason: string };
+
+const runRoute = (
 	session: LangflowerSession,
 	edit: SessionGraphEdit,
 	resolveDefinition: ResolveNodeDefinition,
-): string | undefined => {
+): RunRoute => {
+	const refuse = (reason: string): RunRoute => ({ ok: false, reason });
+
 	const saved = new Map(
 		[
 			...(session.activeWorkflow?.graph.nodes ?? []),
@@ -424,53 +437,77 @@ const runPolicyProblem = (
 			);
 		})
 	) {
-		return 'While the workflow runs, only settings can change; they apply at the next start.';
+		return refuse(
+			'While the workflow runs, only settings can change; they apply at the next start.',
+		);
 	}
 
 	if (!touchesGraph(edit)) {
-		return undefined;
+		return { ok: true, via: 'graph' };
 	}
 
 	if (!isRunActive(session)) {
-		return 'The workflow is starting; try again in a moment.';
+		return refuse('The workflow is starting; try again in a moment.');
 	}
 
 	if ((edit.removeNodes ?? []).length > 0) {
-		return 'Nodes cannot be removed while the workflow runs.';
+		return refuse('Nodes cannot be removed while the workflow runs.');
 	}
 
-	if (
-		(edit.addNodes ?? []).some((node) => {
+	const toolWires = wires.filter((edge) =>
+		isLiveToolWire({
+			from: definitionOf(edge.fromNodeId),
+			fromPortId: edge.fromPort[0],
+			to: definitionOf(edge.toNodeId),
+			toPortId: edge.toPort[0],
+		}),
+	);
+	const onlyTools =
+		toolWires.length === wires.length &&
+		(edit.addNodes ?? []).every((node) => {
 			const definition = resolveDefinition(node);
 			return (
-				definition === undefined || !isSelfContainedToolPack(definition)
+				definition !== undefined && isSelfContainedToolPack(definition)
 			);
-		})
-	) {
-		return 'While the workflow runs, only tool nodes without inputs or settings can be added.';
+		});
+
+	if (onlyTools) {
+		return { ok: true, via: 'graph' };
 	}
 
-	if (
-		!wires.every((edge) =>
-			isLiveToolWire({
-				from: definitionOf(edge.fromNodeId),
-				fromPortId: edge.fromPort[0],
-				to: definitionOf(edge.toNodeId),
-				toPortId: edge.toPort[0],
-			}),
-		)
-	) {
-		return 'While the workflow runs, only agent tool wires can change.';
-	}
-
-	return undefined;
+	return toolWires.length > 0
+		? refuse(
+				'While the workflow runs, change agent tool wires in an edit of their own.',
+			)
+		: { ok: true, via: 'runner' };
 };
 
 /**
- * Composer: run policy → runtime instances → one editor transaction → saved
- * workflow from the editor. Every change to the open workflow goes through
- * here, so it is all or nothing. `hotSwap` (recompiled custom nodes) skips the
- * run policy: it only swaps instances.
+ * The context seed of a node joining the active run. The context is built
+ * when the runner wires the node, from what the run holds (`RunResources`).
+ */
+const liveContextSeeds = (
+	session: LangflowerSession,
+	node: WorkflowNodePersisted,
+): RuntimeSeedPortValue[] => [
+	{
+		portId: contextSymbol,
+		slotIndex: 0,
+		value: defer(
+			() =>
+				session.runContextOf(node) ??
+				Promise.reject(
+					new Error('This run cannot build a context for new nodes.'),
+				),
+		).pipe(switchMap((value) => (isObservable(value) ? value : of(value)))),
+	},
+];
+
+/**
+ * Composer: run route → runtime instances → one transaction (the editor's, or
+ * the runner's during a run) → saved workflow from the editor. Every change to
+ * the open workflow goes through here, so it is all or nothing. `hotSwap`
+ * (recompiled custom nodes) skips the run route: it only swaps instances.
  */
 export const applySessionGraphEdit = (
 	session: LangflowerSession,
@@ -485,13 +522,13 @@ export const applySessionGraphEdit = (
 	}
 
 	const locked = session.isGraphLocked();
-	const problem =
+	const route: RunRoute =
 		locked && options.hotSwap !== true
-			? runPolicyProblem(session, edit, resolveDefinition)
-			: undefined;
+			? runRoute(session, edit, resolveDefinition)
+			: { ok: true, via: 'graph' };
 
-	if (problem !== undefined) {
-		return { ok: false, reason: problem };
+	if (!route.ok) {
+		return route;
 	}
 
 	// 1. Runtime instances for new and rebound nodes
@@ -516,27 +553,43 @@ export const applySessionGraphEdit = (
 		};
 	}
 
-	// 2. One transaction on the runtime graph; settings alone skip it
+	// 2. One transaction; settings alone skip it. The runner wires its own.
 	const applied: RuntimeGraphEditResult = !touchesGraph(edit)
 		? noGraphChange
-		: session.runtime.editor.apply(
-				{
-					addNodes: addNodes.flatMap((node) =>
-						node === undefined ? [] : [node],
-					),
-					swapNodes: swaps.flatMap((node) => {
-						if (node === undefined) {
-							return [];
-						}
-						const { nodeId, ...next } = node;
-						return [{ nodeId, next }];
+		: route.via === 'runner'
+			? session.runtime.runner.applyLiveEdit({
+					addNodes: (edit.addNodes ?? []).flatMap((saved, index) => {
+						const node = addNodes[index];
+						return node === undefined
+							? []
+							: [
+									{
+										node,
+										seeds: liveContextSeeds(session, saved),
+									},
+								];
 					}),
-					removeNodes: edit.removeNodes ?? [],
 					removeEdges: edit.removeEdges ?? [],
 					addEdges: edit.addEdges ?? [],
-				},
-				{ whileLocked: locked },
-			);
+				})
+			: session.runtime.editor.apply(
+					{
+						addNodes: addNodes.flatMap((node) =>
+							node === undefined ? [] : [node],
+						),
+						swapNodes: swaps.flatMap((node) => {
+							if (node === undefined) {
+								return [];
+							}
+							const { nodeId, ...next } = node;
+							return [{ nodeId, next }];
+						}),
+						removeNodes: edit.removeNodes ?? [],
+						removeEdges: edit.removeEdges ?? [],
+						addEdges: edit.addEdges ?? [],
+					},
+					{ whileLocked: locked },
+				);
 
 	if (!applied.ok) {
 		return applied;

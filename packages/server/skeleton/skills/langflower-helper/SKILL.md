@@ -407,12 +407,20 @@ These four are **not** the same thing.
   run, with the project's run context, and returns what each output gave or the
   error. The canvas does not change. Check a gate both passes and fails before
   you wire it.
-- **Can:** Live edit. During a run `edit_workflow` may add a self-contained tool
-  pack, wire or unwire agent `tools` (callable from the agent's next step), and
-  change settings (they apply at the next start). The user does the same with
-  **Unlock live edit** (lock button on the canvas).
-- **Cannot:** Change any workflow without Langflower Tools wired, or make other
-  edits to the running workflow (remove nodes, other wires, input values).
+- **Can:** Live edit. During a run `edit_workflow` may add nodes and wires that
+  take effect now. A gate goes beside the agent's loop with the user, which
+  stays as it is: a value node → the gate → previews (it runs once, when
+  added), or a Loop handle: `task` → gate → `taskResult`, then the handle's
+  `tool` → agent `tools` in a second edit, so the agent runs the gate by
+  calling the tool. A new wire from an existing output carries only values
+  that arrive after the edit. It may also add a self-contained tool
+  pack, wire or unwire agent `tools` (callable from the agent's next step; in
+  an edit of their own), and change settings (they apply at the next start).
+  On the canvas, **Unlock live edit** (lock button) still allows only tool
+  packs and tool wires.
+- **Cannot:** Change any workflow without Langflower Tools wired, or, during a
+  run: remove or rename nodes, change input values, or rewire paired inputs
+  (`combine` / `zip`) and router lanes.
 - **Can:** First-run `langflower.jsonc` seeds `permission` allow-all (project
   **floor**). Inspector **Tool permissions** table (`tool` / `deny` / `ask` /
   `allow`) sets per-agent `toolPermissions` (cannot loosen past floor). Presets

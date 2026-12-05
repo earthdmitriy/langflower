@@ -1197,7 +1197,8 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 	/**
 	 * Wire what a live edit changed, in the order `wireScope` uses: new nodes'
 	 * outputs → removed wires → added wires (fresh values only) → rebuilt
-	 * multi-inputs → direct watchers → input defaults → seeds.
+	 * multi-inputs → direct watchers → input defaults → seeds. A new node's
+	 * outputs have no old values, so wires from them carry everything.
 	 *
 	 * The run's outputs are held for the whole change. An output whose only
 	 * wire is replaced would otherwise drop to no subscriber, reset, and
@@ -1217,6 +1218,8 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		const watchCandidates = new Set<SlotKey>();
 		const needDefaults = new Set<NodeId>();
 		const newNodeIds = change.addedNodes.map((node) => node.nodeId);
+		const replaysOld = (edge: RuntimeEdge): boolean =>
+			!newNodeIds.includes(edge.fromNodeId);
 
 		// a. New nodes join the run
 		for (const node of change.addedNodes) {
@@ -1274,7 +1277,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 			needDefaults.add(edge.toNodeId);
 		}
 
-		// c. Added wires carry only values that arrive from now on
+		// c. Added wires from old outputs carry only values that arrive from now on
 		for (const edge of change.addedEdges) {
 			const fromKey = edgePortSlotKey(edge.fromNodeId, edge.fromPort);
 			const source = run.watchedByKey.get(fromKey);
@@ -1301,10 +1304,12 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				run,
 				edge,
 				input,
-				statefulObservable({
-					loader: () => freshValues(source.value$),
-					meta: source.meta,
-				}),
+				replaysOld(edge)
+					? statefulObservable({
+							loader: () => freshValues(source.value$),
+							meta: source.meta,
+						})
+					: source,
 			);
 		}
 
@@ -1318,7 +1323,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 				needDefaults.add(group.nodeId);
 				continue;
 			}
-			this.connectMultyGroup(run, group, true);
+			this.connectMultyGroup(run, group, replaysOld);
 			run.wiredSlotKeys.add(groupKey);
 		}
 
@@ -1429,23 +1434,25 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 	}
 
 	/**
-	 * Connect a multi-input port to all its wires at once. `fresh` (live edits)
-	 * passes only values that arrive after connecting, so rebuilding the group
-	 * does not deliver its sources' last values again.
+	 * Connect a multi-input port to all its wires at once. A wire whose source
+	 * `replaysOld` (live edits: an output that was in the run before) passes
+	 * only values that arrive after connecting, so rebuilding the group does
+	 * not deliver its sources' last values again.
 	 */
 	private connectMultyGroup(
 		run: ActiveRun,
 		group: MultyInputGroup,
-		fresh: boolean,
+		replaysOld: (edge: RuntimeEdge) => boolean,
 	): void {
 		const orderedEdges = [...group.edges].sort(
 			(left, right) => left.edge.toPort[1] - right.edge.toPort[1],
 		);
 		const sources = orderedEdges.map(({ source }) => source);
-		const valuesOf = (
-			source: StatefulObservable<unknown, unknown, PortMeta>,
-		): Observable<unknown> =>
-			fresh ? freshValues(source.value$) : source.value$;
+		const valuesOf = ({
+			edge,
+			source,
+		}: MultyInputGroup['edges'][number]): Observable<unknown> =>
+			replaysOld(edge) ? freshValues(source.value$) : source.value$;
 		const meta = {
 			dir: 'out',
 			portId: group.portId,
@@ -1462,7 +1469,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 						// success value (flush after emit). Same loader pattern as
 						// merge (BUG-2026-07-15c).
 						statefulObservable({
-							loader: () => zip(...sources.map(valuesOf)),
+							loader: () => zip(...orderedEdges.map(valuesOf)),
 						}).with({ meta })
 					: // Merge mode: forward each source's success value as it arrives
 						// (flatten), NOT a combineLatest → array. The merged stream must be
@@ -1471,7 +1478,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 						// Blocked on @rx-evo: no public merge-of-raw$ / fillStatefulObservable
 						// (BUG-2026-07-15c). Documented on PortMeta.mode 'merge' in types.ts.
 						statefulObservable({
-							loader: () => merge(...sources.map(valuesOf)),
+							loader: () => merge(...orderedEdges.map(valuesOf)),
 						}).with({ meta });
 
 		group.connection.connect(
@@ -1699,7 +1706,7 @@ export class RuntimeRunner implements RuntimeRunnerApi {
 		}
 
 		for (const group of multyInputGroups.values()) {
-			this.connectMultyGroup(run, group, false);
+			this.connectMultyGroup(run, group, () => false);
 		}
 
 		// Demand-pull unwired outputs *before* defaults/seeds so multi-value

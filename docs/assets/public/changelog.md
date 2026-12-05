@@ -41,6 +41,11 @@ What changed in each version of the `langflower` npm package. The
   stops halfway. A paste whose wires do not fit adds nothing.
 - Changing a node's input value on the canvas no longer drops wires of other
   nodes whose types no longer matched; only the changed node is rebuilt.
+- During a run an agent can add nodes and wires with `edit_workflow`, and the
+  run wires them at once. For example it adds a gate beside its loop with the
+  user: a value node → the gate → previews, or a loop handle it calls as a tool
+  to run the gate (the tool wire in a second edit). A new wire from an existing
+  output sees only values that arrive after the edit.
 
 ## 0.5.0 (2026-12-03)
 

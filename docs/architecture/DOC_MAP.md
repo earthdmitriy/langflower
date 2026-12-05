@@ -28,6 +28,7 @@
 | `packages/node-sdk/src/node-factory/define-llm-node/foreman.ts` | `docs/reference/FOREMAN.md`                                                        |
 | `packages/runtime/src/**`                                       | `docs/architecture/EXECUTION_ARCHITECTURE.md`                                      |
 | `packages/runtime/src/**`                                       | `docs/architecture/REACTIVITY.md`                                                  |
+| `packages/runtime/src/runtime-runner.ts`                        | `docs/bugs/BUG-2026-12-05-live-branch-drops-first-value.md`                        |
 | `packages/server/src/**`                                        | `docs/architecture/ARCHITECTURE.md`                                                |
 | `packages/server/src/workflow-sessions/**`                      | `docs/reference/SESSIONS.md`                                                       |
 | `packages/shared/src/langflower-config/**`                      | `docs/reference/CONFIG.md`                                                         |

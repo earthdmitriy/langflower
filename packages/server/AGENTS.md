@@ -108,11 +108,18 @@ the editor. All or nothing. The canvas composers (`applyEditorAddNode`,
 custom-node hot swap only build a batch for it. A changed input value swaps
 that one node's instance; settings alone change the saved node only.
 
-**Live tool edits.** The run policy in `applySessionGraphEdit` refuses graph
-edits during a run, except two that agents read from the live graph: adding a
-self-contained tool pack, and adding or removing an agent's `tools` wire
-(`@langflower/shared/workflow/live-tool-edit`, also used by the canvas).
-Settings may change; they apply at the next start.
+**Edits during a run.** `applySessionGraphEdit` routes each edit by the run
+route. Settings change the saved node only; they apply at the next start.
+Removing nodes, renaming them and changing input values are refused. Tool
+packs and agent `tools` wires change the graph only: agents read those wires
+from the live graph, and a `tools` input pairs its wires, so the runner cannot
+rewire it (`@langflower/shared/workflow/live-tool-edit`, also used by the
+canvas). Any other new node or wire, such as a value → gate → preview branch
+or a loop handle that runs a gate, goes to `runner.applyLiveEdit` and is wired
+now. A new node's
+context seed is built lazily from the run's `RunResources` (set by
+`buildContextSeeds` at start, released when the run ends). Tool wires and
+other wires in one edit are refused.
 
 **Workflow editing tools.** `workflow/edit/` serves the Langflower Tools
 `list_workflows`, `read_workflow`, `describe_node_types` and `edit_workflow`.

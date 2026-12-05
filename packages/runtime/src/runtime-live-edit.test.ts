@@ -1,5 +1,8 @@
-import { statefulConnection } from '@rx-evo/stateful-observable';
-import { filter, map } from 'rxjs';
+import {
+	statefulConnection,
+	statefulObservable,
+} from '@rx-evo/stateful-observable';
+import { filter, map, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFinishTestNode } from './testing/nodes/finish-node.js';
 import { createMergeTestNode } from './testing/nodes/merge-node.js';
@@ -66,6 +69,19 @@ const createGateNode = (nodeId: string): RuntimeNode => {
 		bypassPorts: {},
 	};
 };
+
+/** A constant: its output has its value as soon as something reads it. */
+const createValueNode = (nodeId: string, value: string): RuntimeNode => ({
+	nodeId: id(nodeId),
+	inputs: {},
+	outputs: {
+		value: statefulObservable({
+			loader: () => of(value),
+			meta: { dir: 'out', portId: 'value', wireType: 'any' },
+		}),
+	},
+	bypassPorts: {},
+});
 
 const createCombineInputNode = (nodeId: string): RuntimeNode => {
 	const values = statefulConnection<unknown, unknown, PortMeta>({
@@ -202,6 +218,27 @@ describe('RuntimeRunner.applyLiveEdit', () => {
 		expect(sourceOut.edgeIds.at(-1)).toHaveLength(2);
 		addedIn.stop();
 		sourceOut.stop();
+	});
+
+	it('a branch of new nodes gets the first value of its new source', async () => {
+		await run([createPreviewTestNode({ nodeId: 'show' })], []);
+		const showIn = portValues(harness, 'in', 'show', 'text');
+
+		const result = harness.runner.applyLiveEdit({
+			addNodes: [
+				{ node: createValueNode('value', 'build ok') },
+				{ node: createGateNode('gate') },
+			],
+			addEdges: [
+				edge('value', 'value', 'gate', 'trigger'),
+				edge('gate', 'ok', 'show', 'text'),
+			],
+		});
+		await tick();
+
+		expect(result.ok).toBe(true);
+		expect(showIn.values).toEqual(['build ok']);
+		showIn.stop();
 	});
 
 	it('inserting a gate before an input: no repeat, only gated values pass', async () => {

@@ -175,10 +175,24 @@ A second gate goes between the first one and the next node. The user can do the 
 on the canvas.
 
 What the runner must learn: **insert a node after an output during a run.** This is
-its own epic: [Runtime live rewiring](runtime-live-rewiring.md). Its step 4a gave the
-server one edit path: every change to the open workflow is one transaction, so a
-gate insert can go to the runner as one batch. General
+its own epic: [Runtime live rewiring](runtime-live-rewiring.md), now done.
+
+Landed (2026-12-05) for `edit_workflow`: new nodes and wires during a run go to
+`runner.applyLiveEdit` as one batch, each new node with its run context. The
+canvas still allows only tool packs and tool wires during a run. General
 enough for any check, still far short of phase 3.
+
+Decided (2026-12-05): cutting the agent's `response` is not needed. A gate goes
+beside the agent's loop with the user, which stays intact:
+
+- **Value node → gate → previews.** It runs once, when it is added.
+- **Loop handle.** `task` → gate → `taskResult` in one edit, then the handle's
+  `tool` → agent `tools` in a second edit (tool wires go in an edit of their
+  own). The agent runs the gate by calling the tool and gets its result.
+
+Both are proven in `tests/integration/ws/live-tool-edit.ws.test.ts`. They found
+one runner bug, now fixed: a wire from a node added in the same edit dropped
+that node's first value as if it were a replay.
 
 - The new node's inputs take existing outputs and do not get their last value again.
 - Its outputs can replace the source of an existing `single` input, or join a `merge`

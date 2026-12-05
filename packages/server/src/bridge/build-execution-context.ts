@@ -683,6 +683,11 @@ const ctxErrorFromFailures = (
 	message: failures.map((failure) => failure.message).join('\n'),
 });
 
+/**
+ * Composer: run config, secrets and MCP servers once → register them with the
+ * session (released when the run ends, and used for nodes added during it) →
+ * one context seed per node.
+ */
 export const buildContextSeeds = async (
 	session: LangflowerSession,
 	context: ExecutionContextDeps,
@@ -720,28 +725,16 @@ export const buildContextSeeds = async (
 					secrets,
 				})
 			: undefined;
-
-	session.setMcpDispose(
-		runMcp !== undefined ? () => runMcp.close() : undefined,
-	);
-
 	const failures = runMcp?.failures ?? [];
-	const seeds: Record<string, ReadonlyArray<RuntimeSeedPortValue>> = {};
 
-	for (const node of workflow.graph.nodes) {
+	/** A context, or an Observable error the node reports when it starts. */
+	const contextOf = async (node: WorkflowNodePersisted): Promise<unknown> => {
 		const enabled = parseEnabledMcpIds(node.params.enabledMcpIds);
 		const nodeFailures = filterMcpFailuresForNode(failures, enabled);
 
 		if (nodeFailures.length > 0) {
 			const error = ctxErrorFromFailures(nodeFailures);
-			seeds[node.id] = [
-				{
-					portId: contextSymbol,
-					slotIndex: 0,
-					value: throwError(() => error),
-				},
-			];
-			continue;
+			return throwError(() => error);
 		}
 
 		const definition = context.resolveDefinition(node);
@@ -774,17 +767,11 @@ export const buildContextSeeds = async (
 
 		const resolved = await capsFor(definition, run, node);
 		if (!resolved.ok) {
-			seeds[node.id] = [
-				{
-					portId: contextSymbol,
-					slotIndex: 0,
-					value: throwError(() => resolved.error),
-				},
-			];
-			continue;
+			const error = resolved.error;
+			return throwError(() => error);
 		}
 
-		const ctx = await buildExecutionContext(
+		return buildExecutionContext(
 			context,
 			runId,
 			node,
@@ -794,11 +781,21 @@ export const buildContextSeeds = async (
 			secrets,
 			memo,
 		);
+	};
+
+	session.setRunResources({
+		...(runMcp !== undefined ? { release: () => runMcp.close() } : {}),
+		contextOf,
+	});
+
+	const seeds: Record<string, ReadonlyArray<RuntimeSeedPortValue>> = {};
+
+	for (const node of workflow.graph.nodes) {
 		seeds[node.id] = [
 			{
 				portId: contextSymbol,
 				slotIndex: 0,
-				value: ctx,
+				value: await contextOf(node),
 			},
 		];
 	}

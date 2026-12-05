@@ -269,7 +269,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'edit_workflow',
 		description:
-			"Change any workflow of this project, or create one: add, update or remove nodes, add or remove wires, change settings. Every edit is checked first; if one fails, nothing changes and the reasons are returned. The open workflow changes on every open tab, is arranged and zoomed to fit, and stays unsaved until the user saves it. Other workflows are saved to their file. During a run you may add self-contained tool nodes, wire or unwire tools to agents (callable from the agent's next step), and change settings (they apply on the next start).",
+			'Change any workflow of this project, or create one: add, update or remove nodes, add or remove wires, change settings. Every edit is checked first; if one fails, nothing changes and the reasons are returned. The open workflow changes on every open tab, is arranged and zoomed to fit, and stays unsaved until the user saves it. Other workflows are saved to their file. During a run you may add nodes and wires, which take effect now (for example a gate beside your loop with the user: a value node → the gate → previews, or a loop handle → the gate → back into the loop handle, which you then call as a tool); wire or unwire tools to agents in an edit of their own (callable from your next step); and change settings (they apply on the next start).',
 		inputSchema: {
 			type: 'object',
 			properties: {

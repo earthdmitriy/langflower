@@ -9,6 +9,7 @@ import type { EditorSettingsSnapshotPayload } from '@langflower/shared/types/lan
 import type {
 	WorkflowCurrentStatus,
 	WorkflowLoadedPayload,
+	WorkflowNodePersisted,
 } from '@langflower/shared/types/langflower-workflow.js';
 import { deriveExecutionProgressStatus } from '@langflower/shared/execution/derive-run-settle-outcome.js';
 import { Subscription } from 'rxjs';
@@ -25,6 +26,16 @@ const SNAPSHOT_VERSION = 7;
 export type WorkflowSessionBinding =
 	| { readonly kind: 'workflow' }
 	| { readonly kind: 'workflowSession'; readonly sessionId: string };
+
+/**
+ * What a run holds until it ends: its MCP servers, and how to build the run
+ * context of a node that joins it later.
+ */
+export type RunResources = {
+	readonly release?: () => Promise<void>;
+	/** The value of the node's context seed: a context, or an Observable error. */
+	readonly contextOf: (node: WorkflowNodePersisted) => Promise<unknown>;
+};
 
 export class LangflowerSession {
 	readonly runtime = new RuntimeFacade({ log: true });
@@ -86,7 +97,7 @@ export class LangflowerSession {
 	settingsDraft: SettingsDraftStore = emptySettingsDraftStore();
 
 	private readonly subscriptions = new Subscription();
-	private mcpDispose: (() => Promise<void>) | undefined;
+	private runResources: RunResources | undefined;
 	private workflowSessionAutosave: { markDirty(): void } | undefined;
 
 	constructor() {
@@ -103,7 +114,7 @@ export class LangflowerSession {
 							? String(this.runId)
 							: undefined,
 					);
-					void this.releaseMcpRuntime();
+					void this.releaseRunResources();
 				}
 
 				this.runnerStatus = status;
@@ -111,25 +122,30 @@ export class LangflowerSession {
 		);
 	}
 
-	/** Replace the run-scoped MCP dispose hook (closes previous if any). */
-	setMcpDispose(dispose: (() => Promise<void>) | undefined): void {
-		void this.releaseMcpRuntime();
-		this.mcpDispose = dispose;
+	/** Replace what the next run holds (releases the previous one, if any). */
+	setRunResources(resources: RunResources | undefined): void {
+		void this.releaseRunResources();
+		this.runResources = resources;
 	}
 
-	private async releaseMcpRuntime(): Promise<void> {
-		const dispose = this.mcpDispose;
-		this.mcpDispose = undefined;
+	/** The run context of a node added during the active run, if one runs. */
+	runContextOf(node: WorkflowNodePersisted): Promise<unknown> | undefined {
+		return this.runResources?.contextOf(node);
+	}
 
-		if (dispose !== undefined) {
-			await dispose();
+	private async releaseRunResources(): Promise<void> {
+		const release = this.runResources?.release;
+		this.runResources = undefined;
+
+		if (release !== undefined) {
+			await release();
 		}
 	}
 
 	dispose(): void {
 		this.permissionAsks.denyAll();
 		this.askUserAsks.failAll();
-		void this.releaseMcpRuntime();
+		void this.releaseRunResources();
 		// Dispose runner before dropping status$ so late emissions settle
 		// cleanly; then unsubscribe (subjects are already completed).
 		this.runtime.runner.dispose();

@@ -1,14 +1,20 @@
 import { statefulObservable } from '@rx-evo/stateful-observable';
 import { resolveWorkflowNodeDefinition } from '@langflower/common-nodes';
 import {
+	contextSymbol,
 	defineNode,
 	defineReactiveNode,
 	defineToolRegistrations,
 	type NodeStateHook,
 	type NodeStateJson,
 } from '@langflower/node-sdk';
-import { of, Subject } from 'rxjs';
-import type { EdgeId, NodeId, RuntimeEdge } from '@langflower/runtime';
+import { firstValueFrom, isObservable, of, Subject } from 'rxjs';
+import type {
+	EdgeId,
+	NodeId,
+	RuntimeEdge,
+	RuntimeLiveEdit,
+} from '@langflower/runtime';
 import type {
 	EditorAddEdgeRequestedPayload,
 	EditorUpdateNodeRequestedPayload,
@@ -27,6 +33,7 @@ import {
 	applyEditorRemoveEdge,
 	applyEditorRemoveNode,
 	applyEditorUpdateNode,
+	applySessionGraphEdit,
 	bindWorkflowToSessionEditor,
 	normalizeEditorUpdateNodePayload,
 	swapCustomNodesInEditor,
@@ -1295,8 +1302,22 @@ describe('edits during a run', () => {
 		return session;
 	};
 
-	it('adds a self-contained tool pack and nothing else', () => {
+	/** The runner refuses: these tests have no real run. */
+	const spyLiveEdit = (session: LangflowerSession) =>
+		vi
+			.spyOn(session.runtime.runner, 'applyLiveEdit')
+			.mockReturnValue({ ok: false, reason: 'No run is active.' });
+
+	const textWire: EditorAddEdgeRequestedPayload = {
+		fromNodeId: 'text' as NodeId,
+		fromPort: ['value', 0],
+		toNodeId: 'agent' as NodeId,
+		toPort: ['userPrompt', 0],
+	};
+
+	it('adds a tool pack to the graph only; other nodes go to the runner', () => {
 		const session = runningSession();
+		const liveEdit = spyLiveEdit(session);
 		const add = (type: string) =>
 			applyEditorAddNode(
 				session,
@@ -1305,36 +1326,72 @@ describe('edits during a run', () => {
 			);
 
 		expect(add(toolPack.type)).toHaveLength(1);
+		expect(liveEdit).not.toHaveBeenCalled();
 		expect(add('common-string')).toEqual([]);
-		expect(add('common-mcp-http')).toEqual([]);
-		expect(add('common-langflower-tools')).toEqual([]);
+		expect(liveEdit).toHaveBeenCalledTimes(1);
 		expectEditorSessionTopologyMatch(session);
 	});
 
-	it('connects and disconnects an agent tool wire and no other wire', () => {
+	it('changes agent tool wires in the graph only; other wires go to the runner', () => {
 		const session = runningSession();
+		const liveEdit = spyLiveEdit(session);
 
 		const { added } = applyEditorAddEdge(session, toolWire, resolve);
 		expect(added).toHaveLength(1);
-		expectEditorSessionTopologyMatch(session);
-
-		expect(
-			applyEditorAddEdge(
-				session,
-				{
-					fromNodeId: 'text' as NodeId,
-					fromPort: ['value', 0],
-					toNodeId: 'agent' as NodeId,
-					toPort: ['userPrompt', 0],
-				},
-				resolve,
-			).added,
-		).toEqual([]);
-
 		expect(
 			applyEditorRemoveEdge(session, added[0]!.edgeId, resolve),
 		).toHaveLength(1);
+		expect(liveEdit).not.toHaveBeenCalled();
 		expectEditorSessionTopologyMatch(session);
+
+		expect(applyEditorAddEdge(session, textWire, resolve).added).toEqual(
+			[],
+		);
+		expect(liveEdit.mock.calls[0]?.[0].addEdges).toEqual([textWire]);
+	});
+
+	it('refuses tool wires and other wires in one edit', () => {
+		const session = runningSession();
+		const liveEdit = spyLiveEdit(session);
+
+		const result = applySessionGraphEdit(
+			session,
+			{ addEdges: [toolWire, textWire] },
+			resolve,
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			reason: 'While the workflow runs, change agent tool wires in an edit of their own.',
+		});
+		expect(liveEdit).not.toHaveBeenCalled();
+		expect(session.runtime.editor.getEdges()).toEqual([]);
+	});
+
+	it('gives a node that joins the run a context from the run', async () => {
+		const session = runningSession();
+		const liveEdit = spyLiveEdit(session);
+		const contextOf = vi.fn(async (node: WorkflowNodePersisted) => ({
+			nodeId: node.id,
+		}));
+		session.setRunResources({ contextOf });
+
+		applyEditorAddNode(
+			session,
+			{ type: 'common-string', position: { x: 0, y: 0 } },
+			resolve,
+		);
+
+		const edit: RuntimeLiveEdit | undefined = liveEdit.mock.calls[0]?.[0];
+		const addition = edit?.addNodes?.[0];
+		const seed = addition?.seeds?.[0];
+		expect(seed?.portId).toBe(contextSymbol);
+		// Built when the runner wires the node, not before.
+		expect(contextOf).not.toHaveBeenCalled();
+		const value = seed?.value;
+		expect(isObservable(value) && (await firstValueFrom(value))).toEqual({
+			nodeId: addition?.node.nodeId,
+		});
 	});
 
 	it('refuses everything while the start is still preparing', () => {

@@ -53,6 +53,34 @@ export default defineToolRegistrations({
 });
 `;
 
+const GATE_TYPE = 'fixture-live-gate';
+
+/** Passes its trigger on with proof that it got a run context. */
+const gateSource = `import { defineReactiveNode } from '@langflower/node-sdk';
+
+export default defineReactiveNode({
+	type: '${GATE_TYPE}',
+	displayName: 'Live Gate',
+	category: 'Logic',
+	uiSchema: [] as const,
+	bind(ctx, { makeInput, configureOutput, combineInputs }) {
+		const trigger = makeInput<unknown>('trigger', {
+			name: 'trigger',
+			dynamic: true,
+			required: true,
+			defaultValue: null,
+		});
+		const ok$ = combineInputs([trigger, ctx], ([value, ec]) =>
+			\`checked \${String(value)} in \${ec.projectDir ? 'the project' : 'no project'}\`,
+		);
+		return {
+			inputs: [trigger],
+			outputs: [configureOutput('ok', ok$, { wireType: 'string' })],
+		};
+	},
+});
+`;
+
 const writeToolPack = async (projectDir: string): Promise<void> => {
 	const packDir = path.join(projectDir, '.langflower', 'nodes', 'live-pack');
 	await fs.mkdir(packDir, { recursive: true });
@@ -67,6 +95,7 @@ const writeToolPack = async (projectDir: string): Promise<void> => {
 		'utf8',
 	);
 	await fs.writeFile(path.join(packDir, 'live.ts'), toolSource, 'utf8');
+	await fs.writeFile(path.join(packDir, 'gate.ts'), gateSource, 'utf8');
 };
 
 const call = (name: string, args: Record<string, unknown> = {}) => ({
@@ -235,6 +264,193 @@ describe('live tool edits during a run (WS)', () => {
 		expect((await addedEdges)[0]?.toNodeId).toBe('llm-1');
 		expect(await deletedEdges).toHaveLength(1);
 		await fitted;
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('an agent inserts a node after its own response, and its answer passes through it', async () => {
+		const { ws, toolLogs } = await open(
+			[
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'removeWire',
+							from: 'llm-1.response',
+							to: 'preview-1.input',
+						},
+						{
+							op: 'addNode',
+							ref: 'gate',
+							type: 'common-string',
+							label: 'Gate',
+						},
+						{
+							op: 'addWire',
+							from: 'llm-1.response',
+							to: 'gate.value',
+						},
+						{
+							op: 'addWire',
+							from: 'gate.value',
+							to: 'preview-1.input',
+						},
+					],
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+		const finishedAt = (direction: 'in' | 'out', port: string) =>
+			firstValueFrom(
+				ws['runner.port'].pipe(
+					filter(
+						(event: RuntimeRunnerEvent) =>
+							event[0] === direction &&
+							event[2] === port &&
+							'value' in event[3] &&
+							typeof event[3].value === 'string' &&
+							event[3].value.includes('finished'),
+					),
+					take(1),
+					timeout(60_000),
+				),
+			);
+		const added = firstValueFrom(ws['editor.addNodes']);
+		const gateOut = finishedAt('out', 'value');
+		const previewIn = finishedAt('in', 'input');
+
+		await runToEnd(ws);
+		const [gate] = await added;
+
+		// The answer reaches the preview through the new node.
+		expect((await gateOut)[1]).toBe(gate?.id);
+		expect((await previewIn)[1]).toBe('preview-1');
+		expect(gate?.type).toBe('common-string');
+		const log = toolLogs.join('\n');
+		expect(log).toContain('(live now)');
+		expect(log).not.toContain('Nothing changed');
+		await interruptRunner(ws);
+	}, 90_000);
+
+	const gateSaid = (ws: LangflowerWsClient, text: string) =>
+		firstValueFrom(
+			ws['runner.port'].pipe(
+				filter(
+					(event: RuntimeRunnerEvent) =>
+						event[0] === 'out' &&
+						event[2] === 'ok' &&
+						'value' in event[3] &&
+						event[3].value === text,
+				),
+				take(1),
+				timeout(60_000),
+			),
+		);
+
+	it('an agent adds a value → gate → preview branch; its own loop stays as it is', async () => {
+		const { ws, toolLogs } = await open(
+			[
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'addNode',
+							ref: 'v',
+							type: 'common-string',
+							inputs: { value: 'build' },
+						},
+						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
+						{ op: 'addNode', ref: 'show', type: 'common-preview' },
+						{ op: 'addWire', from: 'v.value', to: 'gate.trigger' },
+						{ op: 'addWire', from: 'gate.ok', to: 'show.input' },
+					],
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+		const verdict = gateSaid(ws, 'checked build in the project');
+
+		await runToEnd(ws);
+		await verdict;
+
+		expect(toolLogs.join('\n')).toContain('(live now)');
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('an agent fires a gate through a loop handle it adds and wires in two edits', async () => {
+		const { ws, toolLogs } = await open(
+			[
+				// Refused: tool wires go in an edit of their own.
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'addNode',
+							ref: 'handle',
+							type: 'common-loop-handle',
+							label: 'Check',
+							inputs: { name: 'run_check' },
+						},
+						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
+						{
+							op: 'addWire',
+							from: 'handle.task',
+							to: 'gate.trigger',
+						},
+						{
+							op: 'addWire',
+							from: 'gate.ok',
+							to: 'handle.taskResult',
+						},
+						{
+							op: 'addWire',
+							from: 'handle.tool',
+							to: 'llm-1.tools',
+						},
+					],
+				}),
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'addNode',
+							ref: 'handle',
+							type: 'common-loop-handle',
+							label: 'Check',
+							inputs: { name: 'run_check' },
+						},
+						{ op: 'addNode', ref: 'gate', type: GATE_TYPE },
+						{
+							op: 'addWire',
+							from: 'handle.task',
+							to: 'gate.trigger',
+						},
+						{
+							op: 'addWire',
+							from: 'gate.ok',
+							to: 'handle.taskResult',
+						},
+					],
+				}),
+				call('edit_workflow', {
+					edits: [
+						{
+							op: 'addWire',
+							from: 'Check.tool',
+							to: 'llm-1.tools',
+						},
+					],
+				}),
+				call('run_check', { task: 'build' }),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true },
+		);
+
+		await runToEnd(ws);
+
+		const log = toolLogs.join('\n');
+		expect(log).toContain(
+			'change agent tool wires in an edit of their own',
+		);
+		expect(log).toContain('← run_check: checked build in the project');
 		await interruptRunner(ws);
 	}, 90_000);
 

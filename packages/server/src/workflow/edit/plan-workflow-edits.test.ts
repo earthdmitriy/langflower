@@ -241,17 +241,36 @@ describe('planWorkflowEdits', () => {
 			);
 		});
 
+		it('inserts a node between two wired nodes, live now', () => {
+			const result = plan(
+				[
+					{
+						op: 'removeWire',
+						from: 'Text.value',
+						to: 'Show.input',
+					},
+					{ op: 'addNode', ref: 'pass', type: 'common-string' },
+					{ op: 'addWire', from: 'Text.value', to: 'pass.value' },
+					{ op: 'addWire', from: 'pass.value', to: 'Show.input' },
+				],
+				'running',
+			);
+
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(
+				result.edits.every((edit) =>
+					edit.summary.endsWith('(live now)'),
+				),
+			).toBe(true);
+		});
+
 		it('refuses other edits and says what is possible', () => {
 			const errors = errorsOf(
 				plan(
 					[
 						{ op: 'removeNode', node: 'Show' },
-						{ op: 'addNode', ref: 's', type: 'common-string' },
-						{
-							op: 'removeWire',
-							from: 'Text.value',
-							to: 'Show.input',
-						},
+						{ op: 'updateNode', node: 'Text', label: 'Renamed' },
 						{
 							op: 'updateNode',
 							node: 'Text',
@@ -264,10 +283,11 @@ describe('planWorkflowEdits', () => {
 
 			expect(errors).toEqual([
 				'edits[0]: removing a node is not possible while the workflow runs.',
-				'edits[1]: adding a common-string node is not possible while the workflow runs.',
-				'edits[2]: removing Text.value → Show.input is not possible while the workflow runs.',
-				'edits[3]: changing input values is not possible while the workflow runs.',
-				expect.stringMatching(/^During a run you can add tool nodes/),
+				'edits[1]: renaming a node is not possible while the workflow runs.',
+				'edits[2]: changing input values is not possible while the workflow runs.',
+				expect.stringMatching(
+					/^During a run you can add nodes and wires/,
+				),
 			]);
 		});
 	});

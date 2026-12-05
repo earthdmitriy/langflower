@@ -12,10 +12,6 @@ import type {
 	WorkflowPersistedGraph,
 } from '@langflower/shared/types/langflower-workflow.js';
 import {
-	isLiveToolWire,
-	isSelfContainedToolPack,
-} from '@langflower/shared/workflow/live-tool-edit.js';
-import {
 	bindWorkflowToSessionEditor,
 	buildPersistedNode,
 	materializeRuntimeNode,
@@ -51,7 +47,7 @@ export type EditPlan =
 	| { readonly ok: false; readonly errors: readonly string[] };
 
 const RUN_HINT =
-	'During a run you can add tool nodes that have no inputs or settings, connect or disconnect agent tools, and change settings (they apply at the next start). Stop the run for other edits.';
+	'During a run you can add nodes and wires, such as a gate after an agent response, connect or disconnect agent tools (in an edit of their own), and change settings (they apply at the next start). Removing nodes, renaming them and changing input values need the run stopped.';
 
 const NEW_NODE_GAP_X = 320;
 const NEW_NODE_GAP_Y = 160;
@@ -390,11 +386,6 @@ export const planWorkflowEdits = (options: {
 					return;
 				}
 
-				if (running && !isSelfContainedToolPack(definition)) {
-					refuseWhileRunning(at, `adding a ${edit.type} node`);
-					return;
-				}
-
 				const problems = [
 					...checkSettings(at, definition, edit.settings ?? {}),
 					...checkInputs(
@@ -442,7 +433,7 @@ export const planWorkflowEdits = (options: {
 					op: 'addNode',
 					nodeId: persisted.id,
 					ref: edit.ref,
-					summary: `added ${titleOf(persisted)} (${edit.type}) as "${edit.ref}"`,
+					summary: `added ${titleOf(persisted)} (${edit.type}) as "${edit.ref}"${running ? ' (live now)' : ''}`,
 				});
 				return;
 			}
@@ -534,19 +525,6 @@ export const planWorkflowEdits = (options: {
 					return;
 				}
 
-				if (
-					running &&
-					!isLiveToolWire({
-						from: from.definition,
-						fromPortId: from.port,
-						to: to.definition,
-						toPortId: to.port,
-					})
-				) {
-					refuseWhileRunning(at, `wiring ${edit.from} → ${edit.to}`);
-					return;
-				}
-
 				const existing = wiresInto(to.node.id, to.port);
 				const inputConfig = to.definition.inputsConfigs.find(
 					(item) => item.portId === to.port,
@@ -624,22 +602,6 @@ export const planWorkflowEdits = (options: {
 				if (matches.length === 0) {
 					errors.push(
 						`${at}: there is no wire ${edit.from} → ${edit.to}. Wires into ${titleOf(to.node)}: ${list(wiresInto(to.node.id).map(wireText))}.`,
-					);
-					return;
-				}
-
-				if (
-					running &&
-					!isLiveToolWire({
-						from: from.definition,
-						fromPortId: from.port,
-						to: to.definition,
-						toPortId: to.port,
-					})
-				) {
-					refuseWhileRunning(
-						at,
-						`removing ${edit.from} → ${edit.to}`,
 					);
 					return;
 				}

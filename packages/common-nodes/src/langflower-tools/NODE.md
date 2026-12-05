@@ -38,10 +38,14 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   each failure has its reason. A workflow that is not open is written to its
   file (arranged when nodes came or went). The open workflow changes through
   the canvas edit paths, so every tab sees it, then arranges and zooms to fit
-  (`editor.fit`); the user saves it. During a run only these pass: adding a
-  **self-contained tool pack** (`defineToolRegistrations`: no inputs, settings
-  or host access), wiring or unwiring agent `tools` (callable from the agent's
-  next step), and settings (they apply at the next start).
+  (`editor.fit`); the user saves it. During a run these pass: new nodes and
+  wires, wired by the runner at once (a gate beside the agent's loop: a value
+  node → gate → previews, or a loop handle the agent calls to run the gate);
+  a **self-contained tool pack** (`defineToolRegistrations`: no inputs, settings
+  or host access) and wiring or unwiring agent `tools` (callable from the
+  agent's next step; tool wires go in an edit of their own); and settings (they
+  apply at the next start). Removing or renaming nodes and changing input
+  values wait for the run to stop.
 
 `try_node({ nodeType, inputs?, settings?, timeoutSeconds? })` (`node.try`) runs
 one compiled **custom** node once, off the canvas and beside any run. The server

@@ -880,7 +880,7 @@ describe('buildExecutionContext', () => {
 						],
 					},
 				},
-				setMcpDispose: () => undefined,
+				setRunResources: () => undefined,
 				permissionAsks: {
 					requestPermission: async () => 'allow' as const,
 				},

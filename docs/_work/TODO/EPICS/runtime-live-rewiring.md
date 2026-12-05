@@ -7,11 +7,11 @@ status: current
 
 # Runtime live rewiring — add nodes and wires to a running graph
 
-**Status:** steps 1–3 and 4a done. `RuntimeRunner.applyLiveEdit` adds nodes and wires
+**Status:** done: steps 1–4. `RuntimeRunner.applyLiveEdit` adds nodes and wires
 to an active run; proven by
 [runtime-live-edit.test.ts](../../../../packages/runtime/src/runtime-live-edit.test.ts)
 and [live-gate.workflow.test.ts](../../../../packages/runtime/src/testing/workflows/live-gate.workflow.test.ts).
-Next: Live edit 1d calls it from the server. Learning tests:
+The server calls it for edits during a run (Live edit 1d). Learning tests:
 [learn-live-rewire.test.ts](../../../../packages/runtime/src/testing/learn-live-rewire.test.ts).
 Split out of [Live edit](live-edit.md) phase 1d, which needs it: a hard gate is a
 node inserted after an agent's `response` while the run goes on.
@@ -88,6 +88,12 @@ value again for the new wire, and that is a new value, so fresh-only wiring did
 not stop it. The runner now holds every output of the run while it changes the
 wiring.
 
+**Found with the side-branch gate (step 4b):** a value node → gate branch added
+in one edit never fired. The value node gave its value when its output was
+watched, before the wire to the gate existed, and fresh-only wiring then
+dropped it. Fresh-only now applies only to wires from outputs that were in the
+run before the edit; a new node has no old values.
+
 ## Steps
 
 1. **Learn** — done: the learning tests above.
@@ -106,15 +112,20 @@ wiring.
       partial apply. A changed input value swaps one node instead of rebinding
       the whole graph. The transaction now removes edges before nodes, so a
       node removed with its wires leaves no splice.
-    - 4b. Gate inserts during a run go through `applyLiveEdit`.
+    - 4b. **Running edits through the runner** — done: during a run,
+      `applySessionGraphEdit` sends new nodes and wires to `applyLiveEdit`.
+      Each new node's context seed is an Observable built from the run's
+      `RunResources` (config, secrets, MCP servers, kept from the start).
+      Tool packs and agent tool wires stay graph-only (question 7). Proven by
+      the gate test in `tests/integration/ws/live-tool-edit.ws.test.ts`.
 
 ## Open questions
 
 1. Does `connect()` on a live input show `pending` first, so the canvas flickers?
    The telemetry shows `pending` on new wires; check on the canvas in 1d.
-2. A node added during a run needs its context seed. The server builds it today
-   (`buildContextSeeds`); `applyLiveEdit` takes seeds per node, so 1d passes one
-   node's seed.
+2. Answered: a node added during a run gets its context seed from the run's
+   `RunResources`, built lazily when the runner wires it. A gate that needs an
+   MCP server the run did not start gets that server's error as its context.
 3. `combine` and `zip` inputs: refused for now.
 4. Answered: resume after live edits. A point stores the graph fingerprint, and
    resume refuses a point whose fingerprint differs (`POINT_STALE`), so points
@@ -128,10 +139,8 @@ wiring.
    node whose tool call asked for the edit.
 6. Answered: the transaction restores side removals on a refusal and unwires
    them on success.
-7. Answered for idle edits (step 4a): the server sends one batch per change.
-   Running edits still go to `editor.apply` as graph-only changes, as in Live
-   edit 1a. Open for 4b: tool wires carry
-   state (tool handles), not events. Agents read tool wires from the live graph
-   today; if a tool pack's handle must also reach the agent's `tools` input,
-   fresh-only wiring would drop it, and such wires need a "replay last value"
-   option.
+7. Answered: the server sends one batch per change. During a run, tool packs
+   and agent tool wires stay graph-only: they carry state (tool handles), not
+   events, agents read them from the live graph before each step, and a
+   `tools` input is `combine`, which the runner does not rewire. An edit that
+   mixes tool wires with other wires is refused.

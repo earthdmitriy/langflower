@@ -415,7 +415,7 @@ describe('editor bus (WS bridge)', () => {
 		await expect(dirtyRace).resolves.toBe('ok');
 	});
 
-	it('while graph is locked: topology rejected, params-only applied', async () => {
+	it('while graph is locked: removal rejected, a new node joins the run, params-only applied', async () => {
 		await seedWorkflowFromDisk(
 			client,
 			projectDir,
@@ -423,17 +423,15 @@ describe('editor bus (WS bridge)', () => {
 		);
 		await startRunner(client);
 
-		const addDelta$ = new Promise<readonly unknown[]>((resolve) => {
-			const sub = client['editor.addNodes'].subscribe((payload) => {
-				sub.unsubscribe();
-				resolve(payload);
-			});
-			client['editor.addNode.requested'].next(
-				stringNodeAddPayload('nope', { x: 0, y: 0 }),
-			);
-		});
+		const removeDelta$ = firstValueFrom(client['editor.deleteNodes']);
+		client['editor.removeNode.requested'].next('string-1');
+		await expect(removeDelta$).resolves.toEqual([]);
 
-		await expect(addDelta$).resolves.toEqual([]);
+		const addDelta$ = firstValueFrom(client['editor.addNodes']);
+		client['editor.addNode.requested'].next(
+			stringNodeAddPayload('joins', { x: 0, y: 0 }),
+		);
+		await expect(addDelta$).resolves.toHaveLength(1);
 
 		const paramsDelta$ = new Promise<
 			readonly {

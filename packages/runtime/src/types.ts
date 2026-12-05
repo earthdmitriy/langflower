@@ -398,7 +398,7 @@ export type LiveNodeAddition = {
 export type RuntimeLiveEdit = {
 	readonly addNodes?: readonly LiveNodeAddition[];
 	readonly removeEdges?: readonly EdgeId[];
-	readonly addEdges?: readonly Omit<RuntimeEdge, 'edgeId'>[];
+	readonly addEdges?: RuntimeGraphEdit['addEdges'];
 };
 
 /**
@@ -627,8 +627,9 @@ export type RuntimeRunnerApi = {
 
 	/**
 	 * Change the graph of the active run and its wiring together. New wires
-	 * carry only values that arrive after the edit, so no node gets an old
-	 * value again. A `single` input switches to its new source; a `merge`
+	 * from outputs already in the run carry only values that arrive after the
+	 * edit, so no node gets an old value again; wires from new nodes carry
+	 * everything. A `single` input switches to its new source; a `merge`
 	 * input is rebuilt from its sources. New nodes get their seeds and input
 	 * defaults after their wires, as on start.
 	 *
