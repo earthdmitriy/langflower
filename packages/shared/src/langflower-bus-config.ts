@@ -24,6 +24,7 @@ import type {
 	RunnerPermissionReplyPayload,
 	RunnerAskUserAskPayload,
 	RunnerAskUserReplyPayload,
+	RunnerStartFailedPayload,
 } from './types/langflower-config.js';
 import type {
 	WorkflowSessionActionFailedPayload,
@@ -307,11 +308,15 @@ const editorConfig = {
 const runnerConfig = {
 	fromClientToServer: {
 		/**
-		 * Run the **current session graph** (already in editor). Wires all
-		 * edges, seeds open inputs, sets status `'running'`.
+		 * Run the **current session graph** (already in editor). Wires every
+		 * cluster that has no chat input, seeds open inputs, sets status
+		 * `'running'`. A cluster that starts at a chat input (such as
+		 * `starter`'s Ask) starts with its first message: `runner.hitl.event`
+		 * to that node's input.
 		 *
 		 * Server calls {@link RuntimeRunnerApi.start}. Emits `runner.started`
-		 * (`runId`) then port telemetry.
+		 * (`runId`) then port telemetry, or `runner.start.failed` to the
+		 * requester.
 		 */
 		'runner.start.requested':
 			message<Parameters<RuntimeRunnerApi['start']>>(),
@@ -320,7 +325,8 @@ const runnerConfig = {
 		 * Run-from-node — wire only the weakly connected cluster of `nodeId`.
 		 *
 		 * Server calls {@link RuntimeRunnerApi.startNode}. Emits
-		 * `runner.startNode.started`.
+		 * `runner.startNode.started`, or `runner.start.failed` to the
+		 * requester.
 		 */
 		'runner.startNode.requested':
 			message<Parameters<RuntimeRunnerApi['startNode']>>(),
@@ -343,6 +349,8 @@ const runnerConfig = {
 		 * (docs ADR-032) — `{ kind: 'pause' | 'steer' | 'resume', … }`. One
 		 * event targets one
 		 * `nodeId` / `portId`. Multiple awaits may be open concurrently.
+		 * While idle, a push into a chat input starts that input's cluster
+		 * first (the composer's Start), payload `{ nodeId, portId, payload }`.
 		 * Message name is historical; not limited to visible HITL chrome.
 		 */
 		'runner.hitl.event':
@@ -398,6 +406,13 @@ const runnerConfig = {
 		 * value, corrupt session file, or a run already active.
 		 */
 		'runner.resume.failed': message<WorkflowSessionResumeFailedPayload>(),
+
+		/**
+		 * Start or start-from-node refused — a run is already starting or
+		 * active, the session cannot take a run, every cluster starts at a
+		 * chat input, or the node does not exist. Unicast to the requester.
+		 */
+		'runner.start.failed': message<RunnerStartFailedPayload>(),
 
 		/**
 		 * {@link RuntimeRunnerApi.interrupt} applied — payload is reason

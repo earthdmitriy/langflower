@@ -11,7 +11,7 @@ status: current
 `defineReactiveNode` from `@langflower/node-sdk`. It runs the checks and
 returns failure text on `fail` into the agent `feedback`. `ok` continues
 the graph. Dogfood `lf-review-gate` is that pattern: format, then
-typecheck, then test. `basic-coder` HITL smoke is a different graph.
+typecheck, then test, then docs-sync. `basic-coder` HITL smoke is a different graph.
 
 ## Value
 
@@ -31,7 +31,7 @@ model's say-so.
 
 **Do:** Wire Plan → Coder → a custom review gate (`defineReactiveNode`).
 `ok` continues. `fail` returns the failure text to the agent `feedback`.
-Dogfood `lf-review-gate` runs format, then typecheck, then test.
+Dogfood `lf-review-gate` runs format, then typecheck, then test, then docs-sync.
 
 **Expect:**
 
@@ -192,8 +192,11 @@ Assert spine. Agent / HITL multi-loop coding:
 
 **Available.** Plan, Coder, Review, and `feedback` are shipped. QA is a
 custom node from `@langflower/node-sdk` (`defineReactiveNode`). Dogfood
-`lf-review-gate` runs format, then typecheck, then test: `ok` continues
-the graph, `fail` returns the failure text to the agent. A palette
+`lf-review-gate` runs format, then typecheck, then test, then docs-sync:
+`ok` continues
+the graph, `fail` returns the failure text to the agent. A **Skip** button
+in the composer during the run bypasses the remaining checks and continues
+on `skip` (wire it to the HITL stage). A palette
 Compare → Assert on a numeric `exitCode` is not this scenario.
 `basic-coder` HITL smoke is a different graph.
 

@@ -1,5 +1,5 @@
 ---
-name: Langflower helper
+name: langflower-helper
 description: >-
     Onboarding assistant inside a running Langflower project — product
     capabilities, editor chrome, workflows, and custom nodes.
@@ -545,8 +545,9 @@ When the user asks to “create a project wiki”, “build a knowledge base”,
   composer. On starter you already have the tool (Langflower Tools wired).
   Stop is not required for already-placed custom types (hot-swap).
   An already-wired custom tools pack can be invoked later in the **same run**
-  after compile. New types appear under **Custom**. Add and wire a new tools
-  pack with `edit_workflow`; other new types wait until the run is stopped.
+  after compile. New types appear under **Custom**. Add and wire any new type
+  with `edit_workflow`, also mid-run; it joins the run once a wire connects it
+  to the run.
   Packs under `.langflower/nodes/<pack>/`; user runs `npm install` in the pack
   when adding author deps. See `instructions.md` and `nodes/my-nodes/README.md`.
   Pack `tsconfig.json` gates compile (`tsc --noEmit`). `from './file.ts'`

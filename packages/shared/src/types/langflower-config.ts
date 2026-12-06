@@ -226,6 +226,19 @@ export type LangflowerConfigSnapshotPayload = {
 	readonly secretsPath: string;
 };
 
+/** Why `runner.start.requested` / `runner.startNode.requested` did not start. */
+export type RunnerStartFailedCode =
+	'busy' | 'session' | 'chat-entry' | 'missing-node';
+
+/**
+ * Server → requesting client: a start or start-from-node request that did not
+ * start a run. `message` says what to do instead.
+ */
+export type RunnerStartFailedPayload = {
+	readonly code: RunnerStartFailedCode;
+	readonly message: string;
+};
+
 /**
  * Server → client: runtime permission ask inside the internal tool loop
  * (feed / composer Allow·Deny — not a canvas HITL port).

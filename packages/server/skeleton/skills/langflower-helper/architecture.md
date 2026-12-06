@@ -161,8 +161,8 @@ Project product data for Langflower lives under **`.langflower/`**.
   values, as the inspector shows them), and
   `try_node` (runs one custom node once, off the canvas, and reports its outputs).
   An already-wired custom tools pack can be invoked later in the same run
-  after compile. Add and wire a new tools pack mid-run with `edit_workflow`.
-  Other new types wait until Stop.
+  after compile. Add and wire any new type mid-run with `edit_workflow`; it
+  joins the run once a wire connects it to the run.
   Tool handlers return short pass/fail text (not raw logs). Exclusive
   `ok`/`fail` gates: seed pulse is boolean `true` on `ok`; continue-the-graph
   gates passthrough `trigger` (`inferTypeFrom`). No shell Cap on public

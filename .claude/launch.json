@@ -1,0 +1,15 @@
+{
+	"version": "0.0.1",
+	"configurations": [
+		{
+			"name": "langflower-demo",
+			"runtimeExecutable": "node",
+			"runtimeArgs": [
+				"packages/cli/bin/langflower.js",
+				"start",
+				"./demo-project"
+			],
+			"port": 4010
+		}
+	]
+}

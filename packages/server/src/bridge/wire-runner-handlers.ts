@@ -14,6 +14,7 @@ import type {
 	RunnerAskUserReplyPayload,
 	RunnerPermissionAskPayload,
 	RunnerPermissionReplyPayload,
+	RunnerStartFailedPayload,
 } from '@langflower/shared/types/langflower-config.js';
 import type {
 	WorkflowSessionResumeFailedCode,
@@ -87,6 +88,29 @@ const mergeSeeds = (
  * The returned promise is the in-flight point write. Detach must await it
  * so `server.close` does not return during `copyFile`.
  */
+/** What `beginSeededRun` did: started, or why not (`refused`: the runner said no). */
+type SeededRunResult =
+	| { readonly ok: true; readonly runId: RunId }
+	| ({ readonly ok: false } & RunnerStartFailedPayload)
+	| { readonly ok: false; readonly code: 'refused' };
+
+/**
+ * `runner.start` refuses a graph whose every cluster starts at a chat input:
+ * those start with their first message.
+ */
+const chatEntryRefusal = (
+	session: LangflowerSession,
+): RunnerStartFailedPayload => {
+	const inputs = session.runtime.editor
+		.getNodes()
+		.filter((node) => node.chatEntry === true)
+		.map((node) => node.nodeId);
+	return {
+		code: 'chat-entry',
+		message: `Every part of this workflow starts at a chat input (${inputs.join(', ')}). Send the first message with runner.hitl.event to that node's input instead.`,
+	};
+};
+
 export const appendSessionPointFromRunnerEvent = (
 	bridge: LangflowerBridge,
 	session: LangflowerSession,
@@ -227,9 +251,13 @@ export const wireRunnerHandlers = (
 			nodeStates?: RuntimeNodeStates,
 		) => RunId | false;
 		readonly announce: (runId: RunId) => void;
-	}): Promise<RunId | false> => {
+	}): Promise<SeededRunResult> => {
 		if (isStartBusy()) {
-			return false;
+			return {
+				ok: false,
+				code: 'busy',
+				message: 'A run is already starting or running.',
+			};
 		}
 
 		startHeld = true;
@@ -250,7 +278,7 @@ export const wireRunnerHandlers = (
 					code: ensured.code,
 					message: ensured.message,
 				});
-				return false;
+				return { ok: false, code: 'session', message: ensured.message };
 			}
 
 			if (!wasBound && session.binding.kind === 'workflowSession') {
@@ -304,7 +332,7 @@ export const wireRunnerHandlers = (
 				nodeStates,
 			);
 			if (runId === false) {
-				return false;
+				return { ok: false, code: 'refused' };
 			}
 
 			started = true;
@@ -314,7 +342,7 @@ export const wireRunnerHandlers = (
 			// Same turn as `start()` so `runner.started` precedes port telemetry
 			// (wiring flushes on a later microtask). Do not announce after `await`.
 			args.announce(runId);
-			return runId;
+			return { ok: true, runId };
 		} finally {
 			startHeld = false;
 			if (!started) {
@@ -343,7 +371,7 @@ export const wireRunnerHandlers = (
 				const resolvedRunId = (clientRunId ??
 					crypto.randomUUID()) as RunId;
 
-				await beginSeededRun({
+				const result = await beginSeededRun({
 					resolvedRunId,
 					clientSeeds: clientInitialPayload,
 					start: (seeds, id, nodeStates) =>
@@ -356,6 +384,16 @@ export const wireRunnerHandlers = (
 						),
 					announce: (id) => bridgeEmit(bridge, 'runner.started', id),
 				});
+
+				if (!result.ok) {
+					clientEmit(
+						connected,
+						'runner.start.failed',
+						result.code === 'refused'
+							? chatEntryRefusal(session)
+							: { code: result.code, message: result.message },
+					);
+				}
 			})();
 		}),
 	);
@@ -381,7 +419,7 @@ export const wireRunnerHandlers = (
 				const resolvedRunId = (clientRunId ??
 					crypto.randomUUID()) as RunId;
 
-				await beginSeededRun({
+				const result = await beginSeededRun({
 					resolvedRunId,
 					clientSeeds: clientInitialPayload,
 					start: (seeds, id, nodeStates) =>
@@ -396,6 +434,19 @@ export const wireRunnerHandlers = (
 					announce: (id) =>
 						bridgeEmit(bridge, 'runner.startNode.started', id),
 				});
+
+				if (!result.ok) {
+					clientEmit(
+						connected,
+						'runner.start.failed',
+						result.code === 'refused'
+							? {
+									code: 'missing-node',
+									message: `There is no node ${nodeId} to start from.`,
+								}
+							: { code: result.code, message: result.message },
+					);
+				}
 			})();
 		}),
 	);
@@ -626,7 +677,7 @@ export const wireRunnerHandlers = (
 					}
 					const resolvedRunId =
 						recovery?.runId ?? (crypto.randomUUID() as RunId);
-					const runId = await beginSeededRun({
+					const started = await beginSeededRun({
 						resolvedRunId,
 						...(recovery !== undefined
 							? { clientSeeds: recovery.seeds }
@@ -653,7 +704,7 @@ export const wireRunnerHandlers = (
 						announce: (id) =>
 							bridgeEmit(bridge, 'runner.started', id),
 					});
-					if (runId === false) {
+					if (!started.ok) {
 						return;
 					}
 				}

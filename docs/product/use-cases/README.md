@@ -106,7 +106,8 @@ None.
 - Serial `common-loop` and the default Sub-Agent invoke. Separate LLM nodes
   that share one upstream value run at the same time.
 - A hard format / typecheck / test check. Dogfood `lf-review-gate` (`ok`
-  continues, `fail` returns text to the agent) and the seed `review-gate`.
+  continues, `fail` returns text to the agent, and `docs-sync` runs last)
+  and the seed `review-gate`.
 - A universal knowledge base. Memory is `common-memory-tools`. Embeddings
   are the `hello-embed` constructor (`kb-ingest`, `kb-rag`, and the other
   sample graphs), not a host corpus

@@ -235,7 +235,7 @@ export const BRIDGE_TOOL_META = {
 	},
 	'runner.start.requested': {
 		description:
-			"Run the **current session graph** (already in editor). Wires all edges, seeds open inputs, sets status `'running'`. Server calls {@link RuntimeRunnerApi.start}. Emits `runner.started` (`runId`) then port telemetry.",
+			"Run the **current session graph** (already in editor). Wires every cluster that has no chat input, seeds open inputs, sets status `'running'`. A cluster that starts at a chat input (such as `starter`'s Ask) starts with its first message: `runner.hitl.event` to that node's input. Server calls {@link RuntimeRunnerApi.start}. Emits `runner.started` (`runId`) then port telemetry, or `runner.start.failed` to the requester.",
 		typeExpr: "Parameters<RuntimeRunnerApi['start']>",
 		inputSchema: {
 			type: 'array',
@@ -246,7 +246,7 @@ export const BRIDGE_TOOL_META = {
 	},
 	'runner.startNode.requested': {
 		description:
-			'Run-from-node — wire only the weakly connected cluster of `nodeId`. Server calls {@link RuntimeRunnerApi.startNode}. Emits `runner.startNode.started`.',
+			'Run-from-node — wire only the weakly connected cluster of `nodeId`. Server calls {@link RuntimeRunnerApi.startNode}. Emits `runner.startNode.started`, or `runner.start.failed` to the requester.',
 		typeExpr: "Parameters<RuntimeRunnerApi['startNode']>",
 		inputSchema: {
 			type: 'array',
@@ -267,7 +267,7 @@ export const BRIDGE_TOOL_META = {
 	},
 	'runner.hitl.event': {
 		description:
-			"Push a value into a node input via Used for canvas HITL gates (`inputsConfigs[].config.hitl`) and for soft Pause / Steer on the hidden LLM inventory port `steerControl` (docs ADR-032) — `{ kind: 'pause' | 'steer' | 'resume', … }`. One event targets one `nodeId` / `portId`. Multiple awaits may be open concurrently. Message name is historical; not limited to visible HITL chrome.",
+			"Push a value into a node input via Used for canvas HITL gates (`inputsConfigs[].config.hitl`) and for soft Pause / Steer on the hidden LLM inventory port `steerControl` (docs ADR-032) — `{ kind: 'pause' | 'steer' | 'resume', … }`. One event targets one `nodeId` / `portId`. Multiple awaits may be open concurrently. While idle, a push into a chat input starts that input's cluster first (the composer's Start), payload `{ nodeId, portId, payload }`. Message name is historical; not limited to visible HITL chrome.",
 		typeExpr: "Parameters<RuntimeRunnerApi['pushIntoInput']>[0]",
 		inputSchema: {
 			type: 'object',
@@ -381,6 +381,16 @@ export const BRIDGE_TOOL_META = {
 			type: 'object',
 			description:
 				'TypeScript payload: WorkflowSessionResumeFailedPayload',
+			additionalProperties: true,
+		},
+	},
+	'runner.start.failed': {
+		description:
+			'Start or start-from-node refused — a run is already starting or active, the session cannot take a run, every cluster starts at a chat input, or the node does not exist. Unicast to the requester.',
+		typeExpr: 'RunnerStartFailedPayload',
+		inputSchema: {
+			type: 'object',
+			description: 'TypeScript payload: RunnerStartFailedPayload',
 			additionalProperties: true,
 		},
 	},

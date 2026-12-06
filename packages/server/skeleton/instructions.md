@@ -57,7 +57,7 @@ each pack (`tsc --noEmit` when `tsconfig.json` is present), esbuild-bundle
 entries that passed, hot-swap live custom instances, refresh **Custom**.
 Stop is not required for already-placed custom types. Already-wired custom
 tools can be invoked later in the **same run**. Add and wire a new tools pack with
-**`edit_workflow`**, also mid-run; other new types wait until the run is stopped. Failures write `COMPILATION_ERRORS.md` in the pack
+**`edit_workflow`**, also mid-run; any other new type too, once a wire connects it to the run. Failures write `COMPILATION_ERRORS.md` in the pack
 without dropping other successful custom nodes.
 
 ## Gaps

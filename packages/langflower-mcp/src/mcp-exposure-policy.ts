@@ -43,6 +43,7 @@ export const OBSERVE_EVENT_KEYS = [
 	'runner.startNode.started',
 	'runner.resume.started',
 	'runner.resume.failed',
+	'runner.start.failed',
 	'runner.interrupted',
 	'runner.port',
 	'runner.done',

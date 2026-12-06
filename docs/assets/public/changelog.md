@@ -42,6 +42,9 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- In new projects, the starter agents compile custom nodes with
+  `compile_custom_nodes` instead of running `tsc` themselves, and know that a
+  new gate can be added during a run once it is wired to the run.
 - Nodes deleted on the canvas during a run no longer disappear from view while
   they are still part of the workflow.
 - Trying a custom node that fails now shows the real error message instead of

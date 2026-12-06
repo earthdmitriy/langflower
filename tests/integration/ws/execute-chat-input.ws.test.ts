@@ -120,7 +120,7 @@ describe('execute Chat Input (WS bridge)', () => {
 			expect(String(turn2[3].value)).toContain('please revise');
 		});
 
-		it('plain Run does not start a chat-entry-only graph', async () => {
+		it('plain Run does not start a chat-entry-only graph, and says how to start it', async () => {
 			await seedWorkflowFromDisk(
 				client,
 				projectDir,
@@ -131,12 +131,44 @@ describe('execute Chat Input (WS bridge)', () => {
 			const sub = client['runner.started'].subscribe((id) => {
 				started.push(id);
 			});
+			const failed = firstValueFrom(
+				client['runner.start.failed'].pipe(take(1)),
+			);
 
 			client['runner.start.requested'].next([]);
+			const refusal = await failed;
 			await new Promise((resolve) => setTimeout(resolve, 200));
 
 			sub.unsubscribe();
 			expect(started).toEqual([]);
+			expect(refusal.code).toBe('chat-entry');
+			expect(refusal.message).toContain('chat');
+			expect(refusal.message).toContain('runner.hitl.event');
+
+			// A second request is refused the same way, not swallowed as busy.
+			const again = firstValueFrom(
+				client['runner.start.failed'].pipe(take(1)),
+			);
+			client['runner.start.requested'].next([]);
+			expect((await again).code).toBe('chat-entry');
+		});
+
+		it('start-from-node of a missing node is refused', async () => {
+			await seedWorkflowFromDisk(
+				client,
+				projectDir,
+				chatInputMultiTurnWorkflow(),
+			);
+			const failed = firstValueFrom(
+				client['runner.start.failed'].pipe(take(1)),
+			);
+
+			client['runner.startNode.requested'].next(['nowhere']);
+
+			expect(await failed).toEqual({
+				code: 'missing-node',
+				message: 'There is no node nowhere to start from.',
+			});
 		});
 
 		it('restarts from the same Chat Input message after interrupt', async () => {

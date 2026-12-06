@@ -7,7 +7,8 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phases 1 (1a–1d) and 2 have landed; phase 3 is a draft. Goes before
+**Status:** phases 1 (1a–1d) and 2 have landed; phase 1 acceptance is still open
+(see [Real-model check](#real-model-check-2026-12-06)); phase 3 lists what is left. Goes before
 [Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -257,14 +258,56 @@ wired.
 
 ### Phase 3 — Edit the running part
 
-Spike first. Connect and disconnect data wires, and add and remove nodes, without
-stopping the run. The runner changes and the meaning of a new wire for each input
-mode (`single`, `merge`, `combine`, `zip`) are worked out in
-[Dynamic pipelines, option G](dynamic-pipelines.md).
+Most of the spike's question is answered by phases 1d and 2: the runner adds and
+removes wires and nodes in an active run without a restart (`single` and `merge`
+inputs, a new wire gets its source's last value), and no agent loses its
+conversation. Phase 3 is what is still refused or missing, each its own
+decision:
 
-The spike must show: a wire is added to and removed from an active run without a
-restart, and no agent loses its conversation. If it fails, phases 1 and 2 stay and
-phase 3 goes back to TBD.
+- **`combine` and `zip` inputs.** Rewiring them in a run is refused. Agent
+  `tools` is `combine` but read live, so it is not affected. The meaning of a
+  new wire for each mode is worked out in
+  [Dynamic pipelines, option G](dynamic-pipelines.md).
+- **Router lanes and muted nodes.** Wires through them stay locked.
+- **Removing the nodes the run started with.** Refused until the run stops.
+- **A joining node's older wires.** A wire from a node that joins the run to a
+  node neither in the run nor added during it stays in the graph, unwired.
+- **Starting a cluster an agent built beside the run.** Not a live edit:
+  [TBD-013](../../TBD.md#tbd-013--agent-starts-a-cluster-it-built-in-the-running-workflow).
+
+### Real-model check (2026-12-06)
+
+The Goal prompt ran in `starter` against an external provider
+(`qwen/qwen4-35b-a3b`), driven through the Langflower MCP and the canvas.
+
+- **Turn 1** ("Create the tools you need, and hard gates…"): Writer wrote two
+  custom nodes (a run gate and a tool that starts the project), Helper compiled
+  them and tried each with `try_node`, passing and failing. Nothing was wired;
+  it asked which workflow to use.
+- **Turn 2** ("Wire them into this running starter workflow now…"): Helper
+  added, wired and removed nodes during the run through `edit_workflow` and
+  changed inputs with `edit_node`; every accepted edit took effect at once and
+  the canvas showed it. It ended with a Loop handle → Tool invoke chain wired to
+  its own `tools`, but checked with `try_node` instead of calling that tool.
+
+Found:
+
+- `edit_workflow` items are one flat schema with every field of every `op`, so
+  the model mixed fields (`addWire` with `type`, `removeNode` with `to`) and sent
+  the same refused batch seven times although each error named the fix.
+- Writer ran `tsc` through `bash` instead of `compile_custom_nodes`; the
+  node-writer skill called the pack `tsconfig` "the `tsc --noEmit` gate". Fixed
+  in the skill, with the stale "other new types wait until the run is stopped"
+  lines in the skeleton.
+- `runner.start.requested` from the Langflower MCP never started the run; the
+  same prompt from the canvas did.
+- The chat loop takes an empty reply; the agent ignores it and both then wait.
+- The demo project has no `package.json`, so `npm start` resolves to the
+  Langflower monorepo above it. The prompt needs a project with scripts to
+  judge "hard gates for the project and its tests".
+
+Acceptance is not met yet: the agent did not, in one prompt, put a gate it then
+used before answering.
 
 ## Rules
 

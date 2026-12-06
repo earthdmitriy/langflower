@@ -5,6 +5,7 @@ import {
 	resolveLoadFailedPredicate,
 	resolveResumeFailedPredicate,
 	resolveWaitPredicate,
+	type WaitPredicate,
 } from './intent-wait-predicate.js';
 import {
 	OBSERVE_EVENT_KEYS,
@@ -25,6 +26,43 @@ const asObserveEventKey = (event: string): ObserveEventKey => {
 		throw new Error(`Unknown inbound bus event: ${event}`);
 	}
 	return event as ObserveEventKey;
+};
+
+/**
+ * The failure fact of an intent that the server can refuse. Load and resume
+ * failures are unicast with an id to match; session actions and starts are
+ * unicast to this client, so any frame is ours.
+ */
+const failureWaitOf = (
+	intent: string,
+	payload: unknown,
+):
+	| { readonly event: ObserveEventKey; readonly predicate?: WaitPredicate }
+	| undefined => {
+	if (intent === 'workflow.load.requested') {
+		const predicate = resolveLoadFailedPredicate(payload);
+		return {
+			event: 'workflow.load.failed',
+			...(predicate !== undefined ? { predicate } : {}),
+		};
+	}
+	if (intent === 'runner.resume.requested') {
+		const predicate = resolveResumeFailedPredicate(payload);
+		return {
+			event: 'runner.resume.failed',
+			...(predicate !== undefined ? { predicate } : {}),
+		};
+	}
+	if (
+		intent === 'runner.start.requested' ||
+		intent === 'runner.startNode.requested'
+	) {
+		return { event: 'runner.start.failed' };
+	}
+	if (intent.startsWith('workflowSession.')) {
+		return { event: 'workflowSession.action.failed' };
+	}
+	return undefined;
 };
 
 const emitAction = async (
@@ -75,157 +113,40 @@ const emitAction = async (
 
 	const predicate = resolveWaitPredicate(tool.intent, payload);
 
-	// Load can fail on a unicast `workflow.load.failed`, then broadcast the
-	// unchanged current snapshot — race so agents do not hang on id match.
-	if (tool.intent === 'workflow.load.requested') {
-		const failedPredicate = resolveLoadFailedPredicate(payload);
-		const loadedOutcome = waitBusEvent(
+	// An intent that can be refused: race its failure fact so agents do not
+	// wait out the timeout on the success-only event.
+	const failure = failureWaitOf(tool.intent, payload);
+	if (failure !== undefined) {
+		const succeeded = waitBusEvent(
 			observeEvent$(session.client, asObserveEventKey(waitEvent)),
 			{
 				timeoutMs,
 				...(predicate !== undefined ? { predicate } : {}),
 			},
-		).then((result) => ({
-			outcome: 'loaded' as const,
-			result,
-		}));
-		const failedOutcome = waitBusEvent(
-			observeEvent$(session.client, 'workflow.load.failed'),
+		).then((result) => ({ failed: false as const, result }));
+		const failed = waitBusEvent(
+			observeEvent$(session.client, failure.event),
 			{
 				timeoutMs,
-				...(failedPredicate !== undefined
-					? { predicate: failedPredicate }
+				...(failure.predicate !== undefined
+					? { predicate: failure.predicate }
 					: {}),
 			},
-		).then((result) => ({
-			outcome: 'failed' as const,
-			result,
-		}));
-		void loadedOutcome.catch(() => undefined);
-		void failedOutcome.catch(() => undefined);
-		const failedEmit = emit();
-		if (failedEmit !== null) {
-			return failedEmit;
+		).then((result) => ({ failed: true as const, result }));
+		// The losing arm still times out — swallow so the race does not leave
+		// an unhandled rejection after the winner settles.
+		void succeeded.catch(() => undefined);
+		void failed.catch(() => undefined);
+		const emitFailed = emit();
+		if (emitFailed !== null) {
+			return emitFailed;
 		}
-		const raced = await Promise.race([loadedOutcome, failedOutcome]);
-		if (raced.outcome === 'failed') {
-			return {
-				ok: false,
-				text: jsonText({
-					emitted: tool.intent,
-					waitEvent: 'workflow.load.failed',
-					result: raced.result,
-				}),
-			};
-		}
+		const raced = await Promise.race([succeeded, failed]);
 		return {
-			ok: true,
+			ok: !raced.failed,
 			text: jsonText({
 				emitted: tool.intent,
-				waitEvent,
-				result: raced.result,
-			}),
-		};
-	}
-
-	// Resume can fail on a unicast `runner.resume.failed` — race so agents
-	// do not hang on the success-only wait until timeout.
-	if (tool.intent === 'runner.resume.requested') {
-		const failedPredicate = resolveResumeFailedPredicate(payload);
-		const startedOutcome = waitBusEvent(
-			observeEvent$(session.client, 'runner.resume.started'),
-			{
-				timeoutMs,
-				...(predicate !== undefined ? { predicate } : {}),
-			},
-		).then((result) => ({
-			outcome: 'started' as const,
-			result,
-		}));
-		const failedOutcome = waitBusEvent(
-			observeEvent$(session.client, 'runner.resume.failed'),
-			{
-				timeoutMs,
-				...(failedPredicate !== undefined
-					? { predicate: failedPredicate }
-					: {}),
-			},
-		).then((result) => ({
-			outcome: 'failed' as const,
-			result,
-		}));
-		// Losing arm still times out — swallow so race does not leave an
-		// unhandled rejection after the winner settles.
-		void startedOutcome.catch(() => undefined);
-		void failedOutcome.catch(() => undefined);
-		const failedEmit = emit();
-		if (failedEmit !== null) {
-			return failedEmit;
-		}
-		const raced = await Promise.race([startedOutcome, failedOutcome]);
-		if (raced.outcome === 'failed') {
-			return {
-				ok: false,
-				text: jsonText({
-					emitted: tool.intent,
-					waitEvent: 'runner.resume.failed',
-					result: raced.result,
-				}),
-			};
-		}
-		return {
-			ok: true,
-			text: jsonText({
-				emitted: tool.intent,
-				waitEvent: 'runner.resume.started',
-				result: raced.result,
-			}),
-		};
-	}
-
-	// Session actions always republish snapshots, including after
-	// `workflowSession.action.failed`. Race the refusal so a correlated
-	// success predicate does not wait out the timeout.
-	if (tool.intent.startsWith('workflowSession.')) {
-		const settledOutcome = waitBusEvent(
-			observeEvent$(session.client, asObserveEventKey(waitEvent)),
-			{
-				timeoutMs,
-				...(predicate !== undefined ? { predicate } : {}),
-			},
-		).then((result) => ({
-			outcome: 'settled' as const,
-			result,
-		}));
-		const failedOutcome = waitBusEvent(
-			observeEvent$(session.client, 'workflowSession.action.failed'),
-			{ timeoutMs },
-		).then((result) => ({
-			outcome: 'failed' as const,
-			result,
-		}));
-		void settledOutcome.catch(() => undefined);
-		void failedOutcome.catch(() => undefined);
-		const failedEmit = emit();
-		if (failedEmit !== null) {
-			return failedEmit;
-		}
-		const raced = await Promise.race([settledOutcome, failedOutcome]);
-		if (raced.outcome === 'failed') {
-			return {
-				ok: false,
-				text: jsonText({
-					emitted: tool.intent,
-					waitEvent: 'workflowSession.action.failed',
-					result: raced.result,
-				}),
-			};
-		}
-		return {
-			ok: true,
-			text: jsonText({
-				emitted: tool.intent,
-				waitEvent,
+				waitEvent: raced.failed ? failure.event : waitEvent,
 				result: raced.result,
 			}),
 		};

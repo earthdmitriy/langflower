@@ -104,3 +104,45 @@ describe('handleToolCall workflow.load', () => {
 		expect(result.text).toContain('workflow.current.snapshot');
 	});
 });
+
+describe('handleToolCall runner.start', () => {
+	const startTool: McpToolDefinition = {
+		name: 'runner_start_requested',
+		description: 'Start a run.',
+		inputSchema: { type: 'object' },
+		kind: 'action',
+		intent: 'runner.start.requested',
+		waitEvent: 'runner.started',
+	};
+
+	it('returns on runner.start.failed instead of waiting for runner.started', async () => {
+		const started$ = new Subject<unknown>();
+		const startFailed$ = new Subject<unknown>();
+		const { session } = createLoadHarness();
+		const client = {
+			'runner.started': started$,
+			'runner.start.failed': startFailed$,
+			'runner.start.requested': new Subject<unknown>(),
+		} as unknown as LangflowerWsClient;
+		const toolsByName = new Map([[startTool.name, startTool]]);
+
+		const pending = handleToolCall(
+			{ ...session, client },
+			toolsByName,
+			startTool.name,
+			{ payload: [], timeoutMs: 400 },
+		);
+
+		await Promise.resolve();
+		startFailed$.next({
+			code: 'chat-entry',
+			message:
+				'Every part of this workflow starts at a chat input (chat).',
+		});
+
+		const result = await pending;
+		expect(result.ok).toBe(false);
+		expect(result.text).toContain('runner.start.failed');
+		expect(result.text).toContain('chat-entry');
+	});
+});

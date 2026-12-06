@@ -23,6 +23,7 @@
 | `packages/common-nodes/src/ai/features/llm-session/**`          | `docs/bugs/BUG-2026-12-04-disconnected-tool-stays-callable.md`                     |
 | `packages/common-nodes/src/embeddings/**`                       | `docs/reference/EMBEDDING.md`                                                      |
 | `packages/langflower-mcp/**`                                    | `docs/reference/LANGFLOWER_MCP.md`                                                 |
+| `packages/langflower-mcp/src/handle-tool-call.ts`               | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
 | `packages/node-sdk/**`                                          | `docs/guides/how-to-write-reactive-nodes.md`                                       |
 | `packages/node-sdk/src/**`                                      | `docs/architecture/EXTENSION_POINT.md`                                             |
 | `packages/node-sdk/src/node-factory/define-llm-node/foreman.ts` | `docs/reference/FOREMAN.md`                                                        |
@@ -30,6 +31,7 @@
 | `packages/runtime/src/**`                                       | `docs/architecture/REACTIVITY.md`                                                  |
 | `packages/runtime/src/runtime-runner.ts`                        | `docs/bugs/BUG-2026-12-05-live-branch-drops-first-value.md`                        |
 | `packages/server/src/**`                                        | `docs/architecture/ARCHITECTURE.md`                                                |
+| `packages/server/src/bridge/wire-runner-handlers.ts`            | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
 | `packages/server/src/workflow-sessions/**`                      | `docs/reference/SESSIONS.md`                                                       |
 | `packages/shared/src/langflower-config/**`                      | `docs/reference/CONFIG.md`                                                         |
 | `packages/ui/src/**`                                            | `docs/architecture/ui/NG_DIAGRAM.md`                                               |
