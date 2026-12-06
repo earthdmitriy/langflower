@@ -4,7 +4,7 @@
 		"name": "Red Team",
 		"description": "Planner → Red Team → Planner. Critique accept moves the plan to a human approval gate; feedback retries through graph edges.",
 		"createdAt": "2026-09-20T19:00:00.000Z",
-		"updatedAt": "2026-09-20T19:42:15.076Z"
+		"updatedAt": "2026-12-06T19:31:35.072Z"
 	},
 	"graph": {
 		"viewport": {
@@ -44,8 +44,8 @@
 				},
 				"ui": {
 					"position": {
-						"x": 220,
-						"y": 240
+						"x": 260,
+						"y": 220
 					},
 					"label": "Planner"
 				}
@@ -74,8 +74,8 @@
 				"inputs": {},
 				"ui": {
 					"position": {
-						"x": 620,
-						"y": 780
+						"x": 680,
+						"y": 800
 					},
 					"label": "Approve plan"
 				}
@@ -98,51 +98,93 @@
 			{
 				"edgeId": "e-goal-planner",
 				"fromNodeId": "goal",
-				"fromPort": ["message", 0],
+				"fromPort": [
+					"message",
+					0
+				],
 				"toNodeId": "planner",
-				"toPort": ["userPrompt", 0]
+				"toPort": [
+					"userPrompt",
+					0
+				]
 			},
 			{
 				"edgeId": "e-goal-redteam-assignment",
 				"fromNodeId": "goal",
-				"fromPort": ["message", 0],
+				"fromPort": [
+					"message",
+					0
+				],
 				"toNodeId": "red-team",
-				"toPort": ["assignment", 0]
+				"toPort": [
+					"assignment",
+					0
+				]
 			},
 			{
 				"edgeId": "e-planner-redteam",
 				"fromNodeId": "planner",
-				"fromPort": ["response", 0],
+				"fromPort": [
+					"response",
+					0
+				],
 				"toNodeId": "red-team",
-				"toPort": ["packet", 0]
+				"toPort": [
+					"packet",
+					0
+				]
 			},
 			{
 				"edgeId": "e-redteam-planner-feedback",
 				"fromNodeId": "red-team",
-				"fromPort": ["feedback", 0],
+				"fromPort": [
+					"feedback",
+					0
+				],
 				"toNodeId": "planner",
-				"toPort": ["feedback", 0]
+				"toPort": [
+					"feedback",
+					0
+				]
 			},
 			{
 				"edgeId": "e-redteam-approve",
 				"fromNodeId": "red-team",
-				"fromPort": ["response", 0],
+				"fromPort": [
+					"response",
+					0
+				],
 				"toNodeId": "plan-review",
-				"toPort": ["result", 0]
+				"toPort": [
+					"result",
+					0
+				]
 			},
 			{
 				"edgeId": "e-approve-planner-feedback",
 				"fromNodeId": "plan-review",
-				"fromPort": ["feedback", 0],
+				"fromPort": [
+					"feedback",
+					0
+				],
 				"toNodeId": "planner",
-				"toPort": ["feedback", 1]
+				"toPort": [
+					"feedback",
+					1
+				]
 			},
 			{
 				"edgeId": "e-approve-finish",
 				"fromNodeId": "plan-review",
-				"fromPort": ["response", 0],
+				"fromPort": [
+					"response",
+					0
+				],
 				"toNodeId": "done",
-				"toPort": ["value", 0]
+				"toPort": [
+					"value",
+					0
+				]
 			}
 		]
 	}

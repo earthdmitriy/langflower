@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { expectNoFindings } from './assertions.js';
 import { formatReminder, type Finding } from './reminder.js';
 import {
 	commandKeys,
@@ -64,7 +65,7 @@ const write = (root: string, rel: string, text: string): void => {
 };
 
 const expectPass = (findings: readonly Finding[]): void => {
-	expect(findings.map(formatReminder)).toEqual([]);
+	expectNoFindings(findings);
 };
 
 const expectFail = (findings: readonly Finding[], ruleId: string): void => {
@@ -225,6 +226,15 @@ describe('links', () => {
 		});
 	});
 
+	it('names the failing file and 1-based line', () => {
+		withTemp((root) => {
+			write(root, 'docs/a.md', '# Hello\n\nSee [x](b.md#missing).\n');
+			write(root, 'docs/b.md', '# World\n');
+			const findings = checkLinks(root);
+			expect(findings[0]?.trigger).toContain('docs/a.md:3');
+		});
+	});
+
 	it('ignores a broken link inside docs/_archive', () => {
 		withTemp((root) => {
 			write(root, 'docs/_archive/old.md', 'See [gone](missing.md).\n');
@@ -271,6 +281,14 @@ describe('code-refs', () => {
 		withTemp((root) => {
 			write(root, 'src/note.ts', '// see docs/missing.md\n');
 			expectFail(checkCodeRefs(root), 'code-refs');
+		});
+	});
+
+	it('names the citing file and 1-based line', () => {
+		withTemp((root) => {
+			write(root, 'src/note.ts', '// intro\n// see docs/missing.md\n');
+			const findings = checkCodeRefs(root);
+			expect(findings[0]?.trigger).toContain('src/note.ts:2');
 		});
 	});
 

@@ -3,6 +3,7 @@ import {
 	NPM_SCRIPT_TOOLS,
 	runAllowlistedNpm,
 	runTargetedTests,
+	TEST_TIMEOUT_MS,
 } from './lib/run-npm-script.ts';
 
 const EMPTY_ARGS_SCHEMA = {
@@ -30,6 +31,7 @@ export default defineToolRegistrations({
 			name: tool.toolId,
 			description: tool.description,
 			inputSchema: EMPTY_ARGS_SCHEMA,
+			timeoutMs: tool.timeoutMs,
 			handler: async (
 				_args: Readonly<Record<string, unknown>>,
 				ctx: { readonly projectDir: string },
@@ -40,6 +42,7 @@ export default defineToolRegistrations({
 			name: 'run_targeted_tests',
 			description:
 				'Runs `node build/test.mjs` on given project-relative paths. Optional `suite`: unit (default), integration, or all. Returns failed tests only. Do not overlap with a full `npm_test` in the same project.',
+			timeoutMs: TEST_TIMEOUT_MS,
 			inputSchema: {
 				type: 'object',
 				properties: {

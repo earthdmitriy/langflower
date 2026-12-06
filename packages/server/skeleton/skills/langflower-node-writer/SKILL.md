@@ -92,6 +92,15 @@ fails `tsc` (`TS2835`). Either keep one-file nodes with no local imports
 
 ### LLM tools (`defineToolRegistrations`)
 
+- **Time the operation first, then set `timeoutMs` to 2×.** Custom tools
+  run under the calling agent's hung-tool watchdog (default **60 s**;
+  Inspector → Recovery → Hung-tool timeout). Before writing the handler,
+  run the underlying command once and note the worst-case duration; set
+  `timeoutMs` on the registration (or hand-built `ToolHandle`) to **2×
+  that** (a 90 s test suite → `timeoutMs: 180_000`). `timeoutMs: 0` disables
+  the watchdog for that tool; omit the field to keep the agent default.
+  `longRunning: true` is for unbounded agent chains (Sub-Agent / Loop
+  handle), not for slow commands.
 - `handler` returns `Promise<string>`. Expected command / test failure is
   **text to the model**, not `throw`. Throw only for contract (empty
   `ctx.projectDir`).

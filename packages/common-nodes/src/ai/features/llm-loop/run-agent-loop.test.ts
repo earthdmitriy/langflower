@@ -1395,6 +1395,215 @@ describe('runAgentLoop recovery', () => {
 		).toBe(true);
 	});
 
+	it('uses per-tool timeoutMs over agent default when present', async () => {
+		let round = 0;
+		const chunks = await firstValueFrom(
+			runAgentLoop({
+				factory: async () => {
+					round += 1;
+					if (round === 1) {
+						return (async function* () {
+							yield {
+								kind: 'done' as const,
+								text: '',
+								tool_calls: [
+									{
+										id: 'c1',
+										name: 'slow_tool',
+										arguments: '{}',
+									},
+								],
+							};
+						})();
+					}
+
+					return (async function* () {
+						yield {
+							kind: 'done' as const,
+							text: 'ok',
+						};
+					})();
+				},
+				providerId: 'mock',
+				model: 'mock',
+				messages: [{ role: 'user', content: 'start' }],
+				tools: [
+					{
+						toolId: 'slow_tool',
+						name: 'slow_tool',
+						description: 'slow',
+						inputSchema: { type: 'object', properties: {} },
+						timeoutMs: 200,
+						invoke: async () => {
+							await new Promise((resolve) =>
+								setTimeout(resolve, 80),
+							);
+							return 'done';
+						},
+					},
+				],
+				toolCtx: { projectDir: '/tmp', runId: 'test' },
+				maxIterations: 2,
+				recovery: {
+					...DEFAULT_LLM_RECOVERY_POLICY,
+					toolTimeoutMs: 20,
+				},
+			}).pipe(toArray()),
+		);
+
+		expect(
+			chunks.some(
+				(chunk) =>
+					chunk.kind === 'toolLog' &&
+					chunk.text.includes('timed out'),
+			),
+		).toBe(false);
+		expect(
+			chunks.some(
+				(chunk) =>
+					chunk.kind === 'toolLog' &&
+					chunk.text.includes('← slow_tool: done'),
+			),
+		).toBe(true);
+	});
+
+	it('per-tool timeoutMs: 0 disables the watchdog for that tool', async () => {
+		let round = 0;
+		const chunks = await firstValueFrom(
+			runAgentLoop({
+				factory: async () => {
+					round += 1;
+					if (round === 1) {
+						return (async function* () {
+							yield {
+								kind: 'done' as const,
+								text: '',
+								tool_calls: [
+									{
+										id: 'c1',
+										name: 'slow_tool',
+										arguments: '{}',
+									},
+								],
+							};
+						})();
+					}
+
+					return (async function* () {
+						yield {
+							kind: 'done' as const,
+							text: 'ok',
+						};
+					})();
+				},
+				providerId: 'mock',
+				model: 'mock',
+				messages: [{ role: 'user', content: 'start' }],
+				tools: [
+					{
+						toolId: 'slow_tool',
+						name: 'slow_tool',
+						description: 'slow',
+						inputSchema: { type: 'object', properties: {} },
+						timeoutMs: 0,
+						invoke: async () => {
+							await new Promise((resolve) =>
+								setTimeout(resolve, 80),
+							);
+							return 'done';
+						},
+					},
+				],
+				toolCtx: { projectDir: '/tmp', runId: 'test' },
+				maxIterations: 2,
+				recovery: {
+					...DEFAULT_LLM_RECOVERY_POLICY,
+					toolTimeoutMs: 20,
+				},
+			}).pipe(toArray()),
+		);
+
+		expect(
+			chunks.some(
+				(chunk) =>
+					chunk.kind === 'toolLog' &&
+					chunk.text.includes('timed out'),
+			),
+		).toBe(false);
+		expect(
+			chunks.some(
+				(chunk) =>
+					chunk.kind === 'toolLog' &&
+					chunk.text.includes('← slow_tool: done'),
+			),
+		).toBe(true);
+	});
+
+	it('per-tool timeoutMs still times out when exceeded', async () => {
+		let round = 0;
+		const chunks = await firstValueFrom(
+			runAgentLoop({
+				factory: async () => {
+					round += 1;
+					if (round === 1) {
+						return (async function* () {
+							yield {
+								kind: 'done' as const,
+								text: '',
+								tool_calls: [
+									{
+										id: 'c1',
+										name: 'slow_tool',
+										arguments: '{}',
+									},
+								],
+							};
+						})();
+					}
+
+					return (async function* () {
+						yield {
+							kind: 'done' as const,
+							text: 'ok',
+						};
+					})();
+				},
+				providerId: 'mock',
+				model: 'mock',
+				messages: [{ role: 'user', content: 'start' }],
+				tools: [
+					{
+						toolId: 'slow_tool',
+						name: 'slow_tool',
+						description: 'slow',
+						inputSchema: { type: 'object', properties: {} },
+						timeoutMs: 30,
+						invoke: async () => {
+							await new Promise((resolve) =>
+								setTimeout(resolve, 80),
+							);
+							return 'done';
+						},
+					},
+				],
+				toolCtx: { projectDir: '/tmp', runId: 'test' },
+				maxIterations: 2,
+				recovery: {
+					...DEFAULT_LLM_RECOVERY_POLICY,
+					toolTimeoutMs: 500,
+				},
+			}).pipe(toArray()),
+		);
+
+		expect(
+			chunks.some(
+				(chunk) =>
+					chunk.kind === 'toolLog' &&
+					chunk.text.includes('timed out'),
+			),
+		).toBe(true);
+	});
+
 	it('does not apply toolTimeoutMs to ask_user', async () => {
 		let round = 0;
 		const chunks = await firstValueFrom(

@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { stripCommandOutput } from './strip-command-output.ts';
@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 
 const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
 
-const TEST_TIMEOUT_MS = 180_000;
+export const TEST_TIMEOUT_MS = 180_000;
 
 const BUILD_TIMEOUT_MS = 600_000;
 
@@ -31,7 +31,8 @@ export type NpmScriptName =
 	| 'check:exports:fix'
 	| 'check:dead-code'
 	| 'check:dead-code:json'
-	| 'clean-orphans';
+	| 'clean-orphans'
+	| 'docs-sync';
 
 export type NpmScriptTool = {
 	readonly script: NpmScriptName;
@@ -150,6 +151,13 @@ export const NPM_SCRIPT_TOOLS: readonly NpmScriptTool[] = [
 		timeoutMs: DEFAULT_TIMEOUT_MS,
 		description: 'Runs `npm run clean-orphans` (orphan export cleanup).',
 	},
+	{
+		script: 'docs-sync',
+		toolId: 'npm_docs_sync',
+		timeoutMs: DEFAULT_TIMEOUT_MS,
+		description:
+			'Runs `npm run docs-sync` (skeleton skill copies to demo-project and .langflower).',
+	},
 ];
 
 const SCRIPT_BY_NAME: Readonly<Record<NpmScriptName, NpmScriptTool>> =
@@ -239,6 +247,101 @@ const appendCaptured = (current: string, chunk: Buffer | string): string => {
 	return next.slice(-MAX_CAPTURE_BYTES);
 };
 
+/**
+ * A package script that is only a bash wrapper around a Node entrypoint, e.g.
+ * `"typecheck": "bash build/typecheck-all.sh"`. The wrapper does nothing but
+ * `exec node build/typecheck-all.mjs`, so running the `.mjs` is equivalent.
+ */
+const BASH_WRAPPER = /^bash\s+(\S+\.sh)\s*$/;
+
+type ResolvedCommand =
+	| { readonly kind: 'shell'; readonly line: string }
+	| {
+			readonly kind: 'exec';
+			readonly file: string;
+			readonly args: readonly string[];
+	  };
+
+/**
+ * Read `scripts[script]` from the project manifest. Returns null when the
+ * manifest is missing/unreadable/unparseable, or the script is not declared.
+ */
+const readScriptCommand = (
+	projectDir: string,
+	script: NpmScriptName,
+): string | null => {
+	try {
+		const raw = readFileSync(path.join(projectDir, 'package.json'), 'utf8');
+		const parsed: unknown = JSON.parse(raw);
+		if (typeof parsed !== 'object' || parsed === null) {
+			return null;
+		}
+
+		const scripts = (parsed as { readonly scripts?: unknown }).scripts;
+		if (typeof scripts !== 'object' || scripts === null) {
+			return null;
+		}
+
+		const command = (scripts as Record<string, unknown>)[script];
+		return typeof command === 'string' ? command : null;
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * Resolve a bash-wrapped script to its Node entrypoint sibling.
+ *
+ * Windows resolves the literal name `bash` through PATH, where
+ * `C:\Windows\System32\bash.exe` (the WSL launcher stub) shadows a real
+ * shell. When WSL has no usable distro that stub fails before any script
+ * runs (`MountDisk/HCS/ERROR_PATH_NOT_FOUND`), so `npm run typecheck` dies
+ * with no compiler output at all. The repo ships a Node entrypoint next to
+ * every bash wrapper, so we call that directly and never need a shell.
+ */
+const resolveNodeEntry = (
+	projectDir: string,
+	script: NpmScriptName,
+): ResolvedCommand | null => {
+	const command = readScriptCommand(projectDir, script);
+	if (command === null) {
+		return null;
+	}
+
+	const match = BASH_WRAPPER.exec(command.trim());
+	if (match === null) {
+		return null;
+	}
+
+	const shRelative = match[1] ?? '';
+	const mjsRelative = shRelative.replace(/\.sh$/, '.mjs');
+	if (mjsRelative === shRelative) {
+		return null;
+	}
+
+	const root = path.resolve(projectDir);
+	const mjsAbsolute = path.resolve(root, mjsRelative);
+	const relative = path.relative(root, mjsAbsolute);
+	if (relative.startsWith('..') || path.isAbsolute(relative)) {
+		return null;
+	}
+
+	if (!existsSync(mjsAbsolute)) {
+		return null;
+	}
+
+	return { kind: 'exec', file: process.execPath, args: [mjsAbsolute] };
+};
+
+const resolveCommand = (
+	script: NpmScriptName,
+	projectDir: string,
+): ResolvedCommand =>
+	resolveNodeEntry(projectDir, script) ?? {
+		kind: 'shell',
+		line: `npm run ${script}`,
+	};
+
 type CaptureResult = {
 	readonly exitCode: number | null;
 	readonly timedOut: boolean;
@@ -253,6 +356,7 @@ const runNpmSpawn = (
 	onOutput?: (text: string) => void,
 ): Promise<CaptureResult> =>
 	new Promise((resolve) => {
+		const command = resolveCommand(script, projectDir);
 		const signal = AbortSignal.timeout(timeoutMs);
 		let stdout = '';
 		let stderr = '';
@@ -267,12 +371,19 @@ const runNpmSpawn = (
 			resolve(result);
 		};
 
-		const child = spawn(`npm run ${script}`, {
-			cwd: projectDir,
-			shell: true,
-			windowsHide: true,
-			signal,
-		});
+		const child =
+			command.kind === 'exec'
+				? spawn(command.file, [...command.args], {
+						cwd: projectDir,
+						windowsHide: true,
+						signal,
+					})
+				: spawn(command.line, {
+						cwd: projectDir,
+						shell: true,
+						windowsHide: true,
+						signal,
+					});
 
 		child.stdout?.on('data', (chunk: Buffer | string) => {
 			stdout = appendCaptured(stdout, chunk);
@@ -384,7 +495,7 @@ export const runTargetedTests = async (
 			[testMjs, ...argv],
 			{
 				cwd: root,
-				timeout: DEFAULT_TIMEOUT_MS,
+				timeout: TEST_TIMEOUT_MS,
 				maxBuffer: MAX_CAPTURE_BYTES,
 				windowsHide: true,
 			},

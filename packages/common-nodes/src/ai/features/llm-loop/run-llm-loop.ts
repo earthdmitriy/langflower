@@ -1472,24 +1472,31 @@ const prepareAndStream = <Chunk>(
 };
 
 /**
- * Hung-watchdog: `toolTimeoutMs` applies only to bash and non-harness
- * inventory (MCP / crawl / custom). Never to permission.ask, ask_user,
- * sleep, FS builtins, or handles marked `longRunning` (Sub-Agent, Loop
- * handle).
+ * Hung-watchdog budget for a single tool call. Returns 0 when no timeout
+ * applies (permission.ask, ask_user, sleep, FS builtins, or handles marked
+ * `longRunning` such as Sub-Agent and Loop handle). Otherwise an explicit
+ * per-tool `handle.timeoutMs` (>= 0) wins over the agent's `toolTimeoutMs`
+ * default; `0` disables the watchdog for that tool.
  */
-const appliesToolTimeout = (
+const resolveToolTimeoutMs = (
 	name: string,
 	handle: ToolHandle | undefined,
-): boolean => {
+	defaultTimeoutMs: number,
+): number => {
 	if (handle?.longRunning === true) {
-		return false;
+		return 0;
 	}
 
-	if (name === 'bash') {
-		return true;
+	const isSubject = name === 'bash' || !isBuiltinToolId(name);
+	if (!isSubject) {
+		return 0;
 	}
 
-	return !isBuiltinToolId(name);
+	if (handle?.timeoutMs !== undefined && handle.timeoutMs >= 0) {
+		return handle.timeoutMs;
+	}
+
+	return defaultTimeoutMs;
 };
 
 const abortedToolResult = {
@@ -1538,12 +1545,11 @@ const invokeTool = <Chunk>(
 	};
 
 	const tools = resolveInventoryTools(options);
-	const toolTimeoutMs = appliesToolTimeout(
+	const toolTimeoutMs = resolveToolTimeoutMs(
 		call.name,
 		findToolHandle(tools, call.name),
-	)
-		? options.recovery.toolTimeoutMs
-		: 0;
+		options.recovery.toolTimeoutMs,
+	);
 
 	const invocation$ = defer(() =>
 		prepareInventoryTool(tools, call, options.toolCtx, invokeOptions).catch(

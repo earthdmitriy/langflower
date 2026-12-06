@@ -354,7 +354,9 @@ Authoritative types: `LlmRecoveryPolicy` in
 Shipped today: `streamIdleTimeoutMs`, `maxTransientRetries`,
 `toolTimeoutMs` (hung-watchdog for **bash** and non-harness inventory only;
 does **not** apply to `permission.ask`, `ask_user`, `sleep`, filesystem
-builtins, or `*_subagent` / `(subagent)` calls), `subagentTimeoutMs` (`0` =
+builtins, or `*_subagent` / `(subagent)` calls). A `ToolHandle` may set
+`timeoutMs` to override the agent default for that one tool (`0` disables);
+`longRunning: true` skips the watchdog entirely. `subagentTimeoutMs` (`0` =
 unlimited, **default**),
 result caps, plus the autokick / dead-loop Inspector fields below. HTTP 429 /
 5xx / network join the autokick wait after the transient budget (wait-only:

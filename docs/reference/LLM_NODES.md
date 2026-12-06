@@ -326,7 +326,10 @@ committed to history.
 Tool waits are sequential. `toolTimeoutMs` (`0` disables) is a hung-watchdog
 for **bash** and non-harness inventory (MCP / crawl / custom). It does **not**
 apply to `permission.ask`, `ask_user`, `sleep`, filesystem builtins, or
-`*_subagent` tools. Sub-Agent `invoke` is unlimited by default
+`*_subagent` tools. A `ToolHandle` may carry its own `timeoutMs` (ms) to
+override the agent default for that one tool — measure the operation first,
+then set ~2× worst-case; `0` disables. `longRunning: true` skips the watchdog
+entirely (Sub-Agent, Loop handle). Sub-Agent `invoke` is unlimited by default
 (`subagentTimeoutMs` `0`); stuck specialists use
 **that node's** LLM recovery (stream idle / autokick), not a required tool
 timeout. Tool results are capped before entering model history.

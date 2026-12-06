@@ -308,8 +308,11 @@ closes the caller feed visit.
 A handle whose call runs other agents or a drawn chain sets
 `longRunning: true`. The calling agent's `toolTimeoutMs` watchdog then does not
 apply to it (Sub-Agent and `common-loop-handle` set it; the old `_subagent`
-name-suffix match is gone). Two tools with one `toolId` on the same `tools`
-wire both stay callable: the later ones get an index suffix (`name_2`).
+name-suffix match is gone). For a slow but bounded command prefer
+`timeoutMs: <ms>` on the handle — measure once, set ~2× worst-case — so other
+tools on the same agent keep the shorter default. Two tools with one `toolId`
+on the same `tools` wire both stay callable: the later ones get an index
+suffix (`name_2`).
 
 A node that must be _called_ from the outside (a tool) and then _answer_ from a
 chain the author drew is a call/return boundary: see `common-loop-handle`

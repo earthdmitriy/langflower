@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { formatReminder } from './reminder.js';
+import { describe, it } from 'vitest';
+import { expectNoFindings } from './assertions.js';
 import {
 	checkCodeRefs,
 	checkLinkDirection,
@@ -15,14 +15,14 @@ const ROOT = path.resolve(
 
 describe('docs links on the repo', () => {
 	it('links', () => {
-		expect(checkLinks(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkLinks(ROOT));
 	});
 
 	it('code-refs', () => {
-		expect(checkCodeRefs(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkCodeRefs(ROOT));
 	});
 
 	it('link-direction', () => {
-		expect(checkLinkDirection(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkLinkDirection(ROOT));
 	});
 });

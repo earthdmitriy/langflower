@@ -1,18 +1,11 @@
 {
 	"$schema": "./schemas/langflower-config.schema.json",
-	"currentWorkflowId": "langflower-dev",
-	"provider": {
-		"1": {
-			"name": "1",
-			"options": {
-				"baseURL": "1",
-			},
-		},
-	},
+	"currentWorkflowId": "langflower-chat",
+	"provider": {},
 	"dividerPositions": {
-		"leftWidth": 274,
-		"rightWidth": 368.2222900390625,
-		"composerHeight": 249.77777099609375,
+		"leftWidth": 427.4000244140625,
+		"rightWidth": 699.0664978027344,
+		"composerHeight": 252,
 	},
 	"paletteVisible": false,
 }

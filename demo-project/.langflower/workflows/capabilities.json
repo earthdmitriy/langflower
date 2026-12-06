@@ -1,0 +1,288 @@
+{
+	"metadata": {
+		"name": "Capabilities",
+		"createdAt": "2026-12-06T20:26:03.442Z",
+		"updatedAt": "2026-12-06T20:32:25.133Z"
+	},
+	"graph": {
+		"viewport": {
+			"x": 282.9661608049945,
+			"y": -443.80087638245027,
+			"scale": 0.6730270901655747,
+			"width": 625,
+			"height": 1009.0625
+		},
+		"nodes": [
+			{
+				"id": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"type": "common-openai-llm",
+				"params": {
+					"rolePreset": "custom",
+					"reasoningEffort": "",
+					"muteStreaming": false,
+					"includeAgentsMd": false,
+					"includeReadme": false,
+					"includeEnvironment": true,
+					"includeHarness": true,
+					"includeSkillList": false,
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0,
+					"contextSize": 200000,
+					"compactOnError": true,
+					"streamIdleTimeoutMs": 90000,
+					"toolTimeoutMs": 60000,
+					"subagentTimeoutMs": 0,
+					"maxTransientRetries": 2,
+					"autokickOnIdle": true,
+					"deadLoopEnabled": true,
+					"maxAutokickAttempts": 0,
+					"autokickBackoffMs": 60000,
+					"autokickMaxBackoffMs": 960000,
+					"autokickUserMessage": "I notice you are repeating yourself. Please stop and provide a concise answer.",
+					"autokickPenaltyFrequency": 0.3,
+					"autokickPenaltyPresence": 0.3,
+					"deadLoopMaxWindowTokens": 1000,
+					"deadLoopConsecutiveThreshold": 5,
+					"deadLoopMinRepetitions": 3,
+					"deadLoopMinPatternTokens": 2,
+					"deadLoopStructuralRunCap": 128,
+					"resetSessionOnInput": false
+				},
+				"inputs": {
+					"systemPrompt": "You are helpful assistant"
+				},
+				"ui": {
+					"position": {
+						"x": -21,
+						"y": 1052
+					}
+				}
+			},
+			{
+				"id": "e628b6c4-8827-413b-8bcc-32cdae4f7191",
+				"type": "common-chat-input",
+				"params": {},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": -357,
+						"y": 660
+					},
+					"label": "Task"
+				}
+			},
+			{
+				"id": "3ef65a1d-4ccf-48da-a64c-33426269f923",
+				"type": "common-crawl-tools",
+				"params": {},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": -357,
+						"y": 1022
+					}
+				}
+			},
+			{
+				"id": "a6082d5d-5fe2-443d-b5c0-99073c1497e1",
+				"type": "common-langflower-tools",
+				"params": {},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": -357,
+						"y": 1146
+					}
+				}
+			},
+			{
+				"id": "44da09ad-e841-4847-924d-4172485bd43a",
+				"type": "common-mcp-stdio",
+				"params": {},
+				"inputs": {
+					"command": "npx ts-scan -mcp"
+				},
+				"ui": {
+					"position": {
+						"x": -357,
+						"y": 1270
+					}
+				}
+			},
+			{
+				"id": "cfabc818-af15-4a5e-acaa-77de03ce939f",
+				"type": "common-memory-tools",
+				"params": {},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": -357,
+						"y": 1450
+					}
+				}
+			},
+			{
+				"id": "6eaae5d6-93aa-4112-97d6-3c36f213f7ee",
+				"type": "common-sub-agent",
+				"params": {
+					"name": "Sub-Agent",
+					"description": "General-purpose specialist. Use it for a self-contained task, such as research, analysis or a scoped change, that would otherwise fill your own context.",
+					"rolePreset": "custom",
+					"reasoningEffort": "",
+					"muteStreaming": false,
+					"includeAgentsMd": false,
+					"includeReadme": false,
+					"includeEnvironment": true,
+					"includeHarness": true,
+					"includeSkillList": false,
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0,
+					"contextSize": 200000,
+					"compactOnError": true,
+					"streamIdleTimeoutMs": 90000,
+					"toolTimeoutMs": 60000,
+					"subagentTimeoutMs": 0,
+					"maxTransientRetries": 2,
+					"autokickOnIdle": true,
+					"deadLoopEnabled": true,
+					"maxAutokickAttempts": 0,
+					"autokickBackoffMs": 60000,
+					"autokickMaxBackoffMs": 960000,
+					"autokickUserMessage": "I notice you are repeating yourself. Please stop and provide a concise answer.",
+					"autokickPenaltyFrequency": 0.3,
+					"autokickPenaltyPresence": 0.3,
+					"deadLoopMaxWindowTokens": 1000,
+					"deadLoopConsecutiveThreshold": 5,
+					"deadLoopMinRepetitions": 3,
+					"deadLoopMinPatternTokens": 2,
+					"deadLoopStructuralRunCap": 128
+				},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": -357,
+						"y": 1602
+					}
+				}
+			},
+			{
+				"id": "4a01d6b1-813f-4202-a593-4e8968ceb998",
+				"type": "common-chat-loop",
+				"params": {},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": 260,
+						"y": 1580
+					}
+				}
+			}
+		],
+		"edges": [
+			{
+				"edgeId": "4b32aac3-68e8-4ffa-98b7-105b018e8571",
+				"fromNodeId": "e628b6c4-8827-413b-8bcc-32cdae4f7191",
+				"fromPort": [
+					"message",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"userPrompt",
+					0
+				]
+			},
+			{
+				"edgeId": "3ae61d67-07f0-48a5-a623-b435f1f0ce3b",
+				"fromNodeId": "3ef65a1d-4ccf-48da-a64c-33426269f923",
+				"fromPort": [
+					"tools",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"tools",
+					0
+				]
+			},
+			{
+				"edgeId": "67eda020-8fce-4741-9ae0-bc8614f6a332",
+				"fromNodeId": "a6082d5d-5fe2-443d-b5c0-99073c1497e1",
+				"fromPort": [
+					"tools",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"tools",
+					1
+				]
+			},
+			{
+				"edgeId": "6ff9db00-3d75-4d18-8f7b-b99f82482f29",
+				"fromNodeId": "44da09ad-e841-4847-924d-4172485bd43a",
+				"fromPort": [
+					"tools",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"tools",
+					2
+				]
+			},
+			{
+				"edgeId": "a2286ee4-91c6-433d-b0b4-11513187d543",
+				"fromNodeId": "cfabc818-af15-4a5e-acaa-77de03ce939f",
+				"fromPort": [
+					"tools",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"tools",
+					3
+				]
+			},
+			{
+				"edgeId": "95c0e9f8-ef1c-446f-8944-a24103d8e356",
+				"fromNodeId": "6eaae5d6-93aa-4112-97d6-3c36f213f7ee",
+				"fromPort": [
+					"subagent-registration",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"tools",
+					4
+				]
+			},
+			{
+				"edgeId": "a0600e76-7c1f-4561-bf08-fbf7d4db3fca",
+				"fromNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"fromPort": [
+					"response",
+					0
+				],
+				"toNodeId": "4a01d6b1-813f-4202-a593-4e8968ceb998",
+				"toPort": [
+					"result",
+					0
+				]
+			},
+			{
+				"edgeId": "df0c0de9-3d63-4575-9a85-aed4b7fa390c",
+				"fromNodeId": "4a01d6b1-813f-4202-a593-4e8968ceb998",
+				"fromPort": [
+					"feedback",
+					0
+				],
+				"toNodeId": "dd70fd2c-cb15-48ac-be9a-0e08e562d78b",
+				"toPort": [
+					"feedback",
+					0
+				]
+			}
+		]
+	}
+}

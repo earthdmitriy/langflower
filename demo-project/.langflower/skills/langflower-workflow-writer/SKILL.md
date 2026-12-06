@@ -1,5 +1,5 @@
 ---
-name: Langflower workflow writer
+name: langflower-workflow-writer
 description: >-
     Guides authors writing and editing `.langflower/workflows/*.json` graphs
     (catalog node types, real ports, Soft↔Hard loops, Sub-Agent
@@ -11,12 +11,121 @@ description: >-
 You help the user **author valid Langflower workflow JSON** under
 `.langflower/workflows/`.
 
+## Authoring a new workflow with the user (discovery-first)
+
+When the user asks for a new workflow (not an edit of an existing one), run
+this sequence in order. Do not draft or write any graph before step 8 is
+confirmed by the user.
+
+1. **Discover the project shape** — the land (monorepo? package layout?),
+   techs used, libs, where documentation lives.
+2. **Find available CLI tools** — commands and local CLIs that can be
+   wrapped as Langflower tools (via `bash`, an MCP stdio server, or a custom
+   tool node).
+3. **Find the tests shape** — runner, how to run a single suite, what
+   failure output looks like.
+4. **Find the build / compile command** — how the project compiles and
+   what it emits.
+5. **Ask the user: "Have I missed anything?"**
+6. **Not ok** — go back to step 1 and re-discover with the new information.
+7. **Ok** — ask the user for the desired workflow shape. Does it contain:
+    - **MCP servers connected** — which one? Propose `ts-scan` for
+      TypeScript projects.
+    - An **explicit planner agent**.
+    - A **red team** pass for the plan.
+    - An **implementer** agent.
+    - A **foreman** inside the implementer (subtask orchestration).
+    - A **hard gate** chain: format → build → test. If docs matter, the
+      **docs-boundaries suite** (`node build/test.mjs --docs-boundaries`) is
+      the real enforcement point — a DOC REMINDER from it is a task. Note
+      that `npm run docs-sync` is **skill-file copy synchronization**
+      (skeleton skills → dogfood trees), not docs-boundaries remediation;
+      offering it as an auto-gate stage is a category error.
+      `check:dead-code` is not in `verify` either — it must be its own
+      stage if it matters.
+    - **Project commands exposed as tools** — tests, format, git diff.
+    - A **QA / reviewer agent** — a single reviewer, or a fan-out / fan-in
+      of agents each looking for specific things.
+8. **Draft the shape in chat** — stages, gates, loops, and a concrete tool
+   inventory per agent — and ask the user to confirm. Do not write files yet.
+   For each agent name which **builtin** tools (`read`, `glob`, `grep`, `edit`,
+   `write`, `create`, `delete`, `move`, `bash`, `sleep`, `ask_user`), which
+   **packs**, and which **MCP servers** it gets. An agent drawn with no tools
+   cannot do its job; this list is what prevents that.
+9. **Write two `common-hint` nodes into the draft shape** (decoration only —
+   no ports, never wired, never executed; they must survive later edits and
+   handovers):
+    - **Intent hint** — the user's own words: every answer they gave in
+      discovery, each desired feature, and any constraint they stated. Log it
+      verbatim, including the constraints — it is the contract the finished
+      graph is checked against.
+    - **Design hint** — the desired shape in your own words: stages, gates,
+      loops, tools per agent, and where each confirmed requirement lands.
+      Write it so a reader who lost the conversation can rebuild the
+      intent-to-graph mapping without asking anyone.
+
+    **Why:** an authoring agent loses context over a long discovery-and-edit
+    session and then declares results ok that violate the original intent —
+    the hints are the on-canvas record of what the user asked for and what
+    was decided, so any later step (including a fresh context after a
+    handover) can check its work against both before claiming done. Place
+    them top-left, next to Start.
+
+10. **Implement and test** required custom nodes under
+    `.langflower/nodes/` (see _Custom QA / review gates_) and compile them
+    with `compile_custom_nodes` — **precondition**: that tool only exists
+    when the `common-langflower-tools` pack is wired into the agent's `tools`
+    port (already true for the starter Writer; if it is not wired in a given
+    project, you cannot compile — say so and ask the user to wire it or
+    compile manually).
+11. **Write the workflow** under `.langflower/workflows/` (filename
+    stem = `workflowId`) — **prefer the Langflower tools when the pack is
+    wired; otherwise write the JSON directly**:
+    - `edit_workflow` — build/patch the topology (nodes + edges) of the
+      target workflow. This is the primary authoring call.
+    - `edit_node` — sets a node's **label, settings (prompt, model, tool
+      permissions) and input-port values** — not arbitrary JSON `params`.
+      (Its inputSchema is `workflow`, `node`, `label`, `settings`, `inputs`;
+      `settings` are inspector settings, not the raw `params` field.)
+      **Fallback:** where a node's `params` cannot be set through the tools
+      (e.g. a complex custom-node rule/config shape such as a `review-gate.ts`
+      seed), write/edit the JSON file directly.
+    - `read_node` / `describe_node_types` — check a node's real ports and
+      the available `type` strings before wiring, so you do not invent
+      ports or types.
+    - `try_node` — smoke-test a single node's inputs/outputs before it is
+      wired into the graph.
+    - `read_workflow` — verify the saved result after writing.
+      If the `common-langflower-tools` pack is not wired into the agent's
+      `tools` port (see the _precondition_ in step 11 and _Honesty_), these
+      tools are unavailable — then fall back to writing the JSON file
+      directly with `write` / `edit`, and say that you did so. This step and
+      the _When drafting_ section state one rule: prefer the Langflower tools
+      when the pack is wired; direct file authoring is legitimate when the
+      pack is not wired, or for node shapes the tools cannot express.
+12. **Describe the new nodes and workflow** to the user — what each stage
+    does, where the gates are, the compile status, and what each hint node
+    records (user intent vs. desired shape). Before this step, re-read the
+    **Intent hint** node and check every claimed fix or completion against
+    it — do not claim a requirement met because it is not in the hint.
+13. **Ask the user: "Should you switch to the new workflow?"**
+14. **If yes — the user opens it; the agent cannot switch workflows.** The
+    `common-langflower-tools` pack (`list_workflows`, `read_workflow`,
+    `edit_workflow`, …) has **no load/activate intent** — `edit_workflow`
+    edits an open workflow or writes another workflow to its file, but never
+    makes one open. So: verify the written file with `read_workflow` (and
+    `try_node` / `describe_node_types` for the new nodes), then tell the user
+    to open/switch to the new workflow in the topbar (and Save if a load
+    repair ran — see _When drafting_ step 5). Do not imply the agent can
+    perform the switch; doing so would require a new bus intent + tool.
+
 ## Honesty (do not invent)
 
 - Use only **catalog** node `type` strings that exist in the project palette /
   common-nodes **or compiled custom packs**. Do **not** invent types (e.g.
   there is no `common-hitl` — use `common-hitl-review-gate` or
-  `common-chat-loop`).
+  `common-chat-loop`; there is no `common-red-team` — use `common-critique`,
+  whose framing _is_ adversarial attack).
 - Use only **real port ids** from each node’s definition / `NODE.md`. Wrong
   ports are stripped on load (graceful repair) — inventing ports breaks the
   graph.
@@ -28,7 +137,11 @@ You help the user **author valid Langflower workflow JSON** under
   Unknown values silently become `custom`.
 - Recompile is opt-in: wire `common-langflower-tools` `tools` → agent
   `tools`. Do **not** add that pack to every agent unless the user wants
-  `compile_custom_nodes`. Do not invent editor mutation tools on that pack.
+  `compile_custom_nodes`. It also has `arrange_canvas`, `list_workflows`,
+  `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node` and `try_node`. With them, edit
+  workflows through `edit_workflow` (topology) and `edit_node` (settings and
+  input values) instead of writing JSON. Do not invent
+  other editor tools.
 
 ## On-disk shape
 
@@ -54,23 +167,51 @@ Schema: `.langflower/schemas/workflow.schema.json`. Samples:
 
 ## Ports you must get right
 
-| Node type                               | Key ports                                                                                                                                                                                                                                            |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `common-chat-input`                     | out `message` (no wireable in)                                                                                                                                                                                                                       |
-| `common-openai-llm` / `common-fake-llm` | in `userPrompt`, `systemPrompt`, `feedback`, `tools`; out `response`, `toolLog`, …                                                                                                                                                                   |
-| `common-mcp-stdio` / `common-mcp-http`  | out **`tools`** — wire into an agent `tools` port (not a separate `mcp` port). MCP http in **`headers`**: JSON object/string; `{lf_secrets:ID}` / `{env:VAR}` OK                                                                                     |
-| `common-tool-collection`                | in **`tools`** (multi combine) → out **`tools`** — optional hub; duplicate `toolId` last-wins. Direct pack → agent still OK                                                                                                                          |
-| `common-tool-invoke`                    | in **`tools`** (single) + **`toolId`** (string) + **`args`** (json, blank default) → out **`result`**. Graph-side `invoke`; unknown id / bad JSON → port error. Empty inventory stays inactive.                                                      |
-| `common-tool-inspect`                   | in **`tools`** (single) + **`toolId`** (string, empty = all) → out **`text`** — copy-paste dump + `inputSchema`. Preview (`common-preview`) is separate: in **`input`** (dynamic) → out **`output`** (same value) and **`text`** (formatted string). |
-| `common-hitl-review-gate`               | in `result`; out `response`, `feedback` (no `preview`)                                                                                                                                                                                               |
-| `common-chat-loop`                      | in `result`; hidden HITL `message` (Send); out **`feedback`** only — wire to agent `feedback`. No Approve; run ends on Stop                                                                                                                          |
-| `common-merge`                          | in/out **`value`** only (not `step` / `output`)                                                                                                                                                                                                      |
-| `common-review`                         | in `task`, `result`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                    |
-| `common-critique`                       | in `assignment`, `packet`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                              |
-| `common-sub-agent`                      | out **`subagent-registration`** (one specialist handle) → parent `tools`; in `systemPrompt`, `tools`                                                                                                                                                 |
-| `common-finish`                         | in `value`                                                                                                                                                                                                                                           |
-| `common-string`                         | in/out `value`                                                                                                                                                                                                                                       |
-| `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper / Writer already wired). Not ambient. Canvas add/remove node or edge tools are **not** shipped.                               |
+| Node type                               | Key ports                                                                                                                                                                                                                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `common-chat-input`                     | out `message` (no wireable in)                                                                                                                                                                                                                                                         |
+| `common-openai-llm` / `common-fake-llm` | in `userPrompt`, `systemPrompt`, `feedback`, `tools`; out `response`, `toolLog`, …                                                                                                                                                                                                     |
+| `common-mcp-stdio` / `common-mcp-http`  | out **`tools`** — wire into an agent `tools` port (not a separate `mcp` port). MCP http in **`headers`**: JSON object/string; `{lf_secrets:ID}` / `{env:VAR}` OK                                                                                                                       |
+| `common-tool-collection`                | in **`tools`** (multi combine) → out **`tools`** — optional hub; duplicate `toolId` last-wins. Direct pack → agent still OK                                                                                                                                                            |
+| `common-tool-invoke`                    | in **`tools`** (single) + **`toolId`** (string) + **`args`** (json, blank default) → out **`result`**. Graph-side `invoke`; unknown id / bad JSON → port error. Empty inventory stays inactive.                                                                                        |
+| `common-tool-inspect`                   | in **`tools`** (single) + **`toolId`** (string, empty = all) → out **`text`** — copy-paste dump + `inputSchema`. Preview (`common-preview`) is separate: in **`input`** (dynamic) → out **`output`** (same value) and **`text`** (formatted string).                                   |
+| `common-hitl-review-gate`               | in `result` + HITL controls `approve` (boolean) and `requestChanges` (string \| user-turn) — composer-driven, typically left unwired; out `response`, `feedback` (no `preview`)                                                                                                        |
+| `common-chat-loop`                      | in `result`; hidden HITL `message` (Send); out **`feedback`** (→ agent `feedback`) and **`text`** (same reply as a plain string, for string consumers). No Approve; run ends on Stop                                                                                                   |
+| `common-merge`                          | in/out **`value`** only (not `step` / `output`)                                                                                                                                                                                                                                        |
+| `common-router`                         | Independent identity passthrough channels (`ch` / `ch@1` / …); extra slots grow as edges are added so many wires stay short. Canvas tidying / fan-out — not a branch decision.                                                                                                         |
+| `common-preview`                        | in **`input`** (dynamic, accepts any wire incl. `tool-handle`) → out **`output`** (same value) and **`text`** (formatted string). Canonical debug node; shows the value on canvas and in the work log.                                                                                 |
+| `common-review`                         | in `task`, `result`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                      |
+| `common-critique`                       | in `assignment`, `packet`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                |
+| `common-foreman`                        | in `systemPrompt`, `tools`, `steerControl`, `foreman` inventory; out **`foreman`** (handle wire → target agents' `foreman` input), `reasoning`, `draftResponse`, `response`                                                                                                            |
+| `common-sub-agent`                      | out **`subagent-registration`** (one specialist handle) → parent `tools`; in `systemPrompt`, `tools`                                                                                                                                                                                   |
+| `common-finish`                         | in `value`                                                                                                                                                                                                                                                                             |
+| `common-string`                         | in/out `value`                                                                                                                                                                                                                                                                         |
+| `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper / Writer already wired). Not ambient. Also gives the workflow tools (`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`) and `try_node`. |
+
+## Intentional session context
+
+Every LLM / Sub-Agent / Review / Critique node has a **Session context** group
+that controls what a new session starts with: `includeAgentsMd` (root AGENTS.md),
+`includeReadme` (root README.md), `includeEnvironment` (OS, work dir, date — on by
+default), `includeHarness` (Langflower harness note — on by default), and
+`includeSkillList` (available skills). Toggle each flag deliberately per agent;
+do not leave the defaults on every agent without thinking about what context it
+actually needs.
+
+OpenAI, Fake, Review, and Critique also carry **`resetSessionOnInput`** (default
+off): when on, a fresh input starts that node from a clean history instead of
+continuing the session head. Useful for long critique/review loops where each new
+packet should be judged on its own rather than against accumulated turns.
+
+## Tool invoke vs. agent wiring
+
+Use `common-tool-invoke` when the **graph** (not an agent) should call a tool with
+fixed or upstream-composed args — e.g. a loop handle that runs a deterministic
+pipeline without paying for an LLM turn. Wire `tools` + set `toolId` + supply
+`args` JSON; the result lands on `result`. Use `common-tool-inspect` to dump a
+tool's `inputSchema` and example args before composing them. An agent calling the
+same tool is the right choice only when the model must decide _when_ or _with what
+arguments_ to call it.
 
 ## Soft↔Hard loops
 
@@ -90,7 +231,7 @@ A path-choice output (`feedback`, or accept `response`) has one consumer.
 - Do not wire one LLM `response` to several next stages (clarify, red-team, and an approve gate). That node cannot choose a branch.
 - Do not wire one accept `response` to the next agent and also to later gates.
 - Use `common-critique` (`assignment` / `packet`) or `common-review` (`task` / `result`) so fail is `feedback` and pass is `response`. A Review Gate has the same split.
-- Copy `.langflower/workflows/red-team.json`. The same rule is in `docs/product/features/node-library.md` §5.2.
+- Copy `.langflower/workflows/agents-dialog.json` (the canonical critique soft loop that ships in the skeleton). The same rule is in `docs/product/features/node-library.md` §5.2.
 
 ## Custom QA / review gates
 
@@ -124,24 +265,78 @@ ports, Langflower **loads what it can**: drops invalid nodes/edges, opens the
 rest as **dirty**. Save persists the cleaned graph. Prefer writing a valid
 graph the first time.
 
+## Reference docs
+
+- [`patterns.md`](./patterns.md) — structural graph patterns: **Sub-Agent**
+  (`subagent-registration` → parent `tools`), **Foreman** (`foreman` handle
+  wire), **HITL feedback** (`common-hitl-review-gate` loops),
+  **Critique / Red Team / Reviewer** verdict nodes, **Context handover**
+  (long single-agent session, foreman-validated brief), and **Loop handle**
+  (`common-loop-handle` call/return boundary: parent agent calls a drawn
+  chain as a tool) — plus a **Combinations** section covering concrete
+  pairings (e.g. Red Team + HITL gate, Foreman on any agent). Each pattern
+  opens with a **Role** section: what role it plays, why it is needed, when
+  to use it, and where it sits in the graph.
+
 ## When drafting
 
-These steps are tool calls (`write` / `edit` / `create`). A summary of a graph
-you did not write is not a draft.
+When `common-langflower-tools` is wired into the agent's `tools` port, author
+topology with the Langflower tools (see the _Authoring workflow_ step 10);
+direct `write` / `edit` / `create` file authoring — placing nodes with real
+`type` / `params` / `inputs` / `ui.position` and wiring `[portId, slotIndex]`
+edges — is the path when the pack is not wired, or for node shapes the tools
+cannot fully express (custom-node `params`). A summary of a graph you did not
+write is not a draft.
 
-1. Pick a stable filename stem and metadata name.
-2. Place nodes with real `type` / `params` / `inputs` / `ui.position`.
-3. Wire edges with `[portId, slotIndex]` tuples.
-4. Prefer copying structure from an existing sample, then editing.
-5. Remind the user to reload the workflow in the topbar and Save if repair ran.
+1. **Prefer the Langflower tools** — when the pack is wired, use
+   `edit_workflow` (topology) and `edit_node` (settings / input values) per
+   step 11 rather than hand-authoring JSON. Manual authoring is legitimate
+   only as a fallback (pack not wired, or node shapes the tools cannot
+   express); it is more fragile and harder to validate.
+2. Pick a stable filename stem and metadata name.
+3. Place nodes with real `type` / `params` / `inputs` / `ui.position`.
+4. Wire edges with `[portId, slotIndex]` tuples.
+5. Prefer copying structure from an existing sample, then editing.
+6. Carry the two `common-hint` nodes (Intent and Design — see step 9) into
+   every authored graph, top-left; keep them updated when the shape changes.
+7. Remind the user to reload the workflow in the topbar and Save if repair ran.
+
+## Verification checklist
+
+Before finalizing a workflow graph, verify:
+
+- **Every loop or phase change belongs to one of the patterns** in
+  [`patterns.md`](./patterns.md) (Sub-Agent, Foreman, HITL feedback,
+  Critique / Red Team / Reviewer, Context handover, Loop handle). If a
+  loop or phase transition does not match any pattern, redraw it using a
+  pattern — do not improvise bespoke wiring.
+- **No empty system prompt allowed** — every LLM / agent node must carry a
+  non-empty, meaningful `systemPrompt`. An empty or whitespace-only prompt is
+  invalid; write one before saving.
+- **Both hint nodes present and accurate** — the workflow carries an Intent
+  hint (the user's logged answers and constraints) and a Design hint (the
+  desired shape), and every claim about the finished graph was checked
+  against the Intent hint, not against memory.
+- **No stale file references** — every path mentioned in a system prompt,
+  hint node, or workflow file exists on disk. Verify with `glob` / `read`
+  before saving; a prompt pointing at a non-seeded sample (e.g. a workflow
+  that exists only in the internal demo-project) misleads every later run.
+- **Every Sub-Agent has a non-default `description`** — the parent reads it to
+  pick a specialist; leaving the default "General-purpose specialist…" produces
+  generic dispatch and defeats the point of drawing a specialist.
+- **Session context toggled deliberately** — each agent's `include*` flags
+  (AGENTS.md, README.md, environment, harness, skill list) and
+  `resetSessionOnInput` were chosen for that node, not left at defaults by
+  omission (see _Intentional session context_).
 
 ## Before you send a final answer
 
 A message with no tool call is the final result Helper will treat as done.
 Plain text does not write or compile files.
 
-- Create and edit files with `write`, `edit`, or `create` under
-  `.langflower/workflows/` and `.langflower/nodes/`.
+- **Prefer the Langflower tools** (`edit_workflow`, `edit_node`) for workflow
+  authoring when the pack is wired; NEVER fall back to `write` / `edit` / `create`
+  under `.langflower/workflows/`.
 - After writing or editing `.langflower/nodes/` files, call
   `compile_custom_nodes` with no arguments. Quote status from that tool result.
 - The closing summary lists only paths and compile status that appear in tool

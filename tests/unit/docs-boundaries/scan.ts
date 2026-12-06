@@ -34,6 +34,8 @@ export type MarkdownLink = {
 	readonly hash: string;
 	readonly resolved: string | null;
 	readonly kind: LinkKind;
+	/** 1-based line of the link in the source file. */
+	readonly line: number;
 };
 
 export type MarkdownFile = {
@@ -392,6 +394,21 @@ const decodePath = (value: string): string => {
 	}
 };
 
+/** 1-based line lookup for non-decreasing indices (matchAll order). */
+const lineLookup = (text: string): ((index: number) => number) => {
+	let line = 1;
+	let cursor = 0;
+	return (index) => {
+		for (let i = cursor; i < index; i += 1) {
+			if (text[i] === '\n') {
+				line += 1;
+			}
+		}
+		cursor = index;
+		return line;
+	};
+};
+
 export const extractLinks = (
 	filePath: string,
 	text: string,
@@ -399,7 +416,9 @@ export const extractLinks = (
 	const dir = path.posix.dirname(filePath);
 	const links: MarkdownLink[] = [];
 	const pattern = /\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+	const lineAt = lineLookup(text);
 	for (const match of text.matchAll(pattern)) {
+		const line = lineAt(match.index ?? 0);
 		const target = match[1] ?? '';
 		const hashAt = target.indexOf('#');
 		const hash = hashAt === -1 ? '' : target.slice(hashAt + 1);
@@ -411,6 +430,7 @@ export const extractLinks = (
 				hash,
 				resolved: filePath,
 				kind: 'anchor',
+				line,
 			});
 			continue;
 		}
@@ -421,6 +441,7 @@ export const extractLinks = (
 				hash,
 				resolved: null,
 				kind: 'external',
+				line,
 			});
 			continue;
 		}
@@ -431,6 +452,7 @@ export const extractLinks = (
 				hash,
 				resolved: null,
 				kind: 'absolute',
+				line,
 			});
 			continue;
 		}
@@ -442,6 +464,7 @@ export const extractLinks = (
 			hash,
 			resolved,
 			kind: 'relative',
+			line,
 		});
 	}
 	return links;
@@ -577,15 +600,25 @@ const stripFencedBlocks = (text: string): string => {
 	return kept.join('\n');
 };
 
+type DocCitation = {
+	readonly path: string;
+	/** 1-based line of the citation in the source file. */
+	readonly line: number;
+};
+
 /**
- * `docs/...` citations. A slash or word char before `docs/` is not a cite.
- * Fenced examples are ignored. A path containing `NNN` or `<` is a template,
- * not a file.
+ * `docs/...` citations with their 1-based source line. A slash or word char
+ * before `docs/` is not a cite. Fenced examples are ignored (blanked lines
+ * keep the line count). A path containing `NNN` or `<` is a template, not a
+ * file. The first occurrence's line wins.
  */
-export const extractDocCitations = (text: string): readonly string[] => {
-	const found = new Set<string>();
+export const extractDocCitations = (text: string): readonly DocCitation[] => {
+	const found = new Map<string, number>();
+	const stripped = stripFencedBlocks(text);
 	const pattern = /(?:^|(?<=[^A-Za-z0-9_./-]))docs\/[A-Za-z0-9_./<>-]+/g;
-	for (const match of stripFencedBlocks(text).matchAll(pattern)) {
+	const lineAt = lineLookup(stripped);
+	for (const match of stripped.matchAll(pattern)) {
+		const line = lineAt(match.index ?? 0);
 		let cited = match[0] ?? '';
 		while (cited.endsWith('.') || cited.endsWith('/')) {
 			cited = cited.slice(0, -1);
@@ -597,9 +630,13 @@ export const extractDocCitations = (text: string): readonly string[] => {
 		) {
 			continue;
 		}
-		if (cited.startsWith('docs/') && cited.length > 'docs/'.length) {
-			found.add(cited);
+		if (
+			cited.startsWith('docs/') &&
+			cited.length > 'docs/'.length &&
+			!found.has(cited)
+		) {
+			found.set(cited, line);
 		}
 	}
-	return [...found];
+	return [...found].map(([cited, line]) => ({ path: cited, line }));
 };

@@ -106,7 +106,7 @@ export const checkLinks = (root: string): readonly Finding[] => {
 				findings.push(
 					makeFinding(
 						'links',
-						`${file.path} link ${link.target} escapes the repo`,
+						`${file.path}:${link.line} link ${link.target} escapes the repo`,
 						[file.path, GUIDE],
 						[`Point ${link.target} at a file inside the repo.`],
 					),
@@ -117,10 +117,10 @@ export const checkLinks = (root: string): readonly Finding[] => {
 				findings.push(
 					makeFinding(
 						'links',
-						`${file.path} -> ${link.target} does not resolve`,
+						`${file.path}:${link.line} -> ${link.target} does not resolve`,
 						[file.path, GUIDE],
 						[
-							`Fix the relative link ${link.target} in ${file.path} so the file exists.`,
+							`Fix the relative link ${link.target} in ${file.path}:${link.line} so the file exists.`,
 						],
 					),
 				);
@@ -142,10 +142,10 @@ export const checkLinks = (root: string): readonly Finding[] => {
 				findings.push(
 					makeFinding(
 						'links',
-						`${file.path} -> ${link.target} anchor #${link.hash} is missing`,
+						`${file.path}:${link.line} -> ${link.target} anchor #${link.hash} is missing`,
 						[file.path, target.path, GUIDE],
 						[
-							`Add a heading whose GitHub slug is ${link.hash}, or fix the anchor in ${file.path}.`,
+							`Add a heading whose GitHub slug is ${link.hash}, or fix the anchor in ${file.path}:${link.line}.`,
 						],
 					),
 				);
@@ -195,26 +195,26 @@ export const checkCodeRefs = (root: string): readonly Finding[] => {
 			continue;
 		}
 		for (const cited of extractDocCitations(text)) {
-			const citedExt = path.posix.extname(cited).toLowerCase();
+			const citedExt = path.posix.extname(cited.path).toLowerCase();
 			if (!CITATION_EXTENSIONS.has(citedExt)) {
 				continue;
 			}
-			const key = `${rel} -> ${cited}`;
-			if (seen.has(key) || fileExists(root, cited)) {
+			const key = `${rel} -> ${cited.path}`;
+			if (seen.has(key) || fileExists(root, cited.path)) {
 				seen.add(key);
 				continue;
 			}
 			seen.add(key);
 			const docs = rel.endsWith('.md')
-				? [rel, cited, GUIDE]
-				: [GUIDE, cited];
+				? [rel, cited.path, GUIDE]
+				: [GUIDE, cited.path];
 			findings.push(
 				makeFinding(
 					'code-refs',
-					`${rel} cites ${cited}, which does not resolve`,
+					`${rel}:${cited.line} cites ${cited.path}, which does not resolve`,
 					docs,
 					[
-						`Update the docs/ path in ${rel} so ${cited} exists, or create that file before citing it.`,
+						`Update the docs/ path in ${rel}:${cited.line} so ${cited.path} exists, or create that file before citing it.`,
 					],
 				),
 			);
@@ -253,7 +253,7 @@ export const checkLinkDirection = (root: string): readonly Finding[] => {
 				findings.push(
 					makeFinding(
 						'link-direction',
-						`${file.path} links into docs/_archive/ via ${link.target}`,
+						`${file.path}:${link.line} links into docs/_archive/ via ${link.target}`,
 						[GUIDE, 'docs/README.md', file.path],
 						[
 							'Remove the link into docs/_archive/. Files inside docs/_archive/ may link to each other. Outside the archive, only ARCHIVE_LINK_EXCEPTIONS may link in.',
@@ -270,7 +270,7 @@ export const checkLinkDirection = (root: string): readonly Finding[] => {
 				findings.push(
 					makeFinding(
 						'link-direction',
-						`${file.path} (${sourceLayer}) links to docs/${dest}/ via ${link.target}`,
+						`${file.path}:${link.line} (${sourceLayer}) links to docs/${dest}/ via ${link.target}`,
 						[GUIDE, 'docs/README.md', file.path],
 						[
 							`Remove the link from docs/${sourceLayer}/ into docs/${dest}/. product, architecture, reference, and guides do not link into _work.`,

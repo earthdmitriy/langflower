@@ -42,6 +42,14 @@ describe('lf-dev-tools', () => {
 			...NPM_SCRIPT_TOOLS.map((tool) => tool.toolId),
 			'run_targeted_tests',
 		]);
+		// Per-tool timeoutMs reaches the handle so the LLM watchdog honours
+		// each script's own budget instead of the 60 s agent default.
+		const build = tools.find((tool) => tool.toolId === 'npm_build');
+		expect(build?.timeoutMs).toBe(600_000);
+		const targeted = tools.find(
+			(tool) => tool.toolId === 'run_targeted_tests',
+		);
+		expect(targeted?.timeoutMs).toBe(180_000);
 		harness.dispose();
 	});
 

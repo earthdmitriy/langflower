@@ -53,6 +53,13 @@ export type DomainToolConfig = {
 	readonly description: string;
 	readonly inputSchema: object;
 	readonly handler: ToolHandler;
+	/**
+	 * Per-tool hung-watchdog budget in ms. When present it overrides the
+	 * calling agent's `toolTimeoutMs` for this tool only. Measure the
+	 * operation first, then set to ~2× the observed worst-case duration.
+	 * `0` disables the watchdog; omit to fall back to the agent default.
+	 */
+	readonly timeoutMs?: number;
 };
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;

@@ -7,6 +7,8 @@ type RegistrationTool = {
 	readonly name?: string;
 	readonly description: string;
 	readonly inputSchema: object;
+	/** Per-tool hung-watchdog budget in ms (overrides the agent default; 0 disables). */
+	readonly timeoutMs?: number;
 	/** `ctx` is this node's context; `callerId` is the calling agent's node. */
 	readonly handler: (
 		args: Readonly<Record<string, unknown>>,
@@ -56,6 +58,9 @@ export const emitRegistrationTools = (
 								nodeCtx ?? agentCtx,
 								agentCtx.nodeId,
 							),
+						...(tool.timeoutMs !== undefined
+							? { timeoutMs: tool.timeoutMs }
+							: {}),
 					})),
 				);
 				return () => inner.unsubscribe();

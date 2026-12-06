@@ -4,15 +4,15 @@
 		"name": "Starter",
 		"description": "Chat loop with an onboarding agent (skill langflower-helper) plus a Writer Sub-Agent (workflow-writer + node-writer). After bootstrap — product capabilities, workflows, editor chrome, and custom nodes.",
 		"createdAt": "2026-07-24T00:00:00.000Z",
-		"updatedAt": "2026-09-28T20:55:37.954Z"
+		"updatedAt": "2026-10-16T00:00:00.000Z"
 	},
 	"graph": {
 		"viewport": {
-			"x": 336.53314208984375,
-			"y": -179.7333221435547,
+			"x": -117.86676025390625,
+			"y": -161.066650390625,
 			"scale": 0.85,
-			"width": 1088.453125,
-			"height": 676.265625
+			"width": 719.0625,
+			"height": 1005.328125
 		},
 		"nodes": [
 			{
@@ -22,8 +22,8 @@
 				"inputs": {},
 				"ui": {
 					"position": {
-						"x": -200,
-						"y": 620
+						"x": 40,
+						"y": 40
 					},
 					"label": "Langflower Tools"
 				}
@@ -32,9 +32,7 @@
 				"id": "chat",
 				"type": "common-chat-input",
 				"params": {},
-				"inputs": {
-					"message": "Do you have tools to fetch web pages?"
-				},
+				"inputs": {},
 				"ui": {
 					"position": {
 						"x": 40,
@@ -66,7 +64,7 @@
 					}
 				},
 				"inputs": {
-					"systemPrompt": "You are the Langflower onboarding assistant. Use the langflower-helper skill. The user already started Langflower and configured a provider — do not lead with CLI start or provider setup. Help with what Langflower can do, workflows, editor chrome, and custom nodes. Keep answers short and actionable.\n\nLangflower Tools is wired: after custom-node file changes (yours or Writer's), call compile_custom_nodes (no args). Do not send the user to Custom → Update as the only path. You cannot place a new type on the canvas mid-run; already-placed custom types hot-swap, and already-wired custom tools can be invoked later in this run.\n\nWhen the user asks to draft or edit a workflow JSON or a custom node pack, call the Writer specialist tool (skills langflower-workflow-writer and langflower-node-writer) with a clear task; then compile if nodes changed, and summarize for the user."
+					"systemPrompt": "You are the Langflower onboarding assistant. Use the langflower-helper skill. The user already started Langflower and configured a provider — do not lead with CLI start or provider setup. Help with what Langflower can do, workflows, editor chrome, and custom nodes. Keep answers short and actionable.\n\nA reply with no tool call is the final answer. Plain text does not run a tool.\n\n- Product questions covered by the skill: answer from the skill. If a fact is missing, say not in my facts.\n- Anything about files on disk, what this project contains, or whether work is finished: call read, glob, or grep first, then answer from the tool result.\n- Draft or edit a workflow JSON or a custom node pack: call Writer(subagent) (toolId Writer_subagent) with a concrete task. Do not paste the files in chat as if they were saved.\n- After custom-node file changes (yours or Writer's): call compile_custom_nodes with no arguments. Report status, nodeTypes, and errors from that tool result. Do not send the user to Custom → Update as the only path. Already-placed custom types hot-swap. To use a new tool node in this run, call edit_workflow to add it (addNode with its type) and wire its tools output to your tools input (addWire), then call the new tool to test it. Other new types, such as a gate: test them with try_node, then add them with edit_workflow wired to the run (from an existing output, or behind a loop handle wired to your tools); a node with no wire to the run never runs.\n- Say a file was written, Writer finished, or compile succeeded only when that tool result is already in this turn. Otherwise call the tool. Do not send a plan or a done-summary in place of the call."
 				},
 				"ui": {
 					"position": {
@@ -105,43 +103,38 @@
 					}
 				},
 				"inputs": {
-					"systemPrompt": "You are Writer. Follow langflower-workflow-writer and/or langflower-node-writer for the task. Prefer editing files under .langflower/workflows/ and .langflower/nodes/. Use only catalog node types and real ports. After writing or editing .langflower/nodes/ files, call compile_custom_nodes (no args) and report status / COMPILATION_ERRORS.md — do not only remind the user to click Update. Wire common-langflower-tools into an agent only when they should be allowed to recompile. Return a short summary of files changed and any open risks."
+					"systemPrompt": "You are Writer. Follow langflower-workflow-writer and/or langflower-node-writer.\n\nA reply with no tool call is the final result Helper will treat as done. Plain text does not write or compile files.\n\n- Create and edit files with write, edit, or create under .langflower/workflows/ and .langflower/nodes/. Use only catalog node types and real ports.\n- After writing or editing .langflower/nodes/ files, call compile_custom_nodes with no arguments. Quote status and COMPILATION_ERRORS.md from the tool result. Do not only remind the user to click Update.\n- After compiling a new tool node, call edit_workflow to add it (addNode with its type) and wire its tools output to your tools input (addWire), then call each new tool once and quote the result.\n- Wire common-langflower-tools into an agent only when that agent should be allowed to recompile and to connect tools.\n- The closing summary lists only paths and compile status that appear in tool results from this task, plus open risks. If the file is not written yet, call the tool instead of summarizing."
 				},
 				"ui": {
 					"position": {
-						"x": 20,
-						"y": 800
+						"x": 320,
+						"y": 1060
 					},
-					"label": "Writer subagent"
+					"label": "Writer"
 				}
 			},
 			{
-				"id": "90c55570-13fa-438e-8e92-7de715b792cc",
-				"type": "common-crawl-tools",
+				"id": "review",
+				"type": "common-hitl-review-gate",
 				"params": {},
 				"inputs": {},
 				"ui": {
 					"position": {
-						"x": -198.43125287224265,
-						"y": 473.33335876464844
+						"x": 640,
+						"y": 720
 					},
-					"label": "Crawl tools"
-				}
-			},
-			{
-				"id": "d53025a7-e006-4396-a803-c55681713c32",
-				"type": "common-chat-loop",
-				"params": {},
-				"inputs": {},
-				"ui": {
-					"position": {
-						"x": 520,
-						"y": 800
-					}
+					"label": "Review"
 				}
 			}
 		],
 		"edges": [
+			{
+				"edgeId": "e-compile-helper",
+				"fromNodeId": "compile",
+				"fromPort": ["tools", 0],
+				"toNodeId": "helper",
+				"toPort": ["tools", 0]
+			},
 			{
 				"edgeId": "e-compile-writer",
 				"fromNodeId": "compile",
@@ -157,39 +150,25 @@
 				"toPort": ["userPrompt", 0]
 			},
 			{
-				"edgeId": "7c531d51-23b6-471b-a47e-4cb78a359dc7",
-				"fromNodeId": "writer",
-				"fromPort": ["subagent-registration", 0],
-				"toNodeId": "helper",
-				"toPort": ["tools", 2]
-			},
-			{
-				"edgeId": "33b2a413-8589-4f8b-ab4d-b893ccfac805",
-				"fromNodeId": "compile",
-				"fromPort": ["tools", 0],
-				"toNodeId": "helper",
-				"toPort": ["tools", 1]
-			},
-			{
-				"edgeId": "056d349f-c823-4fc6-89f1-6bdb389af005",
-				"fromNodeId": "90c55570-13fa-438e-8e92-7de715b792cc",
-				"fromPort": ["tools", 0],
-				"toNodeId": "helper",
-				"toPort": ["tools", 0]
-			},
-			{
-				"edgeId": "903edce1-d966-4f29-9871-38b89b354784",
+				"edgeId": "e-helper-review",
 				"fromNodeId": "helper",
 				"fromPort": ["response", 0],
-				"toNodeId": "d53025a7-e006-4396-a803-c55681713c32",
+				"toNodeId": "review",
 				"toPort": ["result", 0]
 			},
 			{
-				"edgeId": "b7e75557-7299-482c-86d2-9e87552127fb",
-				"fromNodeId": "d53025a7-e006-4396-a803-c55681713c32",
+				"edgeId": "e-review-feedback",
+				"fromNodeId": "review",
 				"fromPort": ["feedback", 0],
 				"toNodeId": "helper",
 				"toPort": ["feedback", 0]
+			},
+			{
+				"edgeId": "e-tools-writer",
+				"fromNodeId": "writer",
+				"fromPort": ["subagent-registration", 0],
+				"toNodeId": "helper",
+				"toPort": ["tools", 1]
 			}
 		]
 	}

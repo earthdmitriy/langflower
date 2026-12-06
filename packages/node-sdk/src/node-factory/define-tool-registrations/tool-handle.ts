@@ -31,6 +31,15 @@ export type ToolHandle = {
 	 * work takes. The calling agent's `toolTimeoutMs` watchdog does not apply.
 	 */
 	readonly longRunning?: true;
+	/**
+	 * Per-tool hung-watchdog budget in ms. When present it overrides the
+	 * calling agent's `toolTimeoutMs` for this tool only. Ignored when
+	 * `longRunning` is set (that tool never times out). `0` disables the
+	 * watchdog for this tool. Set this after measuring the operation — a
+	 * good rule of thumb is **2×** the observed worst-case duration. Omit
+	 * it to fall back to the agent default.
+	 */
+	readonly timeoutMs?: number;
 };
 
 export const TOOL_HANDLE_WIRE_TYPE = 'tool-handle';

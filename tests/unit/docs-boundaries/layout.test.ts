@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { formatReminder } from './reminder.js';
+import { describe, it } from 'vitest';
+import { expectNoFindings } from './assertions.js';
 import {
 	checkFrontmatter,
 	checkPlacement,
@@ -16,18 +16,18 @@ const ROOT = path.resolve(
 
 describe('docs layout on the repo', () => {
 	it('placement', () => {
-		expect(checkPlacement(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkPlacement(ROOT));
 	});
 
 	it('frontmatter', () => {
-		expect(checkFrontmatter(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkFrontmatter(ROOT));
 	});
 
 	it('reachable', () => {
-		expect(checkReachable(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkReachable(ROOT));
 	});
 
 	it('size', () => {
-		expect(checkSize(ROOT).map(formatReminder)).toEqual([]);
+		expectNoFindings(checkSize(ROOT));
 	});
 });

@@ -51,11 +51,12 @@ describe('lf-review-gate', () => {
 		expect(JSON.stringify(okOut)).not.toContain('currentObservers');
 	});
 
-	it('formats even when prettier exits non-zero, then runs typecheck and test', async () => {
+	it('formats even when prettier exits non-zero, then runs typecheck, test, and docs-sync', async () => {
 		mockSpawn
 			.mockImplementationOnce(() =>
 				emitSpawn(1, '', 'packages/foo.ts format check failed'),
 			)
+			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'))
 			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'))
 			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'));
 		const harness = createNodeHarness(lfReviewGate, {
@@ -69,6 +70,77 @@ describe('lf-review-gate', () => {
 			'npm run format',
 			'npm run typecheck',
 			'npm run test',
+			'npm run docs-sync',
+		]);
+		harness.dispose();
+	});
+
+	it('declares the composer Skip button with closeOnOutput', () => {
+		const skipIn = lfReviewGate.inputsConfigs.find(
+			(input) => input.portId === 'skip',
+		);
+		expect(skipIn).toMatchObject({
+			dir: 'in',
+			wireType: 'boolean',
+			hidden: true,
+			hitl: {
+				title: 'Skip checks',
+				kind: 'button',
+				label: 'Skip',
+				payload: true,
+				closeOnOutput: true,
+			},
+		});
+	});
+
+	it('Skip click ends the queue before the next step and passthroughs trigger on ok', async () => {
+		// The first step never finishes on its own until the click lands.
+		let closeFirstStep: (() => void) | undefined;
+		mockSpawn.mockImplementationOnce(() => {
+			const child = new EventEmitter() as ReturnType<typeof spawn>;
+			const out = new EventEmitter();
+			const err = new EventEmitter();
+			Object.assign(child, { stdout: out, stderr: err });
+			closeFirstStep = () => child.emit('close', 0);
+			return child;
+		});
+		const harness = createNodeHarness(lfReviewGate, {
+			projectDir: '/proj',
+		});
+		const okOut = harness.next<unknown>('ok');
+		const payload = { run: 1 };
+		harness.send('trigger', payload);
+
+		// Click Skip while the first step is in flight.
+		harness.send('skip', true);
+		closeFirstStep?.();
+
+		await expect(okOut).resolves.toEqual(payload);
+		// Only the in-flight step ran; the rest was not started.
+		expect(spawnCommands()).toEqual(['npm run format']);
+		harness.dispose();
+	});
+
+	it('a fail verdict ends the queue and ok stays silent', async () => {
+		mockSpawn
+			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'))
+			.mockImplementationOnce(() =>
+				emitSpawn(1, '', 'packages/foo.ts(1,1): error TS2345: boom'),
+			);
+		const harness = createNodeHarness(lfReviewGate, {
+			projectDir: '/proj',
+		});
+		const fail = harness.next<string>('fail');
+		const ok = harness.collect<unknown>('ok');
+		harness.send('trigger', { run: 1 });
+		// No click: the failing typecheck is the verdict and `ok` stays
+		// silent.
+		await expect(fail).resolves.toContain('TS2345');
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		expect(ok.values).toEqual([]);
+		expect(spawnCommands()).toEqual([
+			'npm run format',
+			'npm run typecheck',
 		]);
 		harness.dispose();
 	});
@@ -104,14 +176,14 @@ describe('lf-review-gate', () => {
 		harness.send('trigger', { run: 1 });
 		await ok;
 		expect(progress.values.join('')).toBe(
-			['format', 'typecheck', 'test']
+			['format', 'typecheck', 'test', 'docs-sync']
 				.map((script) => `$ npm run ${script}\nstep output\n`)
 				.join(''),
 		);
 		harness.dispose();
 	});
 
-	it('passthroughs trigger on ok when all three steps pass', async () => {
+	it('passthroughs trigger on ok when all steps pass', async () => {
 		mockSpawn.mockImplementation(() => emitSpawn(0, 'ok\n'));
 		const harness = createNodeHarness(lfReviewGate, {
 			projectDir: '/proj',
@@ -124,6 +196,31 @@ describe('lf-review-gate', () => {
 			'npm run format',
 			'npm run typecheck',
 			'npm run test',
+			'npm run docs-sync',
+		]);
+		harness.dispose();
+	});
+
+	it('runs docs-sync after the gate but a docs-sync failure does not fail the gate', async () => {
+		mockSpawn
+			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'))
+			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'))
+			.mockImplementationOnce(() => emitSpawn(0, 'ok\n'))
+			.mockImplementationOnce(() =>
+				emitSpawn(1, '', 'docs-sync: dirty copies rejected'),
+			);
+		const harness = createNodeHarness(lfReviewGate, {
+			projectDir: '/proj',
+		});
+		const ok = harness.next<unknown>('ok');
+		const payload = { run: 1 };
+		harness.send('trigger', payload);
+		await expect(ok).resolves.toEqual(payload);
+		expect(spawnCommands()).toEqual([
+			'npm run format',
+			'npm run typecheck',
+			'npm run test',
+			'npm run docs-sync',
 		]);
 		harness.dispose();
 	});

@@ -1,5 +1,5 @@
 ---
-name: Langflower node writer
+name: langflower-node-writer
 description: >-
     Guides authors writing project custom nodes under .langflower/nodes packs
     (defineNode / defineToolRegistrations / defineReactiveNode, ADR-030 layout,
@@ -23,14 +23,18 @@ You help the user write **custom nodes** for Langflower.
   starter, Writer has it because **Langflower Tools** is wired. Custom →
   **Update** is the same composer. Failures land in `COMPILATION_ERRORS.md`.
   Do **not** only remind the user to click Update.
-- Pack `tsconfig.json` is the `tsc --noEmit` gate. `from './lib/x.ts'`
-  requires `"allowImportingTsExtensions": true` next to `"noEmit": true`
-  (copy `hello-embed/tsconfig.json`). Without it the pack does not compile.
-  Extensionless imports (`my-nodes`) do not need the flag.
+- **`compile_custom_nodes` is the only compile and the only type check.**
+  Do not run `tsc`, `npx tsc`, `npm run build` or any compiler through
+  `bash` to check a pack: the compile tool type-checks against the pack
+  `tsconfig.json`, and its result plus `COMPILATION_ERRORS.md` is the
+  verdict. `from './lib/x.ts'` requires `"allowImportingTsExtensions": true`
+  next to `"noEmit": true` (copy `hello-embed/tsconfig.json`). Without it the
+  pack does not compile. Extensionless imports (`my-nodes`) do not need the
+  flag.
 - Langflower does **not** auto-`npm install` pack dependencies.
-- Do **not** claim you can place a newly compiled type on the canvas or wire
-  it mid-run. Already-placed types hot-swap; already-wired custom tools can
-  be invoked later in the **same run**.
+- Already-placed types hot-swap on compile. A newly compiled type can be
+  added during a run with `edit_workflow` (Langflower Tools wired); it joins
+  the run once a wire connects it to the run.
 
 ## Contract (do not invent forks)
 
@@ -88,6 +92,15 @@ fails `tsc` (`TS2835`). Either keep one-file nodes with no local imports
 
 ### LLM tools (`defineToolRegistrations`)
 
+- **Time the operation first, then set `timeoutMs` to 2×.** Custom tools
+  run under the calling agent's hung-tool watchdog (default **60 s**;
+  Inspector → Recovery → Hung-tool timeout). Before writing the handler,
+  run the underlying command once and note the worst-case duration; set
+  `timeoutMs` on the registration (or hand-built `ToolHandle`) to **2×
+  that** (a 90 s test suite → `timeoutMs: 180_000`). `timeoutMs: 0` disables
+  the watchdog for that tool; omit the field to keep the agent default.
+  `longRunning: true` is for unbounded agent chains (Sub-Agent / Loop
+  handle), not for slow commands.
 - `handler` returns `Promise<string>`. Expected command / test failure is
   **text to the model**, not `throw`. Throw only for contract (empty
   `ctx.projectDir`).
@@ -160,6 +173,22 @@ the node — copying the custom-node pack does not break it. Host `git` via
   win.) Steer kills the run and emits its text on `fail`. Make the run an
   `Observable` whose teardown kills the process tree. Seed `review-gate.ts`
   is the pattern.
+- A gate may also offer **Skip** (bypass): a hidden HITL **button** input
+  (`kind: 'button'`, `payload: true`, `closeOnOutput: true`). A skip resolves
+  on **`ok`** (trigger passthrough) — do **not** add a dedicated `skip`
+  output the graph does not wire; that dead-ends the run. Seed reference:
+  `lf-review-gate.ts`.
+- **Scope every HITL control (Steer and Skip) to the current trigger.** Read
+  `control.value$.pipe(take(1))` **inside** the per-trigger `mergeMap`, never
+  subscribe it for the node lifetime and never put controls into the init
+  `combineInputs` (`pipeValue` is switchMap-like — a control re-firing
+  mid-flight cancels the in-flight session). A lifetime subscription (a)
+  re-emits on every click, so N clicks = N downstream triggers, and (b)
+  leaves a warm `takeUntil` notifier that silently cancels the _next_
+  trigger's queue. `statefulConnection` never completes: kill paths must be
+  `takeUntil` + trailing `merge`, e.g.
+  `queue$.pipe(takeUntil(skip$)), skip$` — a bare `merge(queue$, skip$)`
+  hangs the kill path.
 - Two honest `ok` shapes — pick from the graph, do not mix them:
     - **Pulse** — seed `review-gate.ts` emits `boolean` `true`
       (`wireType: 'boolean'`). Downstream only needs “passed”.
@@ -174,11 +203,40 @@ the node — copying the custom-node pack does not break it. Host `git` via
   cap on the raw log is not a filter — the kept text still bloats the
   next agent turn. A green formatter or a passing test emits nothing
   on `fail`.
-- A rewrite step (formatter) may run as a **side effect** and must not
-  fail the gate if the product intent is “format then typecheck/test”.
-  Typecheck / tests may fail the gate and skip later steps.
+- A rewrite step (formatter) or a sync/docs step may run as a **side effect**
+  and must not fail the gate if the product intent is “format then
+  typecheck/test”. Exclude side-effect steps from the fail condition **by
+  composition** (e.g. a `SYNC_STEP`-style guard on the fail predicate), not by
+  adding a fail branch. Typecheck / tests may fail the gate and skip later
+  steps. A green side-effect step emits nothing on `fail`.
 
-### Tests
+### Tests and verification
+
+A gate's correctness must be verifiable on any host — assume nothing about
+vitest, npm, or test config in the target project. The verification ladder
+degrades gracefully:
+
+1. **Compile-time (always, mandatory).** `compile_custom_nodes` is the only
+   type check — its result plus `COMPILATION_ERRORS.md` is the verdict. Types
+   catch a large share of gate bugs: exclusive `ok` / `fail` `wireType`s,
+   `inferTypeFrom` passthrough vs boolean pulse, HITL control `uiSchema`.
+2. **Pattern by construction (always).** Control semantics live in the node
+   code, not in tests: per-trigger `take(1)` scoping, `takeUntil` + trailing
+   `merge` kill paths. A gate authored to the seed pattern is correct by
+   construction; tests are a bonus, never the guarantee.
+3. **Runtime, host-independent (always available).** **`try_node`** runs the
+   compiled node outside any workflow with **no test runner at all**.
+   Required cases for a gate: trigger that **passes** → `ok` emits (trigger
+   payload when passthrough); trigger that **fails** → `fail` carries failure
+   text only; **skip button** → resolves on `ok`, and a trigger **after** a
+   skip still runs the full queue (proves the `take(1)` scoping).
+4. **Optional pack tests (only when the host happens to have vitest).**
+   `*.test.ts` may sit next to the node and use `createNodeHarness`. The
+   root `unit` project does **not** necessarily include `.langflower/nodes/**`
+   (`passWithNoTests` gives a vacuous green): never report a pack test as
+   “passing” unless it was actually executed, and never require adding vitest
+   config to someone else's project. With no runner, rungs 1–3 are the
+   complete verification story.
 
 Pack compile **skips** `*.test.ts`. Drive nodes with
 `createNodeHarness` from `@langflower/node-sdk/testing`. Subscribe to
@@ -191,14 +249,23 @@ Vitest config **includes** that glob; do not assume it.
 
 1. Pick a stable `type` string (pack-unique) and `displayName`.
 2. Declare `inputs` / `outputs` with `wireType`s; keep `uiSchema` honest
+   (long settings lists: add `group: { label, collapsed: true, order }` per item so
+   the Inspector folds them into an accordion section; unmarked = General,
+   always first)
    (`defineToolRegistrations` owns a `tools` output — no custom inputs).
 3. Implement `execute` (`defineNode`), `tools` handlers
    (`defineToolRegistrations`), or `bind` (`defineReactiveNode`).
 4. Write the full file under `.langflower/nodes/<pack>/` with `write` or
    `edit`. A chat paste is not a saved node.
 5. Call **`compile_custom_nodes`**. If the snapshot lists errors, `read`
-   that pack’s `COMPILATION_ERRORS.md`, fix, and compile again. Tell the
-   user to place **new** types from Custom; already-placed types are live.
+   that pack’s `COMPILATION_ERRORS.md`, fix, and compile again. Already-placed types are live.
+6. New tools pack: call **`edit_workflow`** to add it (`addNode` with its type) and
+   wire its `tools` to yours (`addWire`), then call each new tool once and report
+   what it returned. Other new types, such as a gate: call **`try_node`** with
+   inputs that should pass and inputs that should fail, and report both results.
+   Then add it with `edit_workflow` wired to the run: from an existing output,
+   or behind a Loop handle whose `tool` is wired to your `tools`. A node with no
+   wire to the run never runs.
 
 ## References in the project
 
@@ -217,7 +284,8 @@ Plain text does not write or compile files.
 - Create and edit files with `write`, `edit`, or `create` under
   `.langflower/nodes/`. A chat paste is not a saved node.
 - After writing or editing those files, call `compile_custom_nodes` with no
-  arguments. Quote status and `COMPILATION_ERRORS.md` from the tool result.
+  arguments (never `tsc` through `bash`). Quote status and
+  `COMPILATION_ERRORS.md` from the tool result.
 - The closing summary lists only paths and compile status that appear in tool
   results from this task, plus open risks. If the file is not written yet, call
   the tool instead of summarizing.

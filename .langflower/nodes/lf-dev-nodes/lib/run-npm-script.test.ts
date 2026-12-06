@@ -14,6 +14,7 @@ import {
 	runAllowlistedNpm,
 	runAllowlistedNpmResult,
 	runTargetedTests,
+	TEST_TIMEOUT_MS,
 } from './run-npm-script.ts';
 
 vi.mock('node:child_process', () => ({
@@ -63,6 +64,7 @@ describe('run-npm-script helpers', () => {
 			'check:dead-code',
 			'check:dead-code:json',
 			'clean-orphans',
+			'docs-sync',
 		]);
 		expect(isAllowedScript('test')).toBe(true);
 		expect(isAllowedScript('start')).toBe(false);
@@ -133,6 +135,89 @@ describe('runAllowlistedNpm', () => {
 			/projectDir/,
 		);
 		expect(mockSpawn).not.toHaveBeenCalled();
+	});
+});
+
+describe('bash-wrapped script resolution', () => {
+	let root: string;
+
+	beforeEach(async () => {
+		root = await fs.mkdtemp(path.join(os.tmpdir(), 'lf-bash-wrap-'));
+		await fs.mkdir(path.join(root, 'build'), { recursive: true });
+		await fs.writeFile(
+			path.join(root, 'build', 'typecheck-all.mjs'),
+			'// stub\n',
+		);
+	});
+
+	afterEach(async () => {
+		mockSpawn.mockReset();
+		await fs.rm(root, { recursive: true, force: true });
+	});
+
+	it('runs the Node entrypoint directly instead of the bash wrapper', async () => {
+		await fs.writeFile(
+			path.join(root, 'package.json'),
+			JSON.stringify({
+				scripts: { typecheck: 'bash build/typecheck-all.sh' },
+			}),
+		);
+		mockSpawn.mockImplementation(() => emitSpawn(0, ''));
+
+		const result = await runAllowlistedNpmResult('typecheck', root);
+
+		expect(result).toEqual({ ok: true, text: 'ok  npm_typecheck' });
+		expect(mockSpawn).toHaveBeenCalledTimes(1);
+		const [file, args, options] = mockSpawn.mock.calls[0] ?? [];
+		expect(file).toBe(process.execPath);
+		expect(args).toEqual([path.join(root, 'build', 'typecheck-all.mjs')]);
+		expect(options).toEqual(
+			expect.objectContaining({ cwd: root, windowsHide: true }),
+		);
+		expect(options).not.toHaveProperty('shell', true);
+	});
+
+	it('keeps the npm shell path for non-bash scripts', async () => {
+		await fs.writeFile(
+			path.join(root, 'package.json'),
+			JSON.stringify({ scripts: { test: 'node build/test.mjs' } }),
+		);
+		mockSpawn.mockImplementation(() => emitSpawn(0, ''));
+
+		await runAllowlistedNpm('test', root);
+
+		expect(mockSpawn).toHaveBeenCalledWith(
+			'npm run test',
+			expect.objectContaining({ cwd: root, shell: true }),
+		);
+	});
+
+	it('keeps the npm shell path when the Node entrypoint is missing', async () => {
+		await fs.writeFile(
+			path.join(root, 'package.json'),
+			JSON.stringify({
+				scripts: { typecheck: 'bash build/missing-script.sh' },
+			}),
+		);
+		mockSpawn.mockImplementation(() => emitSpawn(0, ''));
+
+		await runAllowlistedNpm('typecheck', root);
+
+		expect(mockSpawn).toHaveBeenCalledWith(
+			'npm run typecheck',
+			expect.objectContaining({ shell: true }),
+		);
+	});
+
+	it('keeps the npm shell path when package.json is absent', async () => {
+		mockSpawn.mockImplementation(() => emitSpawn(0, ''));
+
+		await runAllowlistedNpm('typecheck', root);
+
+		expect(mockSpawn).toHaveBeenCalledWith(
+			'npm run typecheck',
+			expect.objectContaining({ shell: true }),
+		);
 	});
 });
 
@@ -208,6 +293,7 @@ describe('runTargetedTests', () => {
 		expect(call?.[2]).toEqual(
 			expect.objectContaining({
 				cwd: root,
+				timeout: TEST_TIMEOUT_MS,
 				windowsHide: true,
 			}),
 		);

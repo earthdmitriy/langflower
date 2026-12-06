@@ -17,7 +17,10 @@ its own `package.json`.
     git-diff-tool.ts        ← export default defineToolRegistrations({…})
     review-gate.ts          ← export default defineReactiveNode({…})
     # add more *.ts files as needed
-  other-pack/               ← optional second shareable pack
+  hello-embed/              ← seeded sibling sample (markdown vectors)
+    package.json
+    ingest.ts / search.ts / search-handle.ts
+  other-pack/               ← optional extra shareable pack
     package.json
     …
 ```
@@ -25,8 +28,9 @@ its own `package.json`.
 Rules:
 
 - **One pack = one folder** with its own `package.json`.
-- **No required `index.ts`.** Each `*.ts` / `*.tsx` may `export default` a node
+- **No required `index.ts`.** Each `*.ts` may `export default` a node
   definition or an array of definitions. Langflower discovers those defaults.
+  Custom nodes are not React — do not author `.tsx`.
 - Skip `*.test.ts`, `*.d.ts`, `dist/`, and `node_modules/` when scanning.
 - Import from **`@langflower/node-sdk`** directly — not from a root
   `nodes/types.ts`.
@@ -53,6 +57,7 @@ and RxJS stay external.
 ## Author API
 
 Prefer **`defineNode`** for sync/Promise nodes (no RxJS in the author file).
+Async `execute` already stamps pending on outputs — do not call `withLoading`.
 
 Use **`defineToolRegistrations`** when the node should emit LLM-callable
 `ToolHandle`s on a `tools` port (wire into an agent / LLM `tools` input).
@@ -123,6 +128,23 @@ model calls `git_diff` on demand (optional `path` scopes the diff). Prefer this
 over `defineNode` when the value should be inventory for the tool loop, not a
 graph wire.
 
+### Common mistake: wrapping a `.mjs` CLI instead of compiling TypeScript
+
+**Wrong:** keep `tool.mjs` and have `handler` spawn `node path/to/tool.mjs`
+(`__dirname`, `import.meta.url`, or a hardcoded path). Only `*.ts` is a pack
+entry. Copying the pack without that sidecar breaks the tool.
+
+**Right:** port the script into TypeScript in this pack (helpers in `lib/` with
+`from './lib/x.ts'` plus `allowImportingTsExtensions` if needed) so compile
+bundles it. The original `.mjs` is not a runtime dependency of the node.
+
+**Exception:** wrap named scripts from the **project root** or a **monorepo
+workspace** `package.json` as tools (`npm run <script>`, allowlisted literal,
+`cwd` under `ctx.projectDir`). Prefer that over granting bash. Do not register
+hanging scripts (`start`, `dev`, `test:watch`). Seed `review-gate.ts` wraps
+`npm run test` this way. Host `git` via `child_process` is also OK
+(`git-diff-tool.ts`).
+
 ### Common mistake: `defineNode` for `ok` / `fail` gates
 
 **Wrong:** a review / QA gate with `defineNode` that returns `{ ok: true }` or
@@ -178,6 +200,18 @@ export default defineReactiveNode({
 If the product needs independent `ok` and `fail` wires, **always** choose
 `defineReactiveNode`. Do not “simplify” to `defineNode`.
 
+### `fail` is agent feedback — failures only
+
+`fail` is usually wired to an LLM `feedback` port. Raw test and formatter
+output does not belong there. Filter it to failures before emit:
+
+- keep failing test names, assertion diffs, and formatter error lines
+- drop passing suites, progress, and full file dumps
+- a green formatter or a passing test emits nothing on `fail`
+
+A length cap on the raw log is not a filter. The kept text is still
+mostly noise and bloats the next agent turn.
+
 ### Progress: show long work in the work log
 
 Tests and builds take minutes. Without live output the work log is empty
@@ -221,8 +255,14 @@ TypeScript is your friend: it catches many mistakes in the **IDE** and at
 - Prefer fixing those errors in the editor over “happy path” runtime debugging
   (start workflow → wait → guess which node broke).
 
-`tsconfig.json` here is for IDE highlight and `tsc --noEmit`. Keep using it
-even though Langflower bundles with esbuild for load.
+`tsconfig.json` here is for IDE highlight and `tsc --noEmit` (Langflower’s
+pack compile gate). Keep using it even though Langflower bundles with esbuild
+for load.
+
+If this pack (or a sibling) uses **explicit `.ts` import paths**
+(`from './lib/x.ts'`), add `"allowImportingTsExtensions": true` next to
+`"noEmit": true`. Copy `hello-embed/tsconfig.json`. Without the flag the
+pack does not compile. Extensionless imports (this seed) do not need it.
 
 ## Add a node
 

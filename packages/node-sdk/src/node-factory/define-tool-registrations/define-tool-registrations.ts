@@ -13,6 +13,8 @@ type RegistrationTool = {
 	readonly description: string;
 	readonly inputSchema: object;
 	readonly handler: ToolHandler;
+	/** Per-tool hung-watchdog budget in ms (overrides the agent default; 0 disables). */
+	readonly timeoutMs?: number;
 };
 
 /** Map domain registrations onto wire {@link ToolHandle}s. */
@@ -25,6 +27,7 @@ export const toToolHandles = (
 		description: tool.description,
 		inputSchema: tool.inputSchema,
 		invoke: tool.handler,
+		...(tool.timeoutMs !== undefined ? { timeoutMs: tool.timeoutMs } : {}),
 	}));
 
 /**

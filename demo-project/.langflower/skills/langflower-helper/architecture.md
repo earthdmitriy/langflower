@@ -153,15 +153,23 @@ Project product data for Langflower lives under **`.langflower/`**.
   palette. Pack `from './x.ts'` needs `allowImportingTsExtensions` +
   `noEmit` in pack `tsconfig.json` or `tsc --noEmit` fails (hello-embed seed).
   Stop is not required for already-placed custom types.
+- **Langflower Tools** also provides `arrange_canvas` (canvas Arrange button
+  equivalent; positions only, also during a run) and the workflow tools
+  `list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`
+  (topology of any workflow; all edits checked first, nothing changes on a
+  failure), `read_node` / `edit_node` (one node's label, settings and input
+  values, as the inspector shows them), and
+  `try_node` (runs one custom node once, off the canvas, and reports its outputs).
   An already-wired custom tools pack can be invoked later in the same run
-  after compile. Do not auto-place or auto-wire a new type mid-run.
+  after compile. Add and wire any new type mid-run with `edit_workflow`; it
+  joins the run once a wire connects it to the run.
   Tool handlers return short pass/fail text (not raw logs). Exclusive
   `ok`/`fail` gates: seed pulse is boolean `true` on `ok`; continue-the-graph
   gates passthrough `trigger` (`inferTypeFrom`). No shell Cap on public
   `ExecutionContext` yet.
 - Plain JS / Go / Python are not the authoring path. Sandboxed arbitrary
-  user-node execution is **not** shipped. Canvas add/remove node or edge
-  tools are **not** shipped (later rows on Langflower Tools).
+  user-node execution is **not** shipped. Agent tools for free canvas
+  editing (any node or wire) are **not** shipped.
 
 ## What stays local
 
@@ -174,9 +182,14 @@ Project product data for Langflower lives under **`.langflower/`**.
 
 ## Honesty boundary
 
-- Product Status can be **Partial** / Missing / Draft for some use-cases.
-- This file is a **trust-oriented summary**, not a promise that every use-case
-  is Implementable with a real LLM.
+- Not every use case is Available or Ready. Sample-prompt quality is the user's
+  graph, not a missing capability.
+- With an OpenAI-compatible provider, daily use replaces an OpenCode-style
+  harness for a multi-stage coding graph and for a chat loop whose result
+  cannot be approved up front. Confirmed mechanisms: tool calls, HITL,
+  custom `ok` / `fail` gates, a work log that shows reasoning and tool
+  calls, closing the browser tab on a long run, and resume from a session
+  point. An open launcher window reminds you that work is in progress.
 - If a detail is not here and not in the helper Knowledge base → **not in my
   facts**.
 - Langflower repository docs (not copied into a user project):
