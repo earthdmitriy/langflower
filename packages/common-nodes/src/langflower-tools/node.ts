@@ -358,6 +358,35 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 		},
 		handler: workflowToolHandler('node.try'),
 	},
+	{
+		toolId: 'view_harness_settings',
+		description:
+			'Read-only view of the effective harness settings (merged project > global): default model and embedding, configured providers (id, name, baseURL, hasApiKey, models list — never apiKey values or env/secret refs), MCP servers (id, kind, command/urlHost, header keys only), permission floor, harness sandbox, and skills catalog. Use to pick a provider/model id or check what MCP is available. Never reveals secrets.',
+		inputSchema: {
+			type: 'object',
+			properties: {},
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('harness.settings.view'),
+	},
+	{
+		toolId: 'activate_workflow',
+		description:
+			"Open a workflow in the editor with a fresh session from its saved file. This STOPS your run immediately — make it your last act: explain to the user what you built and ask_user for consent BEFORE calling, and prefill the new workflow's Chat Input inputs.message with edit_node first so the next agent starts with context. Your conversation stays in its session tab; nothing is lost. Refuses when the open workflow has unsaved edits outside a session (ask the user to save or discard) and when the target file needs repair (it lists every dropped node/edge id — fix them with edit_workflow and retry). The already-open workflow is allowed: the run stops and a fresh session opens from the saved file.",
+		inputSchema: {
+			type: 'object',
+			properties: {
+				workflow: {
+					type: 'string',
+					description:
+						'A workflow id or name, or "current" for the open one. Create new workflows with edit_workflow first.',
+				},
+			},
+			required: ['workflow'],
+			additionalProperties: false,
+		},
+		handler: workflowToolHandler('workflow.activate'),
+	},
 ];
 
 /**

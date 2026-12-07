@@ -172,6 +172,13 @@ Lifecycle gate (`runner.started` / `startNode.started` / `interrupted` /
 `runner.resume.failed` and `workflow.load.failed` stay **`clientEmit`**
 (error to the requester).
 
+Exception — agent activation (`activate-workflow-switch.ts`, scheduled from
+the Langflower Tools RPC `workflow.activate` case after the tool result
+returns): there is no browser requester, so `workflow.load.failed` /
+`workflow.load.repaired` **broadcast** on that path. The switch mirrors the
+topbar stop-then-load sequence server-side (stop run → leave session → load →
+fresh session → `setCurrentWorkflowId` → full snapshot sync incl. catalog).
+
 Outbound helpers: [`bridge-outbound.ts`](bridge-outbound.ts)
 (`clientEmit` / `bridgeEmit`).
 

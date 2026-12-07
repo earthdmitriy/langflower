@@ -83,6 +83,10 @@ describe('wired-tool-options parity (tools owner ↔ shared inspector catalogs)'
 			optionValues(
 				DOMAIN_PACK_TOOL_OPTIONS['common-langflower-tools'] ?? [],
 			),
-		).toEqual(['compile_custom_nodes']);
+		).toEqual([
+			'activate_workflow',
+			'compile_custom_nodes',
+			'view_harness_settings',
+		]);
 	});
 });

@@ -17,17 +17,19 @@ for bus RPC. Other packs keep `defineToolRegistrations` (agent `toolCtx`);
 do not put that peek in the author SDK factory.
 
 Tools: `compile_custom_nodes`, `arrange_canvas`, `list_workflows`,
-`read_workflow`, `describe_node_types`, `edit_workflow`, `read_node` and
-`edit_node`. The wire is the
+`read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`,
+`edit_node`, `view_harness_settings` and `activate_workflow`. The wire is the
 user's consent: an agent without this node cannot change any workflow. There is
 no other permission.
 
 The workflow tools are direct server calls (`workflow.list`, `workflow.read`,
-`nodeTypes.describe`, `workflow.edit`, `node.read`, `node.edit` on the
-Langflower Tools RPC); they answer
+`nodeTypes.describe`, `workflow.edit`, `node.read`, `node.edit`,
+`workflow.activate` on the Langflower Tools RPC); they answer
 with text for the agent, prefixed `{ ok: false }` on failure.
 
-- `list_workflows` — name, id, and which workflow is open or running.
+- `list_workflows` — name, id, and which workflow is open or running. Also
+  broadcasts `workflow.list.snapshot`, so every tab's catalog shows files the
+  agent wrote (raw file tools included) without reconnecting.
 - `read_workflow({ workflow? })` — the topology: nodes as id, type and label
   (the caller marked "(you)") and wires as `node.port → node.port`.
 - `describe_node_types({ types?, parts? })` — one line per type; with `types`,
@@ -75,7 +77,34 @@ kept together, return nodes in a lane below the main flow, fewer crossings),
 changes positions only, and marks the workflow unsaved. It works during a run
 too.
 
+`view_harness_settings` (no args) returns a read-only rendering of the
+effective harness settings (`harness.settings.view` → `view-harness-settings.ts`):
+default model / embedding, providers (id, name, baseURL with userinfo stripped,
+`hasApiKey` flag, models), MCP servers (id, kind, command/urlHost, header
+keys only), permission floor, harness sandbox and skills catalog. The
+sanitizer never emits apiKey values, `{env:…}` / `{lf_secrets:…}` refs,
+header values or URL credentials — it is built by allowlist, not by regex.
+Use it to pick a provider/model id or check MCP availability.
+
 `compile_custom_nodes`: same intent as Custom → **Update**
 (`customPalette.update.requested` → `customPalette.snapshot`). After writing
 `.ts`, call with no args (fingerprint miss). Pass `{ force: true }` to rebuild
 when hashes match. Failures also write pack `COMPILATION_ERRORS.md`.
+
+`activate_workflow({ workflow })` (`workflow.activate`) opens a workflow in
+the editor with a **fresh session from its saved file**. The tool result
+returns first; the switch then runs server-side
+(`planWorkflowActivation` → `runWorkflowActivationSwitch`): stop the run
+(interrupt, same body as the Stop button) → leave the bound session (flush
+autosave) → load the target → create a fresh session → broadcast every slice
+to all tabs (feed reset, current snapshot, session list/current, catalog).
+Consent is prompt-level: the description tells the agent to explain +
+`ask_user` BEFORE calling and to prefill the new workflow's Chat Input
+`inputs.message` with `edit_node` first — the call is its last act. Refusals
+(the agent can still react): `{ create }` objects (create with `edit_workflow`
+first), nothing open for `"current"`, unbound-dirty outgoing edits (names the
+workflow; never auto-saves or discards), and repair-needed targets — every
+dropped node/edge id is listed so the agent fixes them with `edit_workflow`
+and retries before the user ever opens the file. The already-open workflow
+is allowed: the run stops and a fresh session opens from the saved file; the
+old conversation stays in its session tab.

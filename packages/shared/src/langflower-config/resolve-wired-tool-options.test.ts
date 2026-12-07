@@ -55,7 +55,7 @@ describe('resolveWiredToolOptions', () => {
 		);
 	});
 
-	it('expands langflower tools pack into compile_custom_nodes', () => {
+	it('expands langflower tools pack into compile_custom_nodes, view_harness_settings and activate_workflow', () => {
 		const options = resolveWiredToolOptions(
 			{
 				nodes: [
@@ -87,7 +87,13 @@ describe('resolveWiredToolOptions', () => {
 			'llm',
 		);
 
-		expect(options.map((o) => o.value)).toEqual(['compile_custom_nodes']);
+		expect(options.map((o) => o.value).sort()).toEqual(
+			[
+				'activate_workflow',
+				'compile_custom_nodes',
+				'view_harness_settings',
+			].sort(),
+		);
 	});
 
 	it('maps wired tool-registration edges to select options with description', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Subject } from 'rxjs';
 import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
 import type { ServerContext } from '../server-context.js';
@@ -10,26 +10,65 @@ const workflowService = {
 	list: async () => [
 		{ workflowId: 'other', name: 'Other', updatedAt: '2026-01-01' },
 	],
+	load: async () => ({
+		ok: false as const,
+		code: 'NOT_FOUND',
+		message: 'Workflow other not found',
+	}),
 } as unknown as ServerContext['workflowService'];
 
 const customNodeRegistry = {
 	list: () => [],
 } as unknown as ServerContext['customNodeRegistry'];
 
+const langflowerConfigService = {
+	setCurrentWorkflowId: vi.fn(async () => true),
+} as unknown as ServerContext['langflowerConfigService'];
+
+/** Captures `bridgeEmit` payloads per channel without real clients. */
+const createBridge = (
+	overrides: Partial<Record<string, unknown>> = {},
+): LangflowerBridge =>
+	({
+		'customPalette.snapshot': new Subject(),
+		'editor.updateNodes': new Subject(),
+		'workflow.list.snapshot': new Subject(),
+		'workflow.current.snapshot': new Subject(),
+		'workflow.load.failed': new Subject(),
+		'workflow.load.repaired': new Subject(),
+		'workflowSession.action.failed': new Subject(),
+		'workflowSession.list.snapshot': new Subject(),
+		'workflowSession.current.snapshot': new Subject(),
+		'executionFeed.snapshot': new Subject(),
+		'editor.nodeSelected': new Subject(),
+		'runner.interrupted': new Subject(),
+		...overrides,
+	}) as unknown as LangflowerBridge;
+
 const createRpc = (bridge: LangflowerBridge) =>
-	createLangflowerToolsRpc(bridge, new LangflowerSession(), {
-		workflowService,
-		resolveDefinition: () => undefined,
-		customNodeRegistry,
-		projectDir: '/tmp/project',
-		langflowerConfigService: {} as ServerContext['langflowerConfigService'],
-	});
+	createLangflowerToolsRpc(
+		bridge,
+		new LangflowerSession(),
+		{
+			workflowService,
+			resolveDefinition: () => undefined,
+			customNodeRegistry,
+			projectDir: '/tmp/project',
+			langflowerConfigService,
+		},
+		{
+			workflowSessions: {} as never,
+			autosave: {} as never,
+			stopRun: async () => {},
+		},
+	);
 
 describe('createLangflowerToolsRpc', () => {
 	it('injects customPalette.update.requested and returns non-compiling snapshot', async () => {
 		const requested: unknown[] = [];
 		const snapshots = new Subject<CustomPaletteSnapshotPayload>();
-		const bridge = {
+		const bridge = createBridge({
+			'customPalette.snapshot': snapshots,
 			injectInbound: (
 				type: string,
 				payload: unknown,
@@ -56,8 +95,7 @@ describe('createLangflowerToolsRpc', () => {
 					requestId,
 				});
 			},
-			'customPalette.snapshot': snapshots,
-		} as unknown as LangflowerBridge;
+		});
 
 		const request = createRpc(bridge);
 		const result = await request('customPalette.update.requested', {});
@@ -80,7 +118,8 @@ describe('createLangflowerToolsRpc', () => {
 	it('ignores a sibling compile snapshot that belongs to another request', async () => {
 		const snapshots = new Subject<CustomPaletteSnapshotPayload>();
 		let injectedRequestId: string | undefined;
-		const bridge = {
+		const bridge = createBridge({
+			'customPalette.snapshot': snapshots,
 			injectInbound: (_type: string, payload: unknown) => {
 				if (
 					payload !== null &&
@@ -91,8 +130,7 @@ describe('createLangflowerToolsRpc', () => {
 					injectedRequestId = payload.requestId;
 				}
 			},
-			'customPalette.snapshot': snapshots,
-		} as unknown as LangflowerBridge;
+		});
 
 		const request = createRpc(bridge);
 		const pending = request('customPalette.update.requested', {});
@@ -122,12 +160,11 @@ describe('createLangflowerToolsRpc', () => {
 
 	it('rejects unknown intents without emitting', async () => {
 		let emitted = false;
-		const bridge = {
+		const bridge = createBridge({
 			injectInbound: () => {
 				emitted = true;
 			},
-			'customPalette.snapshot': new Subject(),
-		} as unknown as LangflowerBridge;
+		});
 
 		const request = createRpc(bridge);
 		await expect(request('editor.addNode.requested', {})).rejects.toThrow(
@@ -139,7 +176,8 @@ describe('createLangflowerToolsRpc', () => {
 	it('injects editor.arrange.requested and resolves with the next updateNodes', async () => {
 		const requested: unknown[] = [];
 		const updates = new Subject<readonly unknown[]>();
-		const bridge = {
+		const bridge = createBridge({
+			'editor.updateNodes': updates,
 			injectInbound: (
 				type: string,
 				payload: unknown,
@@ -148,8 +186,7 @@ describe('createLangflowerToolsRpc', () => {
 				requested.push({ type, payload, clientId });
 				updates.next([{ id: 'a' }, { id: 'b' }]);
 			},
-			'editor.updateNodes': updates,
-		} as unknown as LangflowerBridge;
+		});
 
 		const result = await createRpc(bridge)('editor.arrange.requested', {});
 
@@ -163,18 +200,178 @@ describe('createLangflowerToolsRpc', () => {
 		expect(result).toEqual([{ id: 'a' }, { id: 'b' }]);
 	});
 
-	it('answers workflow.list with text for the agent', async () => {
-		const result = await createRpc({} as LangflowerBridge)(
-			'workflow.list',
-			{},
-		);
+	it('answers workflow.list with text for the agent and refreshes the catalog', async () => {
+		const list$ = new Subject<unknown>();
+		const seen: unknown[] = [];
+		list$.subscribe((payload) => seen.push(payload));
+		const bridge = createBridge({ 'workflow.list.snapshot': list$ });
+
+		const result = await createRpc(bridge)('workflow.list', {});
 
 		expect(result).toEqual({ ok: true, text: '- Other (other)' });
+		expect(seen).toEqual([
+			{
+				workflows: [
+					{
+						workflowId: 'other',
+						name: 'Other',
+						updatedAt: '2026-01-01',
+					},
+				],
+			},
+		]);
 	});
 
 	it('refuses intents it does not know', async () => {
 		await expect(
-			createRpc({} as LangflowerBridge)('agentTool.connect', {}),
+			createRpc(createBridge())('agentTool.connect', {}),
 		).rejects.toThrow('does not allow intent');
+	});
+
+	describe('workflow.activate', () => {
+		const loadedDocument = {
+			workflowId: 'other',
+			metadata: {
+				name: 'Other',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				updatedAt: '2026-01-01T00:00:00.000Z',
+			},
+			graph: { viewport: { x: 0, y: 0, scale: 1 }, nodes: [], edges: [] },
+		};
+
+		const activatingService = (
+			load: ServerContext['workflowService']['load'],
+		): ServerContext['workflowService'] =>
+			({
+				list: async () => [
+					{
+						workflowId: 'other',
+						name: 'Other',
+						updatedAt: '2026-01-01',
+					},
+				],
+				load,
+			}) as unknown as ServerContext['workflowService'];
+
+		const createActivateRpc = (
+			bridge: LangflowerBridge,
+			session: LangflowerSession,
+			load: ServerContext['workflowService']['load'],
+			stopRun: () => Promise<void>,
+		) =>
+			createLangflowerToolsRpc(
+				bridge,
+				session,
+				{
+					workflowService: activatingService(load),
+					resolveDefinition: () => undefined,
+					customNodeRegistry,
+					projectDir: '/tmp/project',
+					langflowerConfigService,
+				},
+				{
+					workflowSessions: {} as never,
+					autosave: {} as never,
+					stopRun,
+				},
+			);
+
+		it('refuses a plan failure without scheduling the switch', async () => {
+			const stopRun = vi.fn(async () => {});
+			const session = new LangflowerSession();
+			const rpc = createActivateRpc(
+				createBridge(),
+				session,
+				async () => ({
+					ok: false as const,
+					code: 'INVALID_GRAPH',
+					message: 'bad graph',
+				}),
+				stopRun,
+			);
+
+			const result = (await rpc('workflow.activate', {
+				workflow: 'other',
+			})) as { ok: boolean; text: string };
+
+			expect(result.ok).toBe(false);
+			expect(result.text).toContain('Nothing changed');
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			expect(stopRun).not.toHaveBeenCalled();
+			session.dispose();
+		});
+
+		it('returns the success text first, then runs the switch', async () => {
+			const stopRun = vi.fn(async () => {});
+			let switchStarted = false;
+			const failures: unknown[] = [];
+			const loadFailed$ = new Subject<unknown>();
+			loadFailed$.subscribe((p) => failures.push(p));
+			const actionFailed$ = new Subject<unknown>();
+			actionFailed$.subscribe((p) => failures.push(p));
+			const bridge = createBridge({
+				'workflow.load.failed': loadFailed$,
+				'workflowSession.action.failed': actionFailed$,
+			});
+
+			const session = new LangflowerSession();
+			session.activeWorkflow = {
+				workflowId: 'current',
+				metadata: {
+					name: 'Current',
+					createdAt: '2026-01-01T00:00:00.000Z',
+					updatedAt: '2026-01-01T00:00:00.000Z',
+				},
+				graph: {
+					viewport: { x: 0, y: 0, scale: 1 },
+					nodes: [],
+					edges: [],
+				},
+			};
+			session.activeWorkflowId = 'current';
+			session.runnerStatus = 'running';
+
+			const rpc = createActivateRpc(
+				bridge,
+				session,
+				async ({ workflowId }) => {
+					if (workflowId === 'other' && !switchStarted) {
+						return {
+							ok: true as const,
+							document: loadedDocument,
+							repaired: false,
+							droppedNodeIds: [],
+							droppedEdgeIds: [],
+						};
+					}
+					switchStarted = true;
+					return {
+						ok: false as const,
+						code: 'NOT_FOUND',
+						message: `Workflow ${workflowId} not found`,
+					};
+				},
+				stopRun,
+			);
+
+			const result = (await rpc('workflow.activate', {
+				workflow: 'other',
+			})) as { ok: boolean; text: string };
+
+			// The result reaches the agent BEFORE the switch touches the run.
+			expect(result.ok).toBe(true);
+			expect(result.text).toContain('Opening "Other" (other)');
+			expect(result.text).toContain('fresh session');
+			expect(stopRun).not.toHaveBeenCalled();
+
+			// The switch runs on the next macrotask: it stops the running
+			// graph first, then fails at the target load with stubbed deps
+			// and broadcasts — never throws back into the tool handler.
+			await vi.waitFor(() => {
+				expect(stopRun).toHaveBeenCalled();
+				expect(failures.length).toBeGreaterThan(0);
+			});
+			session.dispose();
+		});
 	});
 });

@@ -8,8 +8,11 @@ status: current
 # Workflow builder
 
 **Status:** unscheduled draft. Comes after phase 1 of [Live edit](live-edit.md),
-then [research](#research-phase-required-first). No epic number and no
-implementation until the research questions are answered.
+then [research](#research-phase-required-first). No epic number; the remaining
+implementation waits for the research answers. Exception (operator, 2026-12-07):
+the three technical blockers — `activate_workflow`, the workflow list refresh,
+and load-repair feedback to the agent — are implemented and gate-verified
+([R3](#r3-how-does-the-switch-happen)).
 
 ## North star
 
@@ -38,14 +41,14 @@ implementation until the research questions are answered.
 
 ## What already ships
 
-| Step                       | Today                                                                                                                                                                                                                                        |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ask the user               | `ask_user` is allowed by default. `starter` also has a Review Gate for replies                                                                                                                                                               |
-| Write a workflow           | Helper hands the work to the Writer Sub-Agent, which writes `.langflower/workflows/*.json` with file tools                                                                                                                                   |
-| Add a custom node          | Writer writes the pack and calls `compile_custom_nodes`                                                                                                                                                                                      |
-| Prefill the task           | Chat Input keeps its text in `inputs.message`, and the composer shows it ([workflow-execution](../../../product/features/workflow-execution.md))                                                                                             |
-| Run without choosing model | An agent node with an empty provider and model uses the project default ([CONFIG](../../../reference/CONFIG.md))                                                                                                                             |
-| Open a broken file         | Load removes unknown nodes and bad edges and opens the rest as unsaved ([repair-workflow-graph.ts](../../../../packages/server/src/workflow/repair-workflow-graph.ts)). The user sees a notice; the agent that wrote the file learns nothing |
+| Step                       | Today                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ask the user               | `ask_user` is allowed by default. `starter` also has a Review Gate for replies                                                                                                                                                                                                                                                                                         |
+| Write a workflow           | Helper hands the work to the Writer Sub-Agent, which writes `.langflower/workflows/*.json` with file tools                                                                                                                                                                                                                                                             |
+| Add a custom node          | Writer writes the pack and calls `compile_custom_nodes`                                                                                                                                                                                                                                                                                                                |
+| Prefill the task           | Chat Input keeps its text in `inputs.message`, and the composer shows it ([workflow-execution](../../../product/features/workflow-execution.md))                                                                                                                                                                                                                       |
+| Run without choosing model | An agent node with an empty provider and model uses the project default ([CONFIG](../../../reference/CONFIG.md))                                                                                                                                                                                                                                                       |
+| Open a broken file         | Load removes unknown nodes and bad edges and opens the rest as unsaved ([repair-workflow-graph.ts](../../../../packages/server/src/workflow/repair-workflow-graph.ts)). The user sees a notice. Since 2026-12-07 `activate_workflow` refuses a repair-needed target and lists every dropped node/edge id to the agent, so it can fix them before anyone opens the file |
 
 ## Missing capabilities
 
@@ -64,13 +67,17 @@ around that, and where Live edit 1b answers it:
 - **No layout.** `arrange_canvas` works on the open workflow only, and does
   nothing during a run. _Answered for the open workflow:_ every edit arranges and
   zooms to fit. A workflow that is not open is arranged when it is written.
-- **The workflow list is stale.** _Open here._ The editor updates its list when a workflow is
-  saved or renamed in the editor, or on connect. A file an agent wrote does not
-  appear there.
+- **The workflow list is stale.** _Answered 2026-12-07._ `list_workflows` and
+  `activate_workflow` both broadcast `workflow.list.snapshot` to all tabs, so a
+  file an agent wrote (raw file tools included) appears without reconnecting.
+  Save/rename/connect refresh is unchanged.
 
-### 2. Switch the open workflow
+### 2. Switch the open workflow — implemented 2026-12-07
 
-Checked: agents cannot do it. Three separate things are in the way:
+`activate_workflow` ships on Langflower Tools ([R3](#r3-how-does-the-switch-happen)).
+The three browser-path blockers below were re-verified 2026-12-07 and are all
+still real; the direct server call routes around them without weakening the
+browser path:
 
 - `workflow.load.requested` is not on the list of messages the tools node may
   send ([langflower-tools-rpc.ts](../../../../packages/server/src/bridge/langflower-tools-rpc.ts)).
@@ -110,6 +117,13 @@ model and one strong hosted model. For each task record: did the file open witho
 repairs, did it run to the end, was the shape sensible, how many questions were
 asked. This is the baseline, and it shows which gap costs the most.
 
+**Support tooling (added 2026-12-07):** `view_harness_settings` on Langflower
+Tools returns a read-only rendering of the effective config (defaults +
+providers with `hasApiKey` flags + models list + MCP + permission floor +
+harness + skills). Used to pick exact provider/model ids before a baseline
+run without the operator typing them blind. Activates after a server
+rebuild/restart; the tool is in production `common-nodes`, not a custom pack.
+
 ### R2. What does the editing tool look like?
 
 **Answered** by [Live edit](live-edit.md) 1b: small edits in one batch, applied all or
@@ -124,27 +138,77 @@ needed on top (`{ create: name }` from a template name).
 | B. **Open workflow** button in the work log  | Simple; the user stays in control | One more click                                             |
 | C. Stop the run at once and switch           | Simple                            | A stopped turn is not saved, so the last answer is lost    |
 
-**Decided by the user (2026-12-05):** the agent prepares the workflow with
+**Consent (decided by the user 2026-12-05):** the agent prepares the workflow with
 `edit_workflow`, describes it, then asks the user: "Is it OK? Should I activate this
 workflow? The current session will be paused." Only on a yes does the switch happen,
-and the current session is paused, not lost. This is A with the user's consent, asked
-through the agent. Still open: the tool that activates a workflow, and what "paused"
-means for the asking agent's own run.
+and the current session is paused, not lost.
 
-Starting guess before that: A. In `starter` the run does not end by itself: it waits at the
-Review Gate. The topbar already stops such a waiting run before a switch
-([settle-parked-run.ts](../../../../packages/ui/src/app/features/topbar/settle-parked-run.ts)).
+**Three decisions (user, 2026-12-07):**
 
-Also answer:
+1. **Immediate switch.** The run stops the moment the agent calls the tool, not
+   after its turn. The call is the agent's last act; the explanation must be
+   sent before it. Option C's lost-answer risk is handled by that ordering.
+2. **Fresh session.** Activation creates a new session from the saved workflow
+   file; it never binds the newest existing session. This answers the
+   session-copy vs file-graph question ([SESSIONS](../../../reference/SESSIONS.md)):
+   after an agent edits a file, the user sees the file's graph. Older sessions
+   stay listed.
+3. **Do not save dirty edits.** If the workflow being left has unsaved unbound
+   edits, the tool refuses with a reason and names the workflow; the user saves
+   or discards first. Never auto-save, never silently discard. Bound-session
+   edits are autosaved and flushed already, so they are safe.
 
-- Unsaved changes in the workflow being left.
-- Load opens the newest **session** of a workflow, which has its own copy of the
-  graph ([SESSIONS](../../../reference/SESSIONS.md)). After an agent edits an
-  existing workflow file, the user could see the old graph. This must be solved,
-  because changing existing workflows is in scope.
-- Several browser tabs: all of them switch today.
-- The work log clears on a switch. Where does the explanation stay readable: in a
-  Hint node, in the `starter` session, or both?
+**Design: `activate_workflow` on Langflower Tools** — a direct server call in
+`createLangflowerToolsRpc` (the `workflow.edit` pattern), not a browser intent.
+The three blockers under "Missing capabilities" were re-verified 2026-12-07 and
+are all still real; the direct call routes around them without weakening the
+browser path. "Paused, not lost" needs no new pause primitive: hard Stop already
+flushes the session head, and the `starter` conversation stays in its session.
+
+Sequence:
+
+1. Preconditions, refuse with a reason: the target workflow exists; the outgoing
+   graph is not unbound-dirty (decision 3).
+2. Return the tool result, then run the switch **outside** the tool call — the
+   handler must not await the settle of its own run (deadlock). Server-side
+   mirror of the topbar's stop-then-load
+   ([settle-parked-run.ts](../../../../packages/ui/src/app/features/topbar/settle-parked-run.ts)):
+   interrupt the run → wait for settle → leave the bound session →
+   `loadWorkflowIntoSession` → `createWorkflowSession` from the file (fresh,
+   decision 2) → bind → set the current workflow id → broadcast current /
+   session / feed snapshots to **all** tabs.
+3. The work log clears by design; the explanation stays readable in the
+   `starter` session feed (going back to `starter` shows it). The task goes into
+   the new workflow's Chat Input `inputs.message` **before** the call.
+
+**Implemented 2026-12-07** — the three technical blockers (activation tool,
+list refresh, repair feedback) were exempted from the R1/R4 gate by the
+operator and shipped:
+
+- `planWorkflowActivation`
+  ([activate-workflow.ts](../../../../packages/server/src/workflow/edit/activate-workflow.ts))
+  prechecks before the result returns: refuses `{ create }` objects, nothing
+  open for `"current"`, unbound-dirty outgoing edits (names the workflow), and
+  repair-needed targets — listing every dropped node/edge id with "fix with
+  `edit_workflow` and retry", so the agent learns every mistake before anyone
+  opens the file.
+- `runWorkflowActivationSwitch`
+  ([activate-workflow-switch.ts](../../../../packages/server/src/bridge/activate-workflow-switch.ts))
+  runs after the tool result (`setTimeout(…, 0)` — the handler never awaits its
+  own run's settle): stop → leave session → load → fresh session from the saved
+  file → `setCurrentWorkflowId` → broadcast all slices to every tab, including
+  the catalog. Load failures/repairs broadcast (no browser requester; see
+  [BRIDGE.md](../../../../packages/server/src/bridge/BRIDGE.md)).
+- `list_workflows` broadcasts `workflow.list.snapshot` too (list refresh for
+  files written with raw file tools).
+- Already-open target: allowed — the run stops and a fresh session opens from
+  the saved file; the old conversation stays in its session tab (unit-tested).
+- The unbound-dirty refusal is unit-only: `ensureSessionForRun` binds a session
+  at run start, so a running agent cannot observe that state.
+- Gates green 2026-12-07: `npm run typecheck` + unit + integration
+  (`tests/integration/ws/activate-workflow.ws.test.ts` covers the switch from a
+  running agent and the repair refusal). **Restart the dev server** to activate
+  the tool (production `common-nodes` change).
 
 ### R4. What knowledge does the agent need, and in what form?
 
@@ -158,8 +222,9 @@ Also answer:
 
 ## Scope after research (provisional)
 
-**In:** templates if R1 asks for them, opening a workflow from an agent, the
-workflow list refresh, pattern knowledge, `starter` prompts, and a new use-case.
+**In:** templates if R1 asks for them, pattern knowledge, `starter` prompts,
+and a new use-case. Opening a workflow from an agent and the workflow list
+refresh shipped 2026-12-07 (see above).
 
 **Out:** the editing tools and the node catalog, and editing a running graph (all
 [Live edit](live-edit.md)), starting the new workflow without the

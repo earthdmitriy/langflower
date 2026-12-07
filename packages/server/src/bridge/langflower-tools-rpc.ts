@@ -6,6 +6,9 @@ import { getCommonReactiveNodeCatalog } from '@langflower/common-nodes';
 import type { WorkflowPersistedGraph } from '@langflower/shared/types/langflower-workflow.js';
 import type { ServerContext } from '../server-context.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
+import type { WorkflowSessionAutosave } from '../workflow-sessions/workflow-session-autosave.js';
+import type { WorkflowSessionStore } from '../workflow-sessions/workflow-session-store.js';
+import { planWorkflowActivation } from '../workflow/edit/activate-workflow.js';
 import { editNode, readNode } from '../workflow/edit/edit-node.js';
 import {
 	editWorkflow,
@@ -18,6 +21,11 @@ import {
 	readWorkflow,
 } from '../workflow/edit/read-workflow.js';
 import { tryNode } from '../workflow/edit/try-node.js';
+import {
+	formatHarnessSettings,
+	viewHarnessSettings,
+} from '../config/view-harness-settings.js';
+import { runWorkflowActivationSwitch } from './activate-workflow-switch.js';
 import { bridgeEmit } from './bridge-outbound.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 
@@ -136,6 +144,14 @@ const requestArrange = (
 	return resultPromise;
 };
 
+/** What the activation switch needs beyond the workflow tool deps. */
+export type LangflowerToolsActivationDeps = {
+	readonly workflowSessions: WorkflowSessionStore;
+	readonly autosave: WorkflowSessionAutosave;
+	/** Stop a running (or parked HITL) run — interrupt-handler body. */
+	readonly stopRun: () => Promise<void>;
+};
+
 /**
  * The actions the Langflower Tools pack may ask for. Compile and arrange are bus
  * intents (wait-then-emit, MCP `emitAction` shape). The workflow tools answer
@@ -153,6 +169,7 @@ export const createLangflowerToolsRpc = (
 		| 'projectDir'
 		| 'langflowerConfigService'
 	>,
+	activation: LangflowerToolsActivationDeps,
 ): LangflowerBusRequest => {
 	const deps: WorkflowToolDeps = {
 		session,
@@ -199,8 +216,15 @@ export const createLangflowerToolsRpc = (
 				return requestCustomPaletteUpdate(bridge, payload);
 			case 'editor.arrange.requested':
 				return requestArrange(bridge);
-			case 'workflow.list':
-				return listWorkflows(deps);
+			case 'workflow.list': {
+				const result = await listWorkflows(deps);
+				// Tabs see files an agent wrote with raw file tools, without
+				// reconnecting (WB-P3).
+				bridgeEmit(bridge, 'workflow.list.snapshot', {
+					workflows: [...(await context.workflowService.list())],
+				});
+				return result;
+			}
 			case 'workflow.read':
 				return readWorkflow(
 					deps,
@@ -211,6 +235,55 @@ export const createLangflowerToolsRpc = (
 				);
 			case 'workflow.edit':
 				return change(() => editWorkflow(deps, body));
+			case 'workflow.activate': {
+				const plan = await planWorkflowActivation(
+					deps,
+					body['workflow'],
+				);
+
+				if (!plan.ok) {
+					return { ok: false, text: plan.text };
+				}
+
+				// The switch runs AFTER this result reaches the agent: it stops
+				// the very run whose tool handler is awaiting us. A macrotask
+				// lets the {ok,text} result resolve first (microtasks alone
+				// would still settle inside this handler's await chain).
+				setTimeout(() => {
+					void runWorkflowActivationSwitch(
+						{
+							bridge,
+							session,
+							context,
+							sessionDeps: {
+								session,
+								store: activation.workflowSessions,
+								workflowService: context.workflowService,
+								resolveDefinition: context.resolveDefinition,
+								autosave: activation.autosave,
+							},
+							stopRun: activation.stopRun,
+						},
+						plan.workflowId,
+					).catch((error: unknown) => {
+						const message =
+							error instanceof Error
+								? error.message
+								: String(error);
+						process.stderr.write(
+							`Langflower workflow activation failed: ${message}\n`,
+						);
+					});
+				}, 0);
+
+				return {
+					ok: true,
+					text: [
+						`Opening "${plan.name}" (${plan.workflowId})${plan.alreadyOpen ? ' — already open; restarting from the saved file' : ''}.`,
+						'This run stops now and a fresh session opens from the saved workflow file. This conversation stays in its session tab.',
+					].join('\n'),
+				};
+			}
 			case 'node.read':
 				return readNode(
 					{
@@ -231,6 +304,12 @@ export const createLangflowerToolsRpc = (
 				);
 			case 'node.try':
 				return tryNode(context, body);
+			case 'harness.settings.view':
+				return formatHarnessSettings(
+					viewHarnessSettings(
+						await context.langflowerConfigService.read(),
+					),
+				);
 			default:
 				throw new Error(
 					`Langflower Tools does not allow intent: ${intent}`,

@@ -200,6 +200,18 @@ export const DOMAIN_PACK_TOOL_OPTIONS: Readonly<
 			description:
 				'Recompile `.langflower/nodes/` packs, hot-swap live custom instances, and refresh the Custom palette (same intent as Custom → Update). After writing `.ts`, hashes miss and compile without force. Pass force to rebuild even when hashes match.',
 		},
+		{
+			value: 'view_harness_settings',
+			title: 'view_harness_settings',
+			description:
+				'Read-only view of the effective harness settings (merged project > global): default model and embedding, configured providers (id, name, baseURL, hasApiKey, models list — never apiKey values or env/secret refs), MCP servers (id, kind, command/urlHost, header keys only), permission floor, harness sandbox, and skills catalog. Use to pick a provider/model id or check what MCP is available. Never reveals secrets.',
+		},
+		{
+			value: 'activate_workflow',
+			title: 'activate_workflow',
+			description:
+				"Open a workflow in the editor with a fresh session from its saved file. This STOPS your run immediately — make it your last act: explain to the user what you built and ask_user for consent BEFORE calling, and prefill the new workflow's Chat Input inputs.message with edit_node first so the next agent starts with context. Your conversation stays in its session tab; nothing is lost. Refuses when the open workflow has unsaved edits outside a session (ask the user to save or discard) and when the target file needs repair (it lists every dropped node/edge id — fix them with edit_workflow and retry). The already-open workflow is allowed: the run stops and a fresh session opens from the saved file.",
+		},
 	],
 };
 

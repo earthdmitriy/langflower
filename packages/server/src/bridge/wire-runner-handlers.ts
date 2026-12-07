@@ -208,6 +208,24 @@ export const wireRunnerHandlers = (
 		bridge,
 		session,
 		context,
+		{
+			workflowSessions,
+			autosave,
+			// Same body as the browser interrupt handler below: stop the run,
+			// drop progress, flush the session head, tell every tab. Used by
+			// the agent's workflow.activate switch.
+			stopRun: async () => {
+				session.runtime.runner.interrupt('cancel');
+				progress.clearActive();
+				try {
+					await flushSessionHead();
+				} catch {
+					// The flush logs its own write failure. The client
+					// still has to hear that the run stopped.
+				}
+				bridgeEmit(bridge, 'runner.interrupted', 'cancel');
+			},
+		},
 	);
 
 	subscription.add(
