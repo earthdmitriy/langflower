@@ -26,6 +26,12 @@ export type WaitingReviewGate = {
 	readonly replies: readonly ReviewGateReply[];
 };
 
+/** An inner agent's `ask_user` that waits for the caller's answer. */
+export type WaitingQuestion = {
+	readonly nodeId: string;
+	readonly question: string;
+};
+
 /** A permission `ask` the call denied because no person could answer. */
 export type WorkflowCallDenial = {
 	readonly nodeId: string;
@@ -51,6 +57,8 @@ export type WorkflowCallOutcome = {
 	readonly sessionLabel?: string;
 	/** Review gates waiting for a decision (`needs-input`). */
 	readonly gates?: readonly WaitingReviewGate[];
+	/** `ask_user` questions waiting for the caller (`needs-input`, held). */
+	readonly questions?: readonly WaitingQuestion[];
 	/** `ask_user` questions the call answered for the agent. */
 	readonly asks?: readonly string[];
 	readonly denied?: readonly WorkflowCallDenial[];
@@ -63,6 +71,38 @@ export type WorkflowCallOutcome = {
 export type WorkflowCallStarted = {
 	readonly sessionId?: string;
 	readonly sessionLabel?: string;
+};
+
+/** The caller's decision for a held call: a gate reply or an answer. */
+export type WorkflowCallReply =
+	| {
+			readonly kind: 'gate';
+			readonly nodeId: string;
+			readonly portId: string;
+			/** Textarea text; a button reply has none. */
+			readonly text?: string;
+	  }
+	| {
+			readonly kind: 'answer';
+			readonly nodeId: string;
+			readonly text: string;
+	  };
+
+/**
+ * A call that waits for its caller: the inner run stays open in memory
+ * until a reply ends it or `close` drops it.
+ */
+export type HeldWorkflowCall = {
+	/**
+	 * Push the decision and wait again. A reply that does not match a
+	 * waiting gate or question leaves the call held (`needs-input`).
+	 */
+	readonly reply: (
+		reply: WorkflowCallReply,
+		signal?: AbortSignal,
+	) => Promise<WorkflowCallOutcome>;
+	/** Stop the inner run and keep what it wrote. */
+	readonly close: () => Promise<void>;
 };
 
 /**
@@ -79,4 +119,11 @@ export type CapabilityWorkflowCall = (request: {
 	/** Aborting stops the inner run and keeps what it wrote. */
 	readonly signal?: AbortSignal;
 	readonly onStarted?: (started: WorkflowCallStarted) => void;
+	/**
+	 * The caller decides at inner gates and `ask_user`: a call that waits for
+	 * one is held open and handed here before it returns `needs-input`.
+	 * Without it, `ask_user` is answered for the agent and a waiting gate
+	 * ends the call.
+	 */
+	readonly onHold?: (held: HeldWorkflowCall) => void;
 }) => Promise<WorkflowCallOutcome>;

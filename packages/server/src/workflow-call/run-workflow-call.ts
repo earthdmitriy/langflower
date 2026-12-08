@@ -2,10 +2,13 @@ import {
 	hitlControlsForNode,
 	resolveHitlReplyPayload,
 	type CapabilityWorkflowCall,
+	type HeldWorkflowCall,
+	type WaitingQuestion,
 	type WaitingReviewGate,
 	type WorkflowCallDenial,
 	type WorkflowCallFinish,
 	type WorkflowCallOutcome,
+	type WorkflowCallReply,
 	type WorkflowCallStarted,
 } from '@langflower/node-sdk';
 import {
@@ -84,6 +87,11 @@ export type WorkflowCallRequest = {
 	readonly signal?: AbortSignal;
 	/** The run started; its session, when it keeps one. */
 	readonly onStarted?: (started: WorkflowCallStarted) => void;
+	/**
+	 * The caller decides at gates and `ask_user`: a run that waits for one
+	 * stays open and is handed here (see {@link HeldWorkflowCall}).
+	 */
+	readonly onHold?: (held: HeldWorkflowCall) => void;
 	/** Progress lines (asks, denials); the CLI writes them to stderr. */
 	readonly onProgress?: (line: string) => void;
 	/** Also report each settled output value (`node.port`) as progress. */
@@ -192,11 +200,15 @@ const usageOf = (states: ReadonlyMap<string, unknown>) =>
 		),
 	);
 
-/** The value pushed for a `--reply`, built the way the composer builds it. */
+/** The value pushed for a gate reply, built the way the composer builds it. */
 const replyPayload = (
 	context: ServerContext,
 	document: WorkflowLoadedPayload,
-	input: Extract<WorkflowCallInput, { kind: 'reply' }>,
+	input: {
+		readonly nodeId: string;
+		readonly portId: string;
+		readonly text?: string;
+	},
 ): { readonly ok: true; readonly payload: unknown } | Refusal => {
 	const node = document.graph.nodes.find((item) => item.id === input.nodeId);
 	const definition =
@@ -219,7 +231,7 @@ const replyPayload = (
 		? resolved
 		: {
 				ok: false,
-				message: `${input.nodeId}.${input.portId} needs reply text (--text).`,
+				message: `${input.nodeId}.${input.portId} needs reply text.`,
 			};
 };
 
@@ -235,7 +247,7 @@ export const callWorkflow = async (
 	context: ServerContext,
 	request: WorkflowCallRequest,
 ): Promise<WorkflowCallOutcome> => {
-	const startedAt = Date.now();
+	let startedAt = Date.now();
 	const elapsed = (): number => Date.now() - startedAt;
 	const progressLine = request.onProgress ?? (() => undefined);
 	const refused = (message: string): WorkflowCallOutcome => ({
@@ -332,6 +344,8 @@ export const callWorkflow = async (
 	const nodeStates = new Map<string, unknown>();
 	const asks: string[] = [];
 	const denied: WorkflowCallDenial[] = [];
+	// `ask_user` questions waiting for a caller that holds the call, by ask id.
+	const pendingAsks = new Map<string, RunnerAskUserAskPayload>();
 	let finish: WorkflowCallFinish | undefined;
 	let firstError: string | undefined;
 	// An agent that ran out of retries waits for Steer or Resume. No person
@@ -415,6 +429,13 @@ export const callWorkflow = async (
 		});
 	};
 	const emitAskUserAsk = (payload: RunnerAskUserAskPayload): void => {
+		if (request.onHold !== undefined) {
+			pendingAsks.set(payload.askId, payload);
+			progressLine(
+				`ask_user (waits for the caller): ${payload.question}`,
+			);
+			return;
+		}
 		asks.push(payload.question);
 		progressLine(`ask_user (auto-answered): ${payload.question}`);
 		queueMicrotask(() => {
@@ -488,105 +509,225 @@ export const callWorkflow = async (
 
 	const quietMs = request.quietMs ?? 1000;
 	const workflow = loaded.document;
-	let gates: readonly WaitingReviewGate[] = [];
-	let timer: ReturnType<typeof setInterval> | undefined;
-	const abort = { listener: (): void => undefined };
-	const ended = await new Promise<
-		'done' | 'gates' | 'suspended' | 'timeout' | 'stopped'
-	>((resolve) => {
-		void settled.then(() => {
-			resolve('done');
+	const waitingGates = (): readonly WaitingReviewGate[] =>
+		waitingReviewGates(
+			session.runtime.runner.eventLog,
+			workflow,
+			context.resolveDefinition,
+		);
+	const waitingQuestions = (): readonly WaitingQuestion[] =>
+		[...pendingAsks.values()].map((ask) => ({
+			nodeId: ask.nodeId,
+			question: ask.question,
+		}));
+
+	type Ended = 'done' | 'needs-input' | 'suspended' | 'timeout' | 'stopped';
+
+	/** Wait until the run ends, or goes quiet at a gate or a question. */
+	const waitForRun = async (signal: AbortSignal | undefined) => {
+		let gates: readonly WaitingReviewGate[] = [];
+		let timer: ReturnType<typeof setInterval> | undefined;
+		const abort = { listener: (): void => undefined };
+		const ended = await new Promise<Ended>((resolve) => {
+			void settled.then(() => {
+				resolve('done');
+			});
+			abort.listener = () => {
+				resolve('stopped');
+			};
+			if (signal?.aborted === true) {
+				resolve('stopped');
+			}
+			signal?.addEventListener('abort', abort.listener, { once: true });
+			timer = setInterval(() => {
+				if (elapsed() >= request.timeoutMs) {
+					resolve('timeout');
+					return;
+				}
+				if (Date.now() - lastEventAt < quietMs) {
+					return;
+				}
+				if (suspended !== undefined) {
+					resolve('suspended');
+					return;
+				}
+				gates = waitingGates();
+				if (gates.length > 0 || pendingAsks.size > 0) {
+					resolve('needs-input');
+				}
+			}, 100);
 		});
-		abort.listener = () => {
-			resolve('stopped');
+		clearInterval(timer);
+		signal?.removeEventListener('abort', abort.listener);
+		return { ended, gates };
+	};
+
+	const outcomeOf = (
+		ended: Ended,
+		gates: readonly WaitingReviewGate[],
+		note?: string,
+	): WorkflowCallOutcome => {
+		const questions = waitingQuestions();
+		const shared = {
+			...(finish !== undefined ? { finish } : {}),
+			...(sessionId !== undefined ? { sessionId } : {}),
+			...(sessionLabel !== undefined ? { sessionLabel } : {}),
+			...(asks.length > 0 ? { asks } : {}),
+			...(denied.length > 0 ? { denied } : {}),
+			usage: usageOf(nodeStates),
+			elapsedMs: elapsed(),
 		};
-		if (request.signal?.aborted === true) {
-			resolve('stopped');
+
+		if (finish !== undefined) {
+			return {
+				status: 'finished',
+				result: asText(finish.value),
+				...shared,
+			};
 		}
-		request.signal?.addEventListener('abort', abort.listener, {
-			once: true,
-		});
-		timer = setInterval(() => {
-			if (elapsed() >= request.timeoutMs) {
-				resolve('timeout');
-				return;
-			}
-			if (Date.now() - lastEventAt < quietMs) {
-				return;
-			}
-			if (suspended !== undefined) {
-				resolve('suspended');
-				return;
-			}
-			gates = waitingReviewGates(
-				session.runtime.runner.eventLog,
-				workflow,
-				context.resolveDefinition,
-			);
-			if (gates.length > 0) {
-				resolve('gates');
-			}
-		}, 100);
-	});
-	clearInterval(timer);
-	request.signal?.removeEventListener('abort', abort.listener);
-
-	if (ended === 'timeout' || ended === 'stopped' || ended === 'suspended') {
-		session.runtime.runner.interrupt('cancel');
-	}
-	await close();
-
-	const shared = {
-		...(finish !== undefined ? { finish } : {}),
-		...(sessionId !== undefined ? { sessionId } : {}),
-		...(sessionLabel !== undefined ? { sessionLabel } : {}),
-		...(asks.length > 0 ? { asks } : {}),
-		...(denied.length > 0 ? { denied } : {}),
-		usage: usageOf(nodeStates),
-		elapsedMs: elapsed(),
-	};
-
-	if (finish !== undefined) {
-		return { status: 'finished', result: asText(finish.value), ...shared };
-	}
-	if (ended === 'gates') {
+		if (ended === 'needs-input') {
+			const waits =
+				request.onHold !== undefined
+					? 'The run waits for a decision.'
+					: sessionId === undefined
+						? 'The run waits at a review gate. It ran without a session, so it cannot be continued.'
+						: 'The run waits at a review gate.';
+			return {
+				status: 'needs-input',
+				result: note ?? waits,
+				gates,
+				...(questions.length > 0 ? { questions } : {}),
+				...shared,
+			};
+		}
+		if (ended === 'stopped') {
+			return {
+				status: 'stopped',
+				result: 'The call was stopped.',
+				...shared,
+			};
+		}
+		if (ended === 'timeout') {
+			return {
+				status: 'timeout',
+				result: `No Finish value after ${String(request.timeoutMs)} ms.`,
+				...shared,
+			};
+		}
 		return {
-			status: 'needs-input',
+			status: 'failed',
 			result:
-				sessionId === undefined
-					? 'The run waits at a review gate. It ran without a session, so it cannot be continued.'
-					: 'The run waits at a review gate.',
-			gates,
+				suspended ??
+				firstError ??
+				'The run ended without a Finish value.',
 			...shared,
 		};
-	}
-	if (ended === 'stopped') {
-		return {
-			status: 'stopped',
-			result: 'The call was stopped.',
-			...shared,
-		};
-	}
-	if (ended === 'timeout') {
-		return {
-			status: 'timeout',
-			result: `No Finish value after ${String(request.timeoutMs)} ms.`,
-			...shared,
-		};
-	}
-	return {
-		status: 'failed',
-		result:
-			suspended ?? firstError ?? 'The run ended without a Finish value.',
-		...shared,
 	};
+
+	let closed = false;
+	const end = async (ended: Ended): Promise<void> => {
+		if (closed) {
+			return;
+		}
+		closed = true;
+		if (ended !== 'done' && ended !== 'needs-input') {
+			session.runtime.runner.interrupt('cancel');
+		}
+		await close();
+	};
+
+	/** Answer a waiting question, or push a reply into a waiting gate. */
+	const pushReply = async (
+		reply: WorkflowCallReply,
+	): Promise<{ readonly ok: true } | Refusal> => {
+		if (reply.kind === 'answer') {
+			const ask = [...pendingAsks.values()].find(
+				(item) => item.nodeId === reply.nodeId,
+			);
+			if (ask === undefined) {
+				return {
+					ok: false,
+					message: `${reply.nodeId} has no question waiting.`,
+				};
+			}
+			pendingAsks.delete(ask.askId);
+			session.askUserAsks.reply({
+				runId: ask.runId,
+				askId: ask.askId,
+				text: reply.text,
+			});
+			return { ok: true };
+		}
+		if (!waitingGates().some((gate) => gate.nodeId === reply.nodeId)) {
+			return {
+				ok: false,
+				message: `${reply.nodeId} is not a gate that waits.`,
+			};
+		}
+		const payload = replyPayload(context, workflow, reply);
+		if (!payload.ok) {
+			return payload;
+		}
+		const pushedReply = await starter.push(
+			{
+				nodeId: reply.nodeId as NodeId,
+				portId: reply.portId,
+				payload: payload.payload,
+			},
+			() => undefined,
+		);
+		return pushedReply !== undefined && !pushedReply.ok
+			? {
+					ok: false,
+					message:
+						'message' in pushedReply
+							? pushedReply.message
+							: 'The runner refused.',
+				}
+			: { ok: true };
+	};
+
+	const held: HeldWorkflowCall = {
+		reply: async (reply, signal) => {
+			if (closed) {
+				return refused('This call has ended; start a new one.');
+			}
+			startedAt = Date.now();
+			const pushedReply = await pushReply(reply);
+			if (!pushedReply.ok) {
+				return outcomeOf(
+					'needs-input',
+					waitingGates(),
+					pushedReply.message,
+				);
+			}
+			lastEventAt = Date.now();
+			const next = await waitForRun(signal);
+			const outcome = outcomeOf(next.ended, next.gates);
+			if (outcome.status !== 'needs-input') {
+				await end(next.ended);
+			}
+			return outcome;
+		},
+		close: () => end('stopped'),
+	};
+
+	const first = await waitForRun(request.signal);
+	const outcome = outcomeOf(first.ended, first.gates);
+	if (outcome.status === 'needs-input' && request.onHold !== undefined) {
+		request.onHold(held);
+		return outcome;
+	}
+	await end(first.ended);
+	return outcome;
 };
 
 /**
  * The `workflowCall` capability for nodes of a run of `chain`'s last
  * workflow: each call runs in this process with the caller's context, and
- * nested calls carry the chain. Inner `ask_user` is answered for the agent
- * and permission asks are denied, because the caller cannot show them yet.
+ * nested calls carry the chain. Inner permission asks are denied, because
+ * the caller cannot show them yet; `ask_user` goes to the caller when it
+ * holds the call (`onHold`), else it is answered for the agent.
  */
 export const workflowCallCapability =
 	(
@@ -605,6 +746,7 @@ export const workflowCallCapability =
 			...(call.onStarted !== undefined
 				? { onStarted: call.onStarted }
 				: {}),
+			...(call.onHold !== undefined ? { onHold: call.onHold } : {}),
 		});
 
 /** `langflower run`: a fresh context for the project, then one call. */

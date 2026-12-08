@@ -89,7 +89,7 @@ Do **not** re-open epic 15.
 | 54  | [54-foreman.md](../../../_archive/DONE/EPICS/54-foreman.md)                                       | **Landed** — Foreman watches, steers and accepts agents                    |
 | 55  | [55-runtime-live-rewiring.md](../../../_archive/DONE/EPICS/55-runtime-live-rewiring.md)           | **Landed** — runner adds nodes and wires to an active run                  |
 | 56  | [56-llm-usage-port.md](../../../_archive/DONE/EPICS/56-llm-usage-port.md)                         | **Landed** — LLM `usage` port, consumption logged in the session           |
-| 57  | [57-workflow-call.md](57-workflow-call.md)                                                        | **Queued** — run a workflow from the CLI, as an agent tool or a graph step |
+| 57  | [57-workflow-call.md](57-workflow-call.md)                                                        | **In progress** — phases 1–3 and 4a landed; 4b `exposeHitl: true` next     |
 
 Active queue: [57 — Workflow call](57-workflow-call.md). Small tails live in
 [TASKS](../TASKS/README.md), not here. Pack-visible host `chat` / `embed` stays

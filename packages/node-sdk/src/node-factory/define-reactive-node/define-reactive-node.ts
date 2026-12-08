@@ -293,11 +293,14 @@ export {
 } from './hitl-controls.js';
 export type {
 	CapabilityWorkflowCall,
+	HeldWorkflowCall,
 	ReviewGateReply,
+	WaitingQuestion,
 	WaitingReviewGate,
 	WorkflowCallDenial,
 	WorkflowCallFinish,
 	WorkflowCallOutcome,
+	WorkflowCallReply,
 	WorkflowCallStarted,
 	WorkflowCallStatus,
 } from './workflow-call.js';

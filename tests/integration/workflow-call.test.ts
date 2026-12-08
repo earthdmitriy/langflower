@@ -264,10 +264,11 @@ describe('workflow call node (tool face)', () => {
 			.readdir(sessionsDir(projectDir, workflowId))
 			.then((files) => files.filter((file) => file.endsWith('.json')))
 			.catch(() => []);
-	/** The tool results the parent agent read, from its session feed. */
+	/** The results of `tool` an agent read, from its session feed. */
 	const toolResults = async (
 		workflowId: string,
 		sessionLabel: string,
+		tool = 'child',
 	): Promise<string[]> => {
 		const feed = await fs.readFile(
 			path.join(
@@ -289,8 +290,8 @@ describe('workflow call node (tool face)', () => {
 					? [toolLogText(frame[3].value)]
 					: [],
 			)
-			.filter((text) => text.startsWith('← child: '))
-			.map((text) => text.slice('← child: '.length));
+			.filter((text) => text.startsWith(`← ${tool}: `))
+			.map((text) => text.slice(`← ${tool}: `.length));
 	};
 
 	beforeAll(async () => {
@@ -305,7 +306,32 @@ describe('workflow call node (tool face)', () => {
 		await writeWorkflowDocument(projectDir, agentParent('self', 'self'));
 		await writeWorkflowDocument(
 			projectDir,
-			agentParent('gate-parent', 'call-review'),
+			agentToFinish('call-ask', [
+				{
+					toolCalls: [
+						{
+							name: 'ask_user',
+							arguments: { question: 'Which file?' },
+						},
+					],
+				},
+				{ text: 'child used the answer' },
+			]),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			agentParent('gate-parent', 'call-review', [
+				{ task: 'Do the child task' },
+				{ call: 'call-1', reply: 'review.nope' },
+				{ call: 'call-1', reply: 'review.approve' },
+			]),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			agentParent('ask-parent', 'call-ask', [
+				{ task: 'Do the child task' },
+				{ call: 'call-1', reply: 'agent', text: 'notes.md' },
+			]),
 		);
 		await writeWorkflowDocument(
 			projectDir,
@@ -337,18 +363,49 @@ describe('workflow call node (tool face)', () => {
 		);
 	}, 30_000);
 
-	it('ends the call with the gate and the kept session', async () => {
+	it('holds the call at an inner gate until the agent replies', async () => {
 		const outcome = await call('gate-parent');
 
 		expect(outcome.status).toBe('finished');
-		const [result] = await toolResults(
+		const [held, wrong, approved] = await toolResults(
 			'gate-parent',
 			String(outcome.sessionLabel),
 		);
-		expect(result).toMatch(
-			/^Error: workflow call-review stopped at Review, which needs a person\. Session \d{4}-\d{2}-\d{2} #1 is kept; open it to continue\.$/,
+		expect(held).toContain(
+			'Workflow call-review (call "call-1"): The run waits for a decision.',
 		);
-	}, 30_000);
+		expect(held).toContain('asks about:\ndraft answer');
+		expect(held).toContain('- reply "review.approve": Approve (no text)');
+		expect(held).toContain(
+			'- reply "review.requestChanges": Request changes (put it in text)',
+		);
+		expect(wrong).toContain(
+			'review.nope is not a reply input of this workflow.',
+		);
+		expect(approved).toBe('draft answer');
+		expect(await sessionFiles('call-review')).toHaveLength(1);
+	}, 40_000);
+
+	it('passes an inner ask_user to the agent and its answer back', async () => {
+		const outcome = await call('ask-parent');
+
+		expect(outcome.status).toBe('finished');
+		const [held, finished] = await toolResults(
+			'ask-parent',
+			String(outcome.sessionLabel),
+		);
+		expect(held).toContain('Agent agent asks: Which file?');
+		expect(held).toContain('- reply "agent" with the answer in text');
+		expect(finished).toBe('child used the answer');
+		const [childSession] = await sessionFiles('call-ask');
+		expect(
+			await toolResults(
+				'call-ask',
+				String(childSession).replace(/\.json$/, ''),
+				'ask_user',
+			),
+		).toEqual(['notes.md']);
+	}, 40_000);
 
 	it('stops the inner run when the caller stops', async () => {
 		const stop = new AbortController();

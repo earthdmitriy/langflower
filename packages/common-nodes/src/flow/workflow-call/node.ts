@@ -2,10 +2,12 @@ import {
 	defineReactiveNode,
 	TOOL_HANDLE_WIRE_TYPE,
 	type CapabilityWorkflowCall,
+	type HeldWorkflowCall,
 	type ToolHandle,
 	type ToolHandlerContext,
 	type WorkflowCallFinish,
 	type WorkflowCallOutcome,
+	type WorkflowCallReply,
 } from '@langflower/node-sdk';
 import { statefulObservable } from '@rx-evo/stateful-observable';
 import {
@@ -24,7 +26,8 @@ import { slugToolId } from '../../tools/slug-tool-id.js';
 
 const DEFAULT_NAME = 'Workflow call';
 const NO_WORKFLOW_TEXT = 'Error: Workflow call has no workflowId set.';
-const EMPTY_TASK_TEXT = 'Error: Workflow call requires a non-empty task.';
+const EMPTY_TASK_TEXT =
+	'Error: Workflow call needs a task, or a call to continue with a reply.';
 
 /** What one call needs from the node's settings. */
 type CallTarget = {
@@ -65,6 +68,70 @@ const buildDescription = (workflowId: string, description: string): string => {
 
 const gateList = (outcome: WorkflowCallOutcome): string =>
 	(outcome.gates ?? []).map((gate) => gate.label).join(', ');
+
+const asText = (value: unknown): string =>
+	typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+
+const replyKindText = (kind: string): string =>
+	kind === 'button'
+		? 'no text'
+		: kind === 'textarea'
+			? 'put it in text'
+			: kind;
+
+/**
+ * A held call waits for the calling agent: list each waiting gate and
+ * question with the exact `reply` that answers it.
+ */
+const heldCallText = (
+	workflowId: string,
+	callId: string,
+	outcome: WorkflowCallOutcome,
+): string =>
+	[
+		`Workflow ${workflowId} (call "${callId}"): ${outcome.result}`,
+		`Decide, then call this tool again with { "call": "${callId}", "reply": "<a reply below>", "text": "<text when needed>" }. Call ask_user first if a person should weigh in.`,
+		...(outcome.gates ?? []).flatMap((gate) => [
+			'',
+			`Review gate "${gate.label}"${gate.question === undefined ? '' : ` asks about:\n${asText(gate.question)}`}`,
+			...gate.replies.map(
+				(reply) =>
+					`- reply "${gate.nodeId}.${reply.portId}": ${reply.label ?? reply.title} (${replyKindText(reply.kind)})`,
+			),
+		]),
+		...(outcome.questions ?? []).flatMap((question) => [
+			'',
+			`Agent ${question.nodeId} asks: ${question.question}`,
+			`- reply "${question.nodeId}" with the answer in text`,
+		]),
+	].join('\n');
+
+/**
+ * `reply` from the tool call: `<node>.<port>` answers a gate, a bare
+ * `<node>` answers that agent's question.
+ */
+const replyOf = (
+	reply: string,
+	text: string | undefined,
+): WorkflowCallReply => {
+	const dot = reply.lastIndexOf('.');
+	return dot < 0
+		? { kind: 'answer', nodeId: reply, text: text ?? '' }
+		: {
+				kind: 'gate',
+				nodeId: reply.slice(0, dot),
+				portId: reply.slice(dot + 1),
+				...(text !== undefined ? { text } : {}),
+			};
+};
+
+const stringArg = (
+	args: Readonly<Record<string, unknown>>,
+	key: string,
+): string | undefined => {
+	const value = args[key];
+	return typeof value === 'string' ? value : undefined;
+};
 
 /**
  * What the calling agent reads, and what a wire call puts on `error`. A
@@ -133,7 +200,8 @@ const finishOf = (settled: WireSettled): WorkflowCallFinish | undefined =>
 
 /**
  * Call another saved workflow (epic 57). Tool face: a parent agent calls
- * `tool` with a task. Wire face: each value on `task` is one call; the
+ * `tool` with a task; a call that waits at an inner gate or `ask_user` is
+ * held, and the agent continues it with a reply. Wire face: each value on `task` is one call; the
  * Finish value comes out on `result`, a failure on `error`. Either way the
  * task goes into the workflow's Chat Input and the workflow runs in its own
  * runtime and session. Both faces share one queue.
@@ -143,7 +211,7 @@ export const workflowCallNode = defineReactiveNode({
 	displayName: 'Workflow call',
 	category: 'Flow',
 	description: `
-Call another saved workflow. Wire **tool** into an agent's **tools**, or send a **task** on the wire. The task goes into the workflow's Chat Input; its first Finish value is returned (**result**). A review gate inside ends the call and names the session to open.
+Call another saved workflow. Wire **tool** into an agent's **tools**, or send a **task** on the wire. The task goes into the workflow's Chat Input; its first Finish value is returned (**result**). Through **tool**, the calling agent decides at a review gate or an ask_user inside; on the wire, a gate ends the call on **error**.
 `.trim(),
 	requires: ['workflowCall'] as const,
 	// Own work-log card: the first frame closes the caller's visit.
@@ -198,28 +266,22 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 		// passed no signal (Tool invoke), so no inner run outlives the run.
 		const running = new Set<AbortController>();
 
+		// Calls that wait for the calling agent's decision, by call id.
+		const held = new Map<string, HeldWorkflowCall>();
+		let heldCount = 0;
+
 		const enqueue = (
-			target: CallTarget,
-			taskText: string,
+			workflowIdValue: string,
 			controller: AbortController,
+			call: (signal: AbortSignal) => Promise<WorkflowCallOutcome>,
 		): Promise<WorkflowCallOutcome> => {
 			running.add(controller);
 			const run = queue.then(async () => {
 				if (controller.signal.aborted) {
 					return STOPPED_IN_QUEUE;
 				}
-				const outcome = await target.callWorkflow({
-					workflowId: target.workflowId,
-					task: taskText,
-					keepSession: target.keepSession,
-					signal: controller.signal,
-					onStarted: (started) => {
-						lines$.next(
-							`${target.workflowId}: started${started.sessionLabel !== undefined ? ` · session ${started.sessionLabel}` : ''}`,
-						);
-					},
-				});
-				lines$.next(settleLine(target.workflowId, outcome));
+				const outcome = await call(controller.signal);
+				lines$.next(settleLine(workflowIdValue, outcome));
 				return outcome;
 			});
 			queue = run.catch(() => undefined);
@@ -229,6 +291,27 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 			void run.then(done, done);
 			return run;
 		};
+
+		/** Start one call of `target` with `taskText`. */
+		const startCall =
+			(
+				target: CallTarget,
+				taskText: string,
+				onHold?: (call: HeldWorkflowCall) => void,
+			) =>
+			(signal: AbortSignal): Promise<WorkflowCallOutcome> =>
+				target.callWorkflow({
+					workflowId: target.workflowId,
+					task: taskText,
+					keepSession: target.keepSession,
+					signal,
+					onStarted: (started) => {
+						lines$.next(
+							`${target.workflowId}: started${started.sessionLabel !== undefined ? ` · session ${started.sessionLabel}` : ''}`,
+						);
+					},
+					...(onHold !== undefined ? { onHold } : {}),
+				});
 
 		/** One wire call. Unsubscribing (Stop, new settings) aborts it. */
 		const wireCall = (
@@ -241,7 +324,11 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 					subscriber.next(settled);
 					subscriber.complete();
 				};
-				void enqueue(target, taskText, controller).then(
+				void enqueue(
+					target.workflowId,
+					controller,
+					startCall(target, taskText),
+				).then(
 					(outcome) => {
 						settle({
 							kind: 'outcome',
@@ -281,12 +368,12 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 					args: Readonly<Record<string, unknown>>,
 					toolCtx: ToolHandlerContext,
 				): Promise<string> => {
-					const taskText =
-						typeof args['task'] === 'string' ? args['task'] : '';
+					const taskText = stringArg(args, 'task') ?? '';
+					const callId = (stringArg(args, 'call') ?? '').trim();
 					if (target.length === 0) {
 						return Promise.resolve(NO_WORKFLOW_TEXT);
 					}
-					if (taskText.trim().length === 0) {
+					if (callId.length === 0 && taskText.trim().length === 0) {
 						return Promise.resolve(EMPTY_TASK_TEXT);
 					}
 
@@ -298,15 +385,59 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 						},
 						{ once: true },
 					);
+
+					if (callId.length > 0) {
+						const call = held.get(callId);
+						const reply = (stringArg(args, 'reply') ?? '').trim();
+						if (call === undefined) {
+							const waiting = [...held.keys()].join(', ');
+							return Promise.resolve(
+								`Error: no call "${callId}" waits for a decision. Waiting: ${waiting.length > 0 ? waiting : '(none)'}.`,
+							);
+						}
+						if (reply.length === 0) {
+							return Promise.resolve(
+								`Error: continue call "${callId}" with a reply.`,
+							);
+						}
+						return enqueue(target, controller, (signal) =>
+							call.reply(
+								replyOf(reply, stringArg(args, 'text')),
+								signal,
+							),
+						).then((outcome) => {
+							if (outcome.status === 'needs-input') {
+								return heldCallText(target, callId, outcome);
+							}
+							held.delete(callId);
+							return workflowCallToolText(target, outcome);
+						});
+					}
+
+					let heldCall: HeldWorkflowCall | undefined;
 					return enqueue(
-						{
-							workflowId: target,
-							keepSession: keepSessionValue,
-							callWorkflow: ec.callWorkflow,
-						},
-						taskText,
+						target,
 						controller,
-					).then((outcome) => workflowCallToolText(target, outcome));
+						startCall(
+							{
+								workflowId: target,
+								keepSession: keepSessionValue,
+								callWorkflow: ec.callWorkflow,
+							},
+							taskText,
+							(call) => {
+								heldCall = call;
+							},
+						),
+					).then((outcome) => {
+						if (heldCall === undefined) {
+							return workflowCallToolText(target, outcome);
+						}
+						heldCount += 1;
+						const id = `call-${String(heldCount)}`;
+						held.set(id, heldCall);
+						return heldCallText(target, id, outcome);
+					});
 				};
 
 				return [
@@ -324,10 +455,24 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 								task: {
 									type: 'string',
 									description:
-										'What to do, with everything the workflow needs to know.',
+										'Start a call: what to do, with everything the workflow needs to know.',
+								},
+								call: {
+									type: 'string',
+									description:
+										'Continue a call that waits for a decision (its id from the earlier result).',
+								},
+								reply: {
+									type: 'string',
+									description:
+										'With call: one of the replies the earlier result lists.',
+								},
+								text: {
+									type: 'string',
+									description:
+										'With call: the reply text or the answer, when the reply needs one.',
 								},
 							},
-							required: ['task'],
 							additionalProperties: false,
 						},
 						longRunning: true,
@@ -340,6 +485,10 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 				for (const controller of running) {
 					controller.abort();
 				}
+				for (const call of held.values()) {
+					void call.close();
+				}
+				held.clear();
 			}),
 		);
 

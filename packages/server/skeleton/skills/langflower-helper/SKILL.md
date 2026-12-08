@@ -268,13 +268,16 @@ do not say coding pipelines “don’t exist” or are unavailable.
   (`workflowId`, `name`, `description`, `keepSession`): its `tool` into a
   parent agent's `tools`; the task goes into the called workflow's Chat Input
   and its first Finish value is the tool result. One call at a time; Stop on
-  the caller stops the inner run. A review gate inside ends the call with an
-  error naming the kept session (open it to continue). `ask_user` inside is
-  answered for the agent; permission `ask` inside is denied. Calls inside
+  the caller stops the inner run. When the inner run waits at a review gate
+  or an inner `ask_user`, the call is held: the parent agent gets the
+  question and the exact replies, and continues with `{ call, reply, text }`
+  (it may ask the person first with its own `ask_user`). Permission `ask`
+  inside is denied. Calls inside
   calls work up to 3 deep; a cycle (`a → b → a`) is refused. Usage shows on
   the node's `progress` output. The same node works on a wire: each value on
   `task` is one call; the Finish value comes out on `result` (type kept),
-  the Finish's label on `finish`, and a gate or failure on `error`.
+  the Finish's label on `finish`, and a gate or failure on `error` (no agent
+  on the wire to decide; `ask_user` inside is answered for the agent).
 - **Can:** Build a **decision router** with loop handles: wire several handles
   into one agent's `tools`, one per pre-defined path (distinct names and
   descriptions, one chain each, no shared nodes). The agent's choice of tool is
@@ -535,8 +538,8 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
 <node>.<port> [--text]`), `3` timeout, `4` refused, `130` stopped (Ctrl-C). `ask_user` is answered
   for the agent; permission `ask` is denied unless `--allow <tool>`. Keeps a
   session by default (`--no-session` writes none). An agent calls a workflow
-  with `common-workflow-call` (see Can above). **Cannot yet:** answer an inner gate
-  from the parent, pass files into a called workflow, answer a gate inline
+  with `common-workflow-call` (see Can above). **Cannot yet:** show an inner gate to the
+  person in the caller's composer, pass files into a called workflow, answer a gate inline
   in a terminal.
 
 ### 10a. Recipe — project wiki / knowledge base / memory map

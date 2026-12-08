@@ -7,8 +7,10 @@ status: current
 
 # 57 — Workflow call: run a workflow from the CLI, from a tool, or as a node
 
-**Status:** queued as epic 57 (2026-12-08), not started. Research R1–R6 is
-answered below; implementation follows the [phases](#phases-provisional-after-research). Runs beside
+**Status:** in progress. Phases 1–3 (engine + CLI, tool face, wire face)
+and 4a (the parent agent decides inside) landed 2026-12-08; phase 4b
+(`exposeHitl: true`, the person decides in the caller's composer) is next. Research R1–R6 is
+answered below; see the [phases](#phases-provisional-after-research). Runs beside
 [Live edit](live-edit.md) and [Workflow builder](workflow-builder.md); it is
 not on their critical path.
 
@@ -505,10 +507,21 @@ is also one node with a tool face and wire ports.
    `error` until `exposeHitl` (phase 4). **Workflow call, wire face** on the
    same node: input `task`, outputs
    `result`, `finish`, `error`.
-4. **`exposeHitl`** (R3). `false` first: the parent agent decides at inner
-   review gates and answers inner `ask_user`. Then `true`: inner gates and
-   asks show in the caller's composer (also what a wire call needs to pass a
-   gate).
+4. **`exposeHitl`** (R3).
+    - **4a. The parent agent decides (`false`). Done 2026-12-08** (same
+      NODE.md). Shipped differently: there is no `exposeHitl` setting yet,
+      since `false` is the only mode; the setting comes with 4b. The
+      capability takes `onHold`; a call that goes quiet at a review gate or
+      an inner `ask_user` is held in memory and handed to the node. The agent
+      continues it with `{ call, reply, text? }`, where `call` is a node-local
+      id (`call-1`, …), not the session id, so it also works with
+      `keepSession` off; `reply` is `<node>.<port>` for a gate and `<node>`
+      for a question. A reply that matches nothing keeps the call held. Held
+      calls stop when the parent run ends. The wire face and the CLI are
+      unchanged (gate on `error` / exit `2`; `ask_user` answered for the
+      agent).
+    - **4b. The person decides (`true`).** Inner gates and asks show in the
+      caller's composer (also what a wire call needs to pass a gate).
 
 ## Out of scope
 

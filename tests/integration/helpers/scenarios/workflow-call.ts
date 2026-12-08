@@ -80,10 +80,16 @@ const workflowCallNode = (id: string, workflowId: string) => ({
 	ui: { position: { x: 280, y: 200 }, label: 'Workflow call' },
 });
 
-/** An agent that calls `childId` through a handle once, then answers. */
+/**
+ * An agent that calls `childId` through a handle with each of `calls` in
+ * turn (one tool call per turn), then answers `parent done`.
+ */
 export const agentParent = (
 	workflowId: string,
 	childId: string,
+	calls: readonly Readonly<Record<string, string>>[] = [
+		{ task: 'Do the child task' },
+	],
 ): WorkflowSavePayload =>
 	savePayload(
 		workflowId,
@@ -96,16 +102,11 @@ export const agentParent = (
 				{
 					tokenDelayMs: 0,
 					rolePreset: 'custom',
-					maxIterations: 4,
+					maxIterations: calls.length + 3,
 					scriptedToolTurns: [
-						{
-							toolCalls: [
-								{
-									name: 'child',
-									arguments: { task: 'Do the child task' },
-								},
-							],
-						},
+						...calls.map((args) => ({
+							toolCalls: [{ name: 'child', arguments: args }],
+						})),
 						{ text: 'parent done' },
 					],
 				},
