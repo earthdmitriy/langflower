@@ -1,6 +1,6 @@
 import type { ReactiveNodeDefinition } from '@langflower/node-sdk';
 import {
-	isPortValueTelemetry,
+	isPortTelemetry,
 	type RunId,
 	type RuntimeRunnerEvent,
 	type RuntimeSeedPortValue,
@@ -26,24 +26,47 @@ type InputFrame = {
 	readonly nodeId: string;
 	readonly portId: string;
 	readonly value: unknown;
+	/**
+	 * True when the frame carried a resolved value. False when only a
+	 * `pending` frame was flushed before the process died — the wire was
+	 * live but the value never landed in the log.
+	 */
+	readonly hasValue: boolean;
 };
 
-/** The `in` frames of the work log, newest first. */
+/**
+ * The `in` frames of the work log, newest first.
+ * Includes `pending` frames: a gate whose latest input is a pending `result`
+ * (process killed before the value flushed) is still waiting, and the UI
+ * reads the log the same way. Seeds below still require a resolved value.
+ */
 const inputFrames = (events: readonly RuntimeRunnerEvent[]): InputFrame[] =>
 	events
-		.flatMap((event): InputFrame[] =>
-			isPortValueTelemetry(event) &&
-			event[0] === 'in' &&
-			typeof event[2] === 'string'
-				? [
-						{
-							nodeId: String(event[1]),
-							portId: event[2],
-							value: event[3].value,
-						},
-					]
-				: [],
-		)
+		.flatMap((event): InputFrame[] => {
+			if (
+				!isPortTelemetry(event) ||
+				event[0] !== 'in' ||
+				typeof event[2] !== 'string'
+			) {
+				return [];
+			}
+			const response = event[3];
+			const hasValue = 'value' in response;
+			const hasPending = 'pending' in response;
+			if (!hasValue && !hasPending) {
+				return [];
+			}
+			return [
+				{
+					nodeId: String(event[1]),
+					portId: event[2],
+					value: hasValue
+						? (response as { readonly value: unknown }).value
+						: undefined,
+					hasValue,
+				},
+			];
+		})
 		.reverse();
 
 /**
@@ -61,7 +84,13 @@ const isWaiting = (
 			.filter((config) => config.hitl !== undefined)
 			.map((config) => String(config.portId)),
 	);
-	const latest = frames.find((frame) => frame.nodeId === nodeId);
+	// A pending frame on a HITL port is not a delivered reply — skip it.
+	// A pending frame on a wired port still means the gate is waiting.
+	const latest = frames.find(
+		(frame) =>
+			frame.nodeId === nodeId &&
+			(frame.hasValue || !hitlPorts.has(frame.portId)),
+	);
 	return latest !== undefined && !hitlPorts.has(latest.portId);
 };
 
@@ -119,6 +148,7 @@ export const planParkedRecovery = (
 				typeof input?.portId === 'string'
 					? frames.find(
 							(frame) =>
+								frame.hasValue &&
 								frame.nodeId === node.id &&
 								frame.portId === input.portId,
 						)?.value

@@ -121,4 +121,48 @@ describe('planParkedRecovery', () => {
 			planParkedRecovery(session({}, [log[0]]), resolve, 'ask'),
 		).toBeUndefined();
 	});
+
+	it('recovers a gate whose result frame is still pending (kill before the value flushed)', () => {
+		const pendingResult = [
+			['in', 'chat', 'message', { value: turn }, 0, [], null],
+			['in', 'ask', 'result', { pending: true }, 0, [], null],
+		];
+		const plan = planParkedRecovery(
+			session({}, pendingResult),
+			resolve,
+			'ask',
+		);
+		expect(plan?.runId).toBe('run-1');
+		expect(plan?.seeds).toEqual({
+			chat: [
+				{ portId: 'message', slotIndex: 0, value: turn, silent: true },
+			],
+		});
+	});
+
+	it('seeds chat entries from the last delivered message, not a trailing pending frame', () => {
+		const trailingPending = [
+			...log,
+			['in', 'chat', 'message', { pending: true }, 0, [], null],
+		];
+		expect(
+			planParkedRecovery(session({}, trailingPending), resolve, 'ask')
+				?.seeds,
+		).toEqual({
+			chat: [
+				{ portId: 'message', slotIndex: 0, value: turn, silent: true },
+			],
+		});
+	});
+
+	it('a pending HITL frame is not a reply: the gate still waits', () => {
+		const pendingReply = [
+			...log,
+			['in', 'ask', 'requestChanges', { pending: true }, 0, [], null],
+		];
+		expect(
+			planParkedRecovery(session({}, pendingReply), resolve, 'ask')
+				?.runId,
+		).toBe('run-1');
+	});
 });

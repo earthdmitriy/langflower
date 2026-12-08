@@ -42,6 +42,10 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- Starting a run from the Langflower MCP no longer waits forever when the run
+  cannot start. The server now answers with `runner.start.failed` and the
+  reason; a workflow that starts at a chat input (such as `starter`) says to
+  send its first message with `runner_hitl_event` instead.
 - In new projects, the starter agents compile custom nodes with
   `compile_custom_nodes` instead of running `tsc` themselves, and know that a
   new gate can be added during a run once it is wired to the run.

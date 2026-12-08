@@ -184,7 +184,8 @@ A second gate goes between the first one and the next node. The user can do the 
 on the canvas.
 
 What the runner must learn: **insert a node after an output during a run.** This is
-its own epic: [Runtime live rewiring](runtime-live-rewiring.md), now done.
+its own epic: Runtime live rewiring, landed as epic 55
+(`docs/_archive/DONE/EPICS/55-runtime-live-rewiring.md`).
 
 Landed (2026-12-05) for `edit_workflow`: new nodes and wires during a run go to
 `runner.applyLiveEdit` as one batch, each new node with its run context.
@@ -300,7 +301,10 @@ Found:
   in the skill, with the stale "other new types wait until the run is stopped"
   lines in the skeleton.
 - `runner.start.requested` from the Langflower MCP never started the run; the
-  same prompt from the canvas did.
+  same prompt from the canvas did. Fixed: a plain start skips parts that begin
+  at a chat input, and now answers `runner.start.failed` (`chat-entry`) instead
+  of nothing; start `starter` with `runner_hitl_event` to the chat input. See
+  [BUG-2026-12-06](../../../bugs/BUG-2026-12-06-start-request-refused-silently.md).
 - The chat loop takes an empty reply; the agent ignores it and both then wait.
 - The demo project has no `package.json`, so `npm start` resolves to the
   Langflower monorepo above it. The prompt needs a project with scripts to

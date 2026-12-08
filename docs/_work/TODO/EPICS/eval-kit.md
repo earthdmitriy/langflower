@@ -91,7 +91,7 @@ A number waits on these.
 - Where the verdict comes from: `exact` / `includes`, an Assert on the
   graph, a schema, or a person.
 - Where the token count comes from: **answered** by
-  [LLM usage port](llm-usage-port.md) — each LLM node logs provider usage
+  LLM usage port (landed, epic 56: `docs/_archive/DONE/EPICS/56-llm-usage-port.md`) — each LLM node logs provider usage
   per completion into the session file, `null` when the provider reports
   none. Eval reads that log.
 - How one task enters different graphs: a shared port contract, or an

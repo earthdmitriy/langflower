@@ -222,6 +222,34 @@ describe('createLangflowerToolsRpc', () => {
 		]);
 	});
 
+	it('answers harness.settings.view with { ok, text } for the tool formatter', async () => {
+		const configService = {
+			read: async () => ({}),
+		} as unknown as ServerContext['langflowerConfigService'];
+		const rpc = createLangflowerToolsRpc(
+			createBridge(),
+			new LangflowerSession(),
+			{
+				workflowService,
+				resolveDefinition: () => undefined,
+				customNodeRegistry,
+				projectDir: '/tmp/project',
+				langflowerConfigService: configService,
+			},
+			{
+				workflowSessions: {} as never,
+				autosave: {} as never,
+				stopRun: async () => {},
+			},
+		);
+
+		const result = await rpc('harness.settings.view', {});
+
+		expect(result).toMatchObject({ ok: true });
+		expect(typeof (result as { text: unknown }).text).toBe('string');
+		expect((result as { text: string }).text).toContain('Defaults');
+	});
+
 	it('refuses intents it does not know', async () => {
 		await expect(
 			createRpc(createBridge())('agentTool.connect', {}),

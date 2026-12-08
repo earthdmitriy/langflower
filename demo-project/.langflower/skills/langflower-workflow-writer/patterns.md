@@ -1,8 +1,9 @@
-# Graph patterns: Sub-Agent, Foreman, HITL feedback, review chains, handover, loop handles
+# Graph patterns: Sub-Agent, Foreman, HITL feedback, review chains, handover, loop handles, chat loop, fan-out/fan-in
 
-Companion to `SKILL.md`. Six structural patterns — a specialist handover, an
+Companion to `SKILL.md`. Eight structural patterns — a specialist handover, an
 oversight handle, a human review/revise loop, AI review chains, a foreman-validated
-context handover for long single-agent sessions, and call/return loop handles — plus
+context handover for long single-agent sessions, call/return loop handles, an
+endless chat loop, and fan-out/fan-in with zip join — plus
 a **Combinations** section of concrete pairings. All are **explicit canvas nodes** —
 for control and observability, not hidden work inside a single LLM turn.
 
@@ -477,6 +478,111 @@ looks identical on canvas to a deliberate transfer.
 - `packages/server/skeleton/skills/langflower-helper/SKILL.md` documents the same
   pattern for the helper side (decision router, transfer variations).
 
+## 7. Chat loop (endless conversation — not a review gate)
+
+A `common-chat-loop` keeps an agent in **multi-turn conversation** with the
+operator after each answer. It is **not** a checkpoint that decides whether the
+graph advances.
+
+### Role
+
+**Role: endless revise/steer loop.** The operator Sends text; the agent gets it
+on `feedback` and answers again. There is **no Approve** and **no “next step”
+verdict**. The run ends on Stop. **When:** Chat Input graphs meant to stay
+conversational (helper, builder, research chat). **Where:** agent `response` →
+loop `result`; loop `feedback` → agent `feedback`. Optional `text` out for
+string consumers.
+
+### Wiring
+
+```
+[agent]       ──response──▶  [common-chat-loop]  result
+[chat-loop]   ──feedback──▶  [agent]             feedback
+[chat-loop]   ──text──────▶  optional string consumer
+```
+
+Hidden HITL control `message` (composer Send). No Approve button.
+
+### vs. human review gate (Pattern 3)
+
+|             | Human review gate                | Chat loop                       |
+| ----------- | -------------------------------- | ------------------------------- |
+| Decision    | Should flow go to the next step? | Keep talking / revise endlessly |
+| Advance     | Approve → `response` continues   | None — only Stop ends the run   |
+| Revise      | Request changes → `feedback`     | Send → `feedback`               |
+| Typical use | Phase sign-off                   | Conversational agent session    |
+
+Removing HITL review gates does **not** remove the need for a chat loop on a
+conversational Chat Input graph.
+
+## 8. Fan-out / fan-in (split one task across specialists, zip join)
+
+One task is split among **several agents with different system prompts**, then
+combined with a **zip** node (`common-concat`, `multi: 'zip'`) and passed to the
+next consumer. Each branch works its own angle in parallel; the join waits for
+all branches before continuing.
+
+### Role
+
+**Role: parallel specialists on a limited scope.** Detailed research or review
+where distinct lenses (e.g. correctness / security / UX, or docs / risks /
+alternatives) should run at once and be synthesized together. **Why:** one agent
+mixing lenses dilutes depth; separate prompts keep each specialist focused, and
+zip gives the consumer every result in lockstep. **When:** the user explicitly
+confirms this pattern is required — do not invent it by default. **Where:** a
+drawn fan-out from one source into several agents, each `response` into a zip
+slot, zip `output` → next consumer (or `taskResult`).
+
+### Wiring
+
+```text
+[source]  ──value/response──▶  Agent A.userPrompt   (system prompt: lens A)
+          ──value/response──▶  Agent B.userPrompt   (system prompt: lens B)
+          ──value/response──▶  Agent C.userPrompt   (system prompt: lens C)
+
+Agent A.response ──▶ [common-concat multi:'zip'] part (slot 0)
+Agent B.response ──▶ same zip                      part@1
+Agent C.response ──▶ same zip                      part@2
+
+zip.output ──▶ next consumer / handle.taskResult
+```
+
+- Use **`common-concat` with `multi: 'zip'`** — lockstep join. **Not**
+  `common-merge` (fastest branch wins; drops the others).
+- Give each agent a **distinct system prompt** for its lens; share the same task
+  text on `userPrompt` unless a lens needs a rewritten brief.
+- Wire every branch into a **separate slot** of the zip port so all results are
+  collected. Leave the trailing empty slot unwired.
+
+### Inside a loop handle
+
+The whole block can sit between `task` and `taskResult`:
+
+```text
+handle.tool ──▶ caller.tools
+handle.task ──▶ fan-out across many agents
+each agent.response ──▶ zip (common-concat)
+zip.output ──▶ handle.taskResult
+```
+
+The caller gets one combined tool result after all specialists finish.
+
+### Limits
+
+- **No loops inside the fan-out / fan-in block.** Do not wire critique/HITL/chat
+  feedback loops onto the parallel agents inside this pattern — syncing agent
+  states across branches is hard. Put revise loops **outside** the block (on the
+  consumer or around the handle), not on the specialists mid-fan.
+- **Do not use until the user confirms it is required.** Ask first; prefer a
+  single agent or serial sub-agents when confirmation is absent.
+- Typical use case: **detailed research / review on a limited scope**.
+
+### Reference samples
+
+- `.langflower/workflows/research-fanout.json` — static Docs / Risks /
+  Alternatives agents start together and merge back (synthesizer). Prefer zip
+  when the consumer must see every branch, not fastest-won merge.
+
 ## Combinations
 
 Patterns compose in one workflow — they control different things (what work runs,
@@ -501,3 +607,6 @@ each chain. Concrete pairings:
 - **Loop handle containing gates** (Pattern 6 + Pattern 3/4): a drawn chain between
   `task` and `taskResult` may include critique or HITL gates, so the agent's
   pipeline is self-screening.
+- **Loop handle containing fan-out/fan-in** (Pattern 6 + Pattern 8): `task` →
+  parallel specialists → zip → `taskResult`. No loops on the specialists inside
+  the block; only after user confirmation.

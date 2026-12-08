@@ -5,10 +5,14 @@ covers: []
 status: current
 ---
 
-# Specification: LLM usage port and session-logged consumption
+# 56 — LLM usage port and session-logged consumption
 
-**Status:** implemented in the working tree, not yet closed out. Prerequisite
-for [Eval kit](eval-kit.md).
+**Status:** landed (epic 56), commit `e6e6b7d`. Current behaviour:
+[LLM_NODES](../../../reference/LLM_NODES.md) and
+[SESSIONS](../../../reference/SESSIONS.md). Prerequisite for
+[Eval kit](../../../_work/TODO/EPICS/eval-kit.md). The two calls it does not
+record yet are the task
+[LLM usage for compaction and cut-off streams](../../../_work/TODO/TASKS/llm-usage-unrecorded-calls.md).
 
 **As built, differing from the text below:**
 
@@ -41,7 +45,7 @@ for [Eval kit](eval-kit.md).
   optional cached / reasoning tokens, visible port with feed role `none`,
   persisted in the workflow session file via node state, unit tests only.
 - **External Context:** None (no Jira / Confluence / Figma MCP used). Source
-  docs: [eval-kit](eval-kit.md) (open question "where the token count comes
+  docs: [eval-kit](../../../_work/TODO/EPICS/eval-kit.md) (open question "where the token count comes
   from"), [SESSIONS](../../../reference/SESSIONS.md),
   [LLM_NODES](../../../reference/LLM_NODES.md).
 
@@ -323,7 +327,7 @@ Not applicable (Manual is unchecked).
 - [ ] Close-out gate: `npm run format`, then `npm run typecheck` **and**
       `npm run test` (or full `verify`); `dead-code` then `check-exports`.
 
-## Open questions (resolve before scheduling)
+## Open questions (as of scheduling; answered in As built)
 
 1. **Run attribution.** The session accumulates across runs, and the record has
    no run id or timestamp. Eval needs a per-run cost. Options: add

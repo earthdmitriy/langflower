@@ -5,15 +5,15 @@ covers: []
 status: current
 ---
 
-# Runtime live rewiring — add nodes and wires to a running graph
+# 55 — Runtime live rewiring: add nodes and wires to a running graph
 
-**Status:** done: steps 1–4. `RuntimeRunner.applyLiveEdit` adds nodes and wires
+**Status:** landed (epic 55): steps 1–4. `RuntimeRunner.applyLiveEdit` adds nodes and wires
 to an active run; proven by
 [runtime-live-edit.test.ts](../../../../packages/runtime/src/runtime-live-edit.test.ts)
 and [live-gate.workflow.test.ts](../../../../packages/runtime/src/testing/workflows/live-gate.workflow.test.ts).
 The server calls it for edits during a run (Live edit 1d). Learning tests:
 [learn-live-rewire.test.ts](../../../../packages/runtime/src/testing/learn-live-rewire.test.ts).
-Split out of [Live edit](live-edit.md) phase 1d, which needs it: a hard gate is a
+Split out of [Live edit](../../../_work/TODO/EPICS/live-edit.md) phase 1d, which needs it: a hard gate is a
 node inserted after an agent's `response` while the run goes on.
 
 **Scope:** `@langflower/runtime` only. The server, the bridge and the canvas
@@ -146,7 +146,7 @@ last value.
    removed again simply never ends the run. The server refuses removing a node
    with an open ask-user or permission question. An added agent that removes
    itself through its own tool call is not guarded. A node added during a run
-   joins it only through a wire to the run ([Live edit § Phase 2](live-edit.md#phase-2--edits-that-do-not-touch-the-running-part)).
+   joins it only through a wire to the run ([Live edit § Phase 2](../../../_work/TODO/EPICS/live-edit.md#phase-2--edits-that-do-not-touch-the-running-part)).
 6. Answered: the transaction restores side removals on a refusal and unwires
    them on success.
 7. Answered: the server sends one batch per change. Agent tool wires carry

@@ -153,8 +153,8 @@ There is no separate `viewport.snapshot` event — pan/zoom reconnects from
 | `editor.paletteVisible.requested`                       | `wire-editor-handlers`            | session + config persist                                                          | `editor.paletteVisible.snapshot`                                                  |
 | `editor.settings.requested`                             | `wire-editor-handlers`            | session settings chrome                                                           | `editor.settings.snapshot`                                                        |
 | `editor.selectNode.requested`                           | `wire-editor-handlers`            | `buildSelectedNodePayload`                                                        | `editor.settings.snapshot` (if closing) + `editor.nodeSelected`                   |
-| `runner.start.requested`                                | `wire-runner-handlers`            | `runner.start`                                                                    | `runner.started` (broadcast) + live                                               |
-| `runner.startNode.requested`                            | `wire-runner-handlers`            | `runner.startNode`                                                                | `runner.startNode.started` (broadcast)                                            |
+| `runner.start.requested`                                | `wire-runner-handlers`            | `runner.start`                                                                    | `runner.started` (broadcast) + live, or `runner.start.failed` (unicast)           |
+| `runner.startNode.requested`                            | `wire-runner-handlers`            | `runner.startNode`                                                                | `runner.startNode.started` (broadcast) or `runner.start.failed` (unicast)         |
 | `runner.interrupt.requested`                            | `wire-runner-handlers`            | `runner.interrupt`                                                                | `runner.interrupted` (broadcast)                                                  |
 | `runner.hitl.event`                                     | `wire-runner-handlers`            | `pushIntoInput`                                                                   | runtime events (+ cold-start `started`)                                           |
 | `runner.permission.reply`                               | `wire-runner-handlers`            | `permissionAsks.reply`                                                            | (ask cleared)                                                                     |
@@ -169,8 +169,10 @@ There is no separate `viewport.snapshot` event — pan/zoom reconnects from
 
 Lifecycle gate (`runner.started` / `startNode.started` / `interrupted` /
 `resume.started`) uses **`bridgeEmit`** so every open tab updates Run/Stop.
-`runner.resume.failed` and `workflow.load.failed` stay **`clientEmit`**
-(error to the requester).
+`runner.resume.failed`, `runner.start.failed` and `workflow.load.failed` stay
+**`clientEmit`** (error to the requester). `runner.start.failed` carries
+`busy`, `session`, `chat-entry` (every part starts at a chat input; start it
+with `runner.hitl.event` instead) or `missing-node`.
 
 Exception — agent activation (`activate-workflow-switch.ts`, scheduled from
 the Langflower Tools RPC `workflow.activate` case after the tool result

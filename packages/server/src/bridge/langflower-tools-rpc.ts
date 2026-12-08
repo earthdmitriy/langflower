@@ -305,11 +305,16 @@ export const createLangflowerToolsRpc = (
 			case 'node.try':
 				return tryNode(context, body);
 			case 'harness.settings.view':
-				return formatHarnessSettings(
-					viewHarnessSettings(
-						await context.langflowerConfigService.read(),
+				// The tool side formats { ok, text }; a bare string would be
+				// reported as "Unexpected result".
+				return {
+					ok: true,
+					text: formatHarnessSettings(
+						viewHarnessSettings(
+							await context.langflowerConfigService.read(),
+						),
 					),
-				);
+				};
 			default:
 				throw new Error(
 					`Langflower Tools does not allow intent: ${intent}`,

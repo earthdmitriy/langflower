@@ -1,5 +1,5 @@
 import type { RunId, RuntimeFeedRole } from '@langflower/runtime';
-import { isPortTelemetry, isPortValueTelemetry } from '@langflower/runtime';
+import { isPortTelemetry } from '@langflower/runtime';
 import type { ExecutionFeedSnapshotPayload } from '@langflower/shared/types/langflower-bootstrap';
 import type {
 	PaletteConfigPayload,
@@ -232,14 +232,21 @@ const computeHitlFromEvents = (
 			continue;
 		}
 		if (
-			!isPortValueTelemetry(event) ||
+			!isPortTelemetry(event) ||
 			event[0] !== 'in' ||
 			typeof event[2] !== 'string'
 		) {
 			continue;
 		}
+		const response = event[3];
+		// Accept both value-bearing and pending frames. A pending `in` on
+		// a non-HITL port means the wire went live but the value never
+		// landed (process killed before flush) — the gate is still waiting.
+		if (!('value' in response) && !('pending' in response)) {
+			continue;
+		}
 		const [, nodeId, portId] = event;
-		const value = event[3].value;
+		const value = 'value' in response ? response.value : undefined;
 		const def = definitionForNode(paletteByType, nodeTypeById, nodeId);
 		if (def === undefined) {
 			continue;
@@ -253,7 +260,11 @@ const computeHitlFromEvents = (
 			continue;
 		}
 		if (hitlReplyReceived(def, portId)) {
-			awaiting = steerAwaiting(awaiting, String(nodeId), 'close');
+			// A reply closes the await only when its value was delivered.
+			// A pending HITL frame is not an answer.
+			if ('value' in response) {
+				awaiting = steerAwaiting(awaiting, String(nodeId), 'close');
+			}
 		} else if (nonHitlInputReceived(def, String(nodeId), portId)) {
 			awaiting = steerAwaiting(awaiting, String(nodeId), 'open');
 		}

@@ -72,12 +72,15 @@ export const applyNodeHitlFrame = (
 	if (
 		portDir !== 'in' ||
 		typeof portId !== 'string' ||
-		!('value' in response)
+		(!('value' in response) && !('pending' in response))
 	) {
 		return state;
 	}
 
-	const steer = steerControlHitlTransition(portId, response.value);
+	const hasValue = 'value' in response;
+	const steer = hasValue
+		? steerControlHitlTransition(portId, response.value)
+		: 'ignore';
 	if (steer === 'open' || steer === 'close') {
 		return {
 			awaiting: applySteerTransition(state.awaiting, steer),
@@ -88,7 +91,11 @@ export const applyNodeHitlFrame = (
 		return state;
 	}
 	if (hitlReplyReceived(def, portId)) {
-		return { awaiting: false, runId: effectiveRunId };
+		// A pending HITL frame is not a delivered reply.
+		if (hasValue) {
+			return { awaiting: false, runId: effectiveRunId };
+		}
+		return state;
 	}
 	if (nonHitlInputReceived(def, nodeId, portId)) {
 		return { awaiting: true, runId: effectiveRunId };

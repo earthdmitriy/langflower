@@ -137,6 +137,13 @@ races `runner.resume.started` vs `runner.resume.failed`. Resume payload is
 `{ "pointId": "<uuid>" }` on the bound workflow session. Refusal codes are
 `POINT_STALE`, `NO_SESSION`, `BUSY`, `CORRUPT`, `UNSUPPORTED_VALUE`, and
 `NOT_FOUND`. There is no checkpoint snapshot or checkpoint-discard tool.
+`runner_start_requested` and `runner_startNode_requested` race
+`runner.start.failed` (`busy`, `session`, `chat-entry`, `missing-node`).
+A plain start skips every part of the workflow that begins at a chat input
+(for example `starter`'s Ask), so a workflow made only of such parts is
+refused with `chat-entry`. Start it by sending the first message with
+`runner_hitl_event` to that chat input's `message` port: while idle, that push
+starts the chat input's part and emits `runner.started`.
 `workflowSession.*` actions wait on `workflowSession.current.snapshot`
 (delete waits on `workflowSession.list.snapshot`) and race
 `workflowSession.action.failed` (`RUN_ACTIVE`, `DIRTY_WORKFLOW`,
@@ -150,20 +157,22 @@ tab may also start runs — otherwise the wait cannot filter. Bus-wide
 
 ### Common actions
 
-| Tool                               | Payload sketch                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------ |
-| `workflow_list_requested`          | `{ "payload": {} }`                                                      |
-| `workflow_load_requested`          | `{ "payload": { "workflowId": "fake-llm" } }`                            |
-| `workflowSession_create_requested` | `{ "payload": {} }`                                                      |
-| `workflowSession_select_requested` | `{ "payload": { "sessionId": "<uuid>" } }`                               |
-| `runner_start_requested`           | `{ "payload": [] }`                                                      |
-| `runner_interrupt_requested`       | `{ "payload": "cancel" }`                                                |
-| `runner_hitl_event`                | `{ "payload": { "nodeId": "…", "portId": "approve", "payload": true } }` |
-| `runner_permission_reply`          | `{ "payload": { "runId", "askId", "decision": "allow" \| "deny" } }`     |
-| `runner_askUser_reply`             | `{ "payload": { "runId", "askId", "text" } }`                            |
+| Tool                               | Payload sketch                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- |
+| `workflow_list_requested`          | `{ "payload": {} }`                                                                           |
+| `workflow_load_requested`          | `{ "payload": { "workflowId": "fake-llm" } }`                                                 |
+| `workflowSession_create_requested` | `{ "payload": {} }`                                                                           |
+| `workflowSession_select_requested` | `{ "payload": { "sessionId": "<uuid>" } }`                                                    |
+| `runner_start_requested`           | `{ "payload": [] }`                                                                           |
+| `runner_interrupt_requested`       | `{ "payload": "cancel" }`                                                                     |
+| `runner_hitl_event`                | `{ "payload": { "nodeId": "…", "portId": "approve", "payload": true } }`                      |
+| Chat input, first message          | `runner_hitl_event` `{ "payload": { "nodeId": "ask", "portId": "message", "payload": "…" } }` |
+| `runner_permission_reply`          | `{ "payload": { "runId", "askId", "decision": "allow" \| "deny" } }`                          |
+| `runner_askUser_reply`             | `{ "payload": { "runId", "askId", "text" } }`                                                 |
 
 HITL port ids depend on the node (e.g. review gate: `approve`,
-`requestChanges`). Discover node ids from `workflow.current.snapshot` or the
+`requestChanges`). The pushed value goes in the inner `payload` field; a
+`value` field is ignored and pushes an empty message. Discover node ids from `workflow.current.snapshot` or the
 feed.
 
 ---
@@ -174,6 +183,7 @@ feed.
 1. ensure_connected
 2. wait_event { event: "workflow.current.snapshot", mode: "latest" }
 3. runner_start_requested { payload: [] }
+   # chat-input workflows: runner_hitl_event { payload: { nodeId, portId: "message", payload: "…" } }
 4. get_execution_feed_tail { limit: 40 }   # poll until HITL / done
 5. runner_hitl_event { payload: { nodeId, portId, payload } }
 6. get_execution_feed_tail / wait_event runner.snapshot

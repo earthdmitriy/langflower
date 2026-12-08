@@ -12,9 +12,9 @@ Queued implementation plans. **Completed** plans live under
 
 | Area                    | Location                                                            |
 | ----------------------- | ------------------------------------------------------------------- |
-| **Active epics**        | [TODO/EPICS](EPICS/README.md) (none queued; **00–54** landed)       |
+| **Active epics**        | [TODO/EPICS](EPICS/README.md) (none queued; **00–56** landed)       |
 | **Tasks**               | [TODO/TASKS](TASKS/README.md) (none queued)                         |
-| Epics 00–54 (landed)    | [DONE/EPICS](../../_archive/DONE/EPICS/README.md)                   |
+| Epics 00–56 (landed)    | [DONE/EPICS](../../_archive/DONE/EPICS/README.md)                   |
 | LLM phases 1–6 (landed) | [DONE/LLM-NODES](../../_archive/DONE/LLM-NODES/llm-nodes-README.md) |
 | Canvas UI (landed)      | [DONE/UI](../../_archive/DONE/UI/README.md)                         |
 

@@ -23,7 +23,7 @@ import {
 /**
  * Learning tests for live rewiring: what happens today when a running graph
  * gets a new node or wire. They pin current behaviour, not a design. See
- * docs/_work/TODO/EPICS/runtime-live-rewiring.md.
+ * docs/_archive/DONE/EPICS/55-runtime-live-rewiring.md.
  */
 
 const id = (value: string): NodeId => value as NodeId;

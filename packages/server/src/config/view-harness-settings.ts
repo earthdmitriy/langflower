@@ -211,7 +211,7 @@ export const viewHarnessSettings = (
 		providers,
 		mcpServers,
 		...(config.permission !== undefined
-			? { permission: config.permission as Record<string, unknown> }
+			? { permission: config.permission }
 			: {}),
 		...(config.harness !== undefined ? { harness: config.harness } : {}),
 		skills,

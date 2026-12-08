@@ -17,6 +17,15 @@ When the user asks for a new workflow (not an edit of an existing one), run
 this sequence in order. Do not draft or write any graph before step 8 is
 confirmed by the user.
 
+**Light path for fully-specified micro-graphs.** If the user (or an upstream
+task brief) already specifies the complete graph — exact nodes, wiring, and
+values, e.g. "chat input → preview → finish" — steps 1–9 collapse: no project
+discovery, no shape questions, no hint nodes are required. Still do steps
+10–12 in miniature: verify types/ports with `describe_node_types`, author with
+`edit_workflow` / `edit_node`, verify with `read_workflow` / `read_node`, and
+report. Use the full sequence for any pipeline with agents, gates, loops, or
+design freedom left to you.
+
 1. **Discover the project shape** — the land (monorepo? package layout?),
    techs used, libs, where documentation lives.
 2. **Find available CLI tools** — commands and local CLIs that can be
@@ -46,6 +55,24 @@ confirmed by the user.
     - **Project commands exposed as tools** — tests, format, git diff.
     - A **QA / reviewer agent** — a single reviewer, or a fan-out / fan-in
       of agents each looking for specific things.
+    - **Fan-out / fan-in (Pattern 8)** — only if the user **explicitly confirms
+      it is required**. Split one task across agents with different system
+      prompts → zip (`common-concat`) → consumer; may sit inside a loop handle.
+      **No loops inside the block.** Do not draw it by default.
+      7b. **Gate vocabulary (mandatory clarification)** — map every “gate” the user
+      names onto the glossary below. If they said only “review gate” or “gate”,
+      **ask which kind they mean** (hard / AI verdict / human HITL). Do not guess.
+      Also record whether they want a **chat loop** (endless conversation) — see
+      _Chat loop ≠ human review gate_.
+      7c. **HITL coverage (default: loops, not one-shot)** — unless the user
+      **explicitly** says **one-shot** (or “no human loops” / “fully automatic”):
+    - put a **human review gate over each phase** (plan, implement, final
+      deliverable — one per phase boundary the shape has), and
+    - put a **human review gate (or chat loop) over the entire workflow** before
+      Finish.
+      “Without review gate” alone does **not** authorize dropping HITL or a chat
+      loop. If they truly want one-shot, log that constraint **verbatim** in the
+      Intent hint and omit the gates deliberately.
 8. **Draft the shape in chat** — stages, gates, loops, and a concrete tool
    inventory per agent — and ask the user to confirm. Do not write files yet.
    For each agent name which **builtin** tools (`read`, `glob`, `grep`, `edit`,
@@ -83,10 +110,23 @@ confirmed by the user.
     wired; otherwise write the JSON directly**:
     - `edit_workflow` — build/patch the topology (nodes + edges) of the
       target workflow. This is the primary authoring call.
-    - `edit_node` — sets a node's **label, settings (prompt, model, tool
-      permissions) and input-port values** — not arbitrary JSON `params`.
+    - `edit_node` — sets a node's **label, settings and input-port values** —
+      not arbitrary JSON `params`.
       (Its inputSchema is `workflow`, `node`, `label`, `settings`, `inputs`;
       `settings` are inspector settings, not the raw `params` field.)
+      **Settings vs inputs — do not mix them up:** prompts are **input
+      ports**: `systemPrompt`, `userPrompt`, and other port values go in
+      `inputs`. **Settings** are inspector controls: `providerId`, `model`,
+      `rolePreset`, tool permissions, session-context flags. Passing
+      `systemPrompt` under `settings` is rejected. When unsure, `read_node`
+      lists both groups with their real names.
+      **The `workflow` argument** (on `edit_workflow`, `read_workflow`,
+      `read_node`, `edit_node`) is either a **plain string** — the workflow
+      id/name, or `"current"` for the open one — or the object
+      `{ "create": "Name" }` to create a new workflow. Example:
+      `edit_workflow { workflow: "test-echo", edits: [...] }`. Do not wrap an
+      existing id/name in an object (`{ workflow: { name: "test-echo" } }`
+      is wrong).
       **Fallback:** where a node's `params` cannot be set through the tools
       (e.g. a complex custom-node rule/config shape such as a `review-gate.ts`
       seed), write/edit the JSON file directly.
@@ -109,15 +149,46 @@ confirmed by the user.
     **Intent hint** node and check every claimed fix or completion against
     it — do not claim a requirement met because it is not in the hint.
 13. **Ask the user: "Should you switch to the new workflow?"**
-14. **If yes — the user opens it; the agent cannot switch workflows.** The
-    `common-langflower-tools` pack (`list_workflows`, `read_workflow`,
-    `edit_workflow`, …) has **no load/activate intent** — `edit_workflow`
-    edits an open workflow or writes another workflow to its file, but never
-    makes one open. So: verify the written file with `read_workflow` (and
-    `try_node` / `describe_node_types` for the new nodes), then tell the user
-    to open/switch to the new workflow in the topbar (and Save if a load
-    repair ran — see _When drafting_ step 5). Do not imply the agent can
-    perform the switch; doing so would require a new bus intent + tool.
+14. **If yes — switch with `activate_workflow`, never silently.** The
+    `common-langflower-tools` pack includes **`activate_workflow`**, which
+    opens a workflow in the editor with a fresh session. It **stops the
+    current run immediately**, so it must be your **last act**: first verify
+    the written file with `read_workflow` (and `try_node` /
+    `describe_node_types` for new nodes), explain to the user what you built
+    and get explicit consent (`ask_user`), then prefill the new workflow's
+    Chat Input `inputs.message` with `edit_node` so the next agent starts
+    with context, and only then call `activate_workflow`. It refuses when
+    the open workflow has unsaved non-session edits — ask the user to save
+    or discard first. If you do not have the tool, tell the user to
+    open/switch in the topbar (and Save if a load repair ran — see _When
+    drafting_ step 5).
+
+## Gate glossary (say which one you mean)
+
+Users say “gate” loosely. Map the word to a node class **before** drafting. If
+the user said only “review gate” / “gate”, **ask which kind they mean** — do not
+guess from context alone.
+
+| Term                           | Who decides                     | Node(s)                                             | Role                                                                                                                                                                              |
+| ------------------------------ | ------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hard gate**                  | Machine only — no human, no LLM | custom `defineReactiveNode` (seed `review-gate.ts`) | Verdict from tools (format / build / test exit codes). Fail → `fail` text back to the agent; pass → `ok` continues the graph.                                                     |
+| **AI verdict gate** (LLM gate) | An LLM                          | `common-review`, `common-critique`                  | Model accepts (`response`) or sends revision notes (`feedback`). **Not** a human approval.                                                                                        |
+| **Human review gate (HITL)**   | A person                        | `common-hitl-review-gate`                           | **Decides whether the flow advances to the next step**: Approve → `response` continues; Request changes → `feedback` back into the agent. A phase checkpoint, not a conversation. |
+| **Chat loop**                  | A person, continuously          | `common-chat-loop`                                  | **Endless multi-turn conversation** with the agent: Send → agent `feedback` → new turn. **No Approve / no “go to next step” verdict.** The run ends on Stop.                      |
+
+### Chat loop ≠ human review gate
+
+- **Human review gate** — decide **should the flow go to the next step?**
+  Approve advances; Request changes revises. One checkpoint per phase (or the
+  whole workflow).
+- **Chat loop** — **endless** revise / steer conversation after an agent
+  answer. There is no advance verdict; the operator keeps talking until they
+  Stop the run.
+
+A graph may have both. **“No review gate” does not mean “no chat loop.”** A
+Chat Input workflow that is supposed to stay conversational still needs
+`common-chat-loop` (agent `response` → `result`, `feedback` → agent `feedback`)
+even when every HITL review gate was removed on purpose.
 
 ## Honesty (do not invent)
 
@@ -137,8 +208,11 @@ confirmed by the user.
   Unknown values silently become `custom`.
 - Recompile is opt-in: wire `common-langflower-tools` `tools` → agent
   `tools`. Do **not** add that pack to every agent unless the user wants
-  `compile_custom_nodes`. It also has `arrange_canvas`, `list_workflows`,
-  `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node` and `try_node`. With them, edit
+  `compile_custom_nodes`. Its full tool inventory: `compile_custom_nodes`,
+  `arrange_canvas`, `list_workflows`, `read_workflow`, `describe_node_types`,
+  `edit_workflow`, `read_node`, `edit_node`, `try_node`, and
+  `activate_workflow` (open a workflow with a fresh session — stops the run,
+  consent first; see step 14). With them, edit
   workflows through `edit_workflow` (topology) and `edit_node` (settings and
   input values) instead of writing JSON. Do not invent
   other editor tools.
@@ -167,26 +241,26 @@ Schema: `.langflower/schemas/workflow.schema.json`. Samples:
 
 ## Ports you must get right
 
-| Node type                               | Key ports                                                                                                                                                                                                                                                                              |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `common-chat-input`                     | out `message` (no wireable in)                                                                                                                                                                                                                                                         |
-| `common-openai-llm` / `common-fake-llm` | in `userPrompt`, `systemPrompt`, `feedback`, `tools`; out `response`, `toolLog`, …                                                                                                                                                                                                     |
-| `common-mcp-stdio` / `common-mcp-http`  | out **`tools`** — wire into an agent `tools` port (not a separate `mcp` port). MCP http in **`headers`**: JSON object/string; `{lf_secrets:ID}` / `{env:VAR}` OK                                                                                                                       |
-| `common-tool-collection`                | in **`tools`** (multi combine) → out **`tools`** — optional hub; duplicate `toolId` last-wins. Direct pack → agent still OK                                                                                                                                                            |
-| `common-tool-invoke`                    | in **`tools`** (single) + **`toolId`** (string) + **`args`** (json, blank default) → out **`result`**. Graph-side `invoke`; unknown id / bad JSON → port error. Empty inventory stays inactive.                                                                                        |
-| `common-tool-inspect`                   | in **`tools`** (single) + **`toolId`** (string, empty = all) → out **`text`** — copy-paste dump + `inputSchema`. Preview (`common-preview`) is separate: in **`input`** (dynamic) → out **`output`** (same value) and **`text`** (formatted string).                                   |
-| `common-hitl-review-gate`               | in `result` + HITL controls `approve` (boolean) and `requestChanges` (string \| user-turn) — composer-driven, typically left unwired; out `response`, `feedback` (no `preview`)                                                                                                        |
-| `common-chat-loop`                      | in `result`; hidden HITL `message` (Send); out **`feedback`** (→ agent `feedback`) and **`text`** (same reply as a plain string, for string consumers). No Approve; run ends on Stop                                                                                                   |
-| `common-merge`                          | in/out **`value`** only (not `step` / `output`)                                                                                                                                                                                                                                        |
-| `common-router`                         | Independent identity passthrough channels (`ch` / `ch@1` / …); extra slots grow as edges are added so many wires stay short. Canvas tidying / fan-out — not a branch decision.                                                                                                         |
-| `common-preview`                        | in **`input`** (dynamic, accepts any wire incl. `tool-handle`) → out **`output`** (same value) and **`text`** (formatted string). Canonical debug node; shows the value on canvas and in the work log.                                                                                 |
-| `common-review`                         | in `task`, `result`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                      |
-| `common-critique`                       | in `assignment`, `packet`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                |
-| `common-foreman`                        | in `systemPrompt`, `tools`, `steerControl`, `foreman` inventory; out **`foreman`** (handle wire → target agents' `foreman` input), `reasoning`, `draftResponse`, `response`                                                                                                            |
-| `common-sub-agent`                      | out **`subagent-registration`** (one specialist handle) → parent `tools`; in `systemPrompt`, `tools`                                                                                                                                                                                   |
-| `common-finish`                         | in `value`                                                                                                                                                                                                                                                                             |
-| `common-string`                         | in/out `value`                                                                                                                                                                                                                                                                         |
-| `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper / Writer already wired). Not ambient. Also gives the workflow tools (`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`) and `try_node`. |
+| Node type                               | Key ports                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `common-chat-input`                     | out `message` (no wireable in)                                                                                                                                                                                                                                                                                                                                            |
+| `common-openai-llm` / `common-fake-llm` | in `userPrompt`, `systemPrompt`, `feedback`, `tools`; out `response`, `toolLog`, …                                                                                                                                                                                                                                                                                        |
+| `common-mcp-stdio` / `common-mcp-http`  | out **`tools`** — wire into an agent `tools` port (not a separate `mcp` port). MCP http in **`headers`**: JSON object/string; `{lf_secrets:ID}` / `{env:VAR}` OK                                                                                                                                                                                                          |
+| `common-tool-collection`                | in **`tools`** (multi combine) → out **`tools`** — optional hub; duplicate `toolId` last-wins. Direct pack → agent still OK                                                                                                                                                                                                                                               |
+| `common-tool-invoke`                    | in **`tools`** (single) + **`toolId`** (string) + **`args`** (json, blank default) → out **`result`**. Graph-side `invoke`; unknown id / bad JSON → port error. Empty inventory stays inactive.                                                                                                                                                                           |
+| `common-tool-inspect`                   | in **`tools`** (single) + **`toolId`** (string, empty = all) → out **`text`** — copy-paste dump + `inputSchema`. Preview (`common-preview`) is separate: in **`input`** (dynamic) → out **`output`** (same value) and **`text`** (formatted string).                                                                                                                      |
+| `common-hitl-review-gate`               | in `result` + HITL controls `approve` (boolean) and `requestChanges` (string \| user-turn) — composer-driven, typically left unwired; out `response`, `feedback` (no `preview`)                                                                                                                                                                                           |
+| `common-chat-loop`                      | in `result`; hidden HITL `message` (Send); out **`feedback`** (→ agent `feedback`) and **`text`** (same reply as a plain string, for string consumers). No Approve; run ends on Stop                                                                                                                                                                                      |
+| `common-merge`                          | in/out **`value`** only (not `step` / `output`)                                                                                                                                                                                                                                                                                                                           |
+| `common-router`                         | Independent identity passthrough channels (`ch` / `ch@1` / …); extra slots grow as edges are added so many wires stay short. Canvas tidying / fan-out — not a branch decision.                                                                                                                                                                                            |
+| `common-preview`                        | in **`input`** (dynamic, accepts any wire incl. `tool-handle`) → out **`output`** (same value) and **`text`** (formatted string). Canonical debug node; shows the value on canvas and in the work log. **Convention:** wire **`output`** for value passthrough (e.g. → Finish `value`); use **`text`** only for genuine string consumers. Be consistent across the graph. |
+| `common-review`                         | in `task`, `result`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                                                                                                         |
+| `common-critique`                       | in `assignment`, `packet`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                                                                                                   |
+| `common-foreman`                        | in `systemPrompt`, `tools`, `steerControl`, `foreman` inventory; out **`foreman`** (handle wire → target agents' `foreman` input), `reasoning`, `draftResponse`, `response`                                                                                                                                                                                               |
+| `common-sub-agent`                      | out **`subagent-registration`** (one specialist handle) → parent `tools`; in `systemPrompt`, `tools`                                                                                                                                                                                                                                                                      |
+| `common-finish`                         | in `value`                                                                                                                                                                                                                                                                                                                                                                |
+| `common-string`                         | in/out `value`                                                                                                                                                                                                                                                                                                                                                            |
+| `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper / Writer already wired). Not ambient. Also gives `arrange_canvas`, the workflow tools (`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node`), `try_node`, and `activate_workflow`.                  |
 
 ## Intentional session context
 
@@ -271,9 +345,11 @@ graph the first time.
   (`subagent-registration` → parent `tools`), **Foreman** (`foreman` handle
   wire), **HITL feedback** (`common-hitl-review-gate` loops),
   **Critique / Red Team / Reviewer** verdict nodes, **Context handover**
-  (long single-agent session, foreman-validated brief), and **Loop handle**
+  (long single-agent session, foreman-validated brief), **Loop handle**
   (`common-loop-handle` call/return boundary: parent agent calls a drawn
-  chain as a tool) — plus a **Combinations** section covering concrete
+  chain as a tool), **Chat loop** (endless conversation, not a review gate),
+  and **Fan-out/fan-in** (split across specialists → zip join; user must
+  confirm; no loops inside the block) — plus a **Combinations** section covering concrete
   pairings (e.g. Red Team + HITL gate, Foreman on any agent). Each pattern
   opens with a **Role** section: what role it plays, why it is needed, when
   to use it, and where it sits in the graph.
@@ -305,18 +381,42 @@ write is not a draft.
 
 Before finalizing a workflow graph, verify:
 
+- **HITL coverage unless one-shot** — if the user did not explicitly say
+  one-shot / no human loops: a human review gate (or chat loop) over **each
+  phase** and over the **entire workflow** before Finish. “Without review
+  gate” alone is not permission to drop HITL or `common-chat-loop`.
+- **Chat Input conversational graph keeps a chat loop** — if the source was
+  Chat Input and the user still wants multi-turn conversation, wire
+  `common-chat-loop` (`response` → `result`, `feedback` → agent `feedback`)
+  even when HITL review gates were removed on purpose.
+- **Gate words disambiguated** — every “gate” in the Intent hint is tagged
+  hard / AI verdict / human HITL; ambiguous “review gate” was clarified with
+  the user, not guessed.
 - **Every loop or phase change belongs to one of the patterns** in
   [`patterns.md`](./patterns.md) (Sub-Agent, Foreman, HITL feedback,
-  Critique / Red Team / Reviewer, Context handover, Loop handle). If a
+  Critique / Red Team / Reviewer, Context handover, Loop handle, Chat loop,
+  Fan-out/fan-in). If a
   loop or phase transition does not match any pattern, redraw it using a
   pattern — do not improvise bespoke wiring.
+- **Fan-out/fan-in only after user confirmation** — if Pattern 8 is used, the
+  Intent hint records that the user confirmed it; zip join (`common-concat`),
+  distinct system prompts per branch, and **no loops inside the block**.
 - **No empty system prompt allowed** — every LLM / agent node must carry a
-  non-empty, meaningful `systemPrompt`. An empty or whitespace-only prompt is
+  non-empty, meaningful `systemPrompt` (an **input**, set via `edit_node`
+  `inputs`, not `settings`). An empty or whitespace-only prompt is
   invalid; write one before saving.
-- **Both hint nodes present and accurate** — the workflow carries an Intent
-  hint (the user's logged answers and constraints) and a Design hint (the
-  desired shape), and every claim about the finished graph was checked
-  against the Intent hint, not against memory.
+- **Provider/model set or explicitly flagged** — every real LLM node
+  (`common-openai-llm`, Review, Critique) has `providerId` and `model` set in
+  `settings` (allowed values come from `read_node`). If the user has not
+  picked one, do not guess silently: either ask, or leave it unset and state
+  in the summary that the workflow is **not runnable** until a provider/model
+  is chosen, listing the configured options.
+- **Both hint nodes present and accurate** — full-sequence workflows carry
+  an Intent hint (the user's logged answers and constraints) and a Design hint
+  (the desired shape), and every claim about the finished graph was checked
+  against the Intent hint, not against memory. Light-path micro-graphs (see
+  the escape hatch at the top of _Authoring_) are exempt from hint nodes and
+  from the HITL-coverage rule — the task brief is their contract.
 - **No stale file references** — every path mentioned in a system prompt,
   hint node, or workflow file exists on disk. Verify with `glob` / `read`
   before saving; a prompt pointing at a non-seeded sample (e.g. a workflow
@@ -335,8 +435,11 @@ A message with no tool call is the final result Helper will treat as done.
 Plain text does not write or compile files.
 
 - **Prefer the Langflower tools** (`edit_workflow`, `edit_node`) for workflow
-  authoring when the pack is wired; NEVER fall back to `write` / `edit` / `create`
-  under `.langflower/workflows/`.
+  authoring when the pack is wired. Direct `write` / `edit` / `create` under
+  `.langflower/workflows/` is a **fallback only** — when the pack is not
+  wired, or for node shapes the tools cannot express (complex custom-node
+  `params`). This is the same rule as step 11 and _When drafting_; when you
+  use the fallback, say so in the summary.
 - After writing or editing `.langflower/nodes/` files, call
   `compile_custom_nodes` with no arguments. Quote status from that tool result.
 - The closing summary lists only paths and compile status that appear in tool
