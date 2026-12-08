@@ -69,6 +69,8 @@ other workflow, the same one `langflower run` runs
 - **No person inside.** Inner `ask_user` is answered with "No person is
   available in this run. Decide yourself and state what you assumed."
   Inner permission `ask` is denied. Langflower Tools are not available inside.
+  An inner agent that pauses for Steer or Resume (out of retries) fails the
+  call: no one can steer or resume it.
 - **One call at a time.** Calls from both faces queue in call order, like
   Loop handle.
 - **Wire failures are routed.** A wire call that does not finish emits only

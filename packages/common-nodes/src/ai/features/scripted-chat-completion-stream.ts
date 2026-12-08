@@ -39,6 +39,8 @@ export const DEFAULT_SCRIPTED_USAGE: LlmUsageCounts = {
 export type ScriptedTurn = (
 	| { readonly toolCalls: readonly ScriptedToolCall[] }
 	| { readonly text: string }
+	/** The provider fails this turn with this message. */
+	| { readonly error: string }
 ) & { readonly usage?: LlmUsageCounts };
 
 const parseScriptedUsage = (value: unknown): LlmUsageCounts | undefined => {
@@ -105,6 +107,10 @@ export const parseScriptedTurns = (
 		if (typeof record.text === 'string') {
 			turns.push({ text: record.text, ...usageField(record.usage) });
 		}
+
+		if (typeof record.error === 'string') {
+			turns.push({ error: record.error });
+		}
 	}
 
 	return turns.length > 0 ? turns : undefined;
@@ -126,6 +132,10 @@ export const createScriptedFactory = (
 		return Promise.resolve(
 			(async function* () {
 				const usage = turn.usage ?? DEFAULT_SCRIPTED_USAGE;
+
+				if ('error' in turn) {
+					throw new Error(turn.error);
+				}
 
 				if ('toolCalls' in turn) {
 					const calls = turn.toolCalls.map((call, callIndex) => ({

@@ -33,6 +33,7 @@
 | `packages/runtime/src/runtime-runner.ts`                        | `docs/bugs/BUG-2026-12-05-live-branch-drops-first-value.md`                        |
 | `packages/server/src/**`                                        | `docs/architecture/ARCHITECTURE.md`                                                |
 | `packages/server/src/bridge/wire-runner-handlers.ts`            | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
+| `packages/server/src/workflow-call/**`                          | `docs/bugs/BUG-2026-12-08-workflow-call-hangs-on-suspended-agent.md`               |
 | `packages/server/src/workflow-call/**`                          | `docs/reference/WORKFLOW_CALL.md`                                                  |
 | `packages/server/src/workflow-sessions/**`                      | `docs/reference/SESSIONS.md`                                                       |
 | `packages/shared/src/langflower-config/**`                      | `docs/reference/CONFIG.md`                                                         |

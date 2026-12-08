@@ -1,8 +1,7 @@
 /**
  * One edit of an `edit_workflow` batch, as the agent sends it: topology only.
- * Settings and input values change with `edit_node`. Nodes are named by id, by
- * label, or by the `ref` of a node added earlier in the same batch. Wire ends
- * are `"node.port"`.
+ * Settings and input values change with `edit_node`. Nodes are named by id or
+ * by label; an added node's `ref` is its id. Wire ends are `"node.port"`.
  */
 export type WorkflowEdit =
 	| {

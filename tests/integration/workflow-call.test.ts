@@ -65,6 +65,12 @@ describe('workflow call (headless engine behind `langflower run`)', () => {
 		await writeWorkflowDocument(projectDir, agentReviewFinish());
 		await writeWorkflowDocument(
 			projectDir,
+			agentToFinish('call-suspend', [
+				{ error: 'Cannot compact history: scripted failure' },
+			]),
+		);
+		await writeWorkflowDocument(
+			projectDir,
 			agentToFinish('call-ask', [
 				{
 					toolCalls: [
@@ -203,6 +209,17 @@ describe('workflow call (headless engine behind `langflower run`)', () => {
 		expect(allowed.denied).toBeUndefined();
 		expect(await exists(path.join(projectDir, 'out.md'))).toBe(true);
 	}, 40_000);
+
+	it('fails when an agent pauses for Steer or Resume, since no one can give them', async () => {
+		const startedAt = Date.now();
+		const outcome = await call('call-suspend');
+
+		expect(outcome.status).toBe('failed');
+		expect(outcome.result).toMatch(
+			/^agent: ⚠ .*Cannot compact history: scripted failure.*Paused for Steer or Resume\.$/,
+		);
+		expect(Date.now() - startedAt).toBeLessThan(10_000);
+	}, 30_000);
 
 	it('refuses an unknown workflow, a workflow with no Finish, and a reply without a session', async () => {
 		const unknown = await call('nope');

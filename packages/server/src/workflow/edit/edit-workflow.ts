@@ -55,14 +55,32 @@ export type ResolvedWorkflow =
 const sameName = (left: string, right: string): boolean =>
 	left.trim().toLowerCase() === right.trim().toLowerCase();
 
+/**
+ * The `workflow` argument as the agent meant it. Some tool-call clients send
+ * the `{ "create": "Name" }` object as a JSON string; read it as the object.
+ */
+export const workflowArgument = (workflow: unknown): unknown => {
+	if (typeof workflow !== 'string' || !workflow.trim().startsWith('{')) {
+		return workflow;
+	}
+
+	try {
+		const parsed: unknown = JSON.parse(workflow);
+		return isRecord(parsed) ? parsed : workflow;
+	} catch {
+		return workflow;
+	}
+};
+
 /** `"current"` (or nothing), an id or name, or `{ create: name }`. */
 export const resolveWorkflow = async (
 	deps: WorkflowToolDeps,
-	workflow: unknown,
+	argument: unknown,
 ): Promise<
 	| { readonly ok: true; readonly workflow: ResolvedWorkflow }
 	| { readonly ok: false; readonly message: string }
 > => {
+	const workflow = workflowArgument(argument);
 	const open = deps.session.activeWorkflow;
 	const listed: readonly WorkflowListEntry[] =
 		await deps.workflowService.list();

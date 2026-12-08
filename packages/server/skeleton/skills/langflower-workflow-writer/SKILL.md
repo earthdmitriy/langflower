@@ -163,6 +163,101 @@ design freedom left to you.
     open/switch in the topbar (and Save if a load repair ran — see _When
     drafting_ step 5).
 
+## Langflower tools — exact call shapes
+
+Copy these shapes. Most failed authoring runs fail here, not in the design.
+
+**Create a workflow and its topology in one call.** `workflow` is a JSON
+**object** `{ "create": "<name>" }` — not a string that contains JSON. The new
+workflow's id is the name's slug (`eval-notes` → `eval-notes`); when the user
+gave a name, use it as is.
+
+```json
+{
+	"workflow": { "create": "eval-notes" },
+	"edits": [
+		{
+			"op": "addNode",
+			"ref": "ask",
+			"type": "common-chat-input",
+			"label": "Ask"
+		},
+		{
+			"op": "addNode",
+			"ref": "agent",
+			"type": "common-openai-llm",
+			"label": "Writer"
+		},
+		{
+			"op": "addNode",
+			"ref": "done",
+			"type": "common-finish",
+			"label": "Done"
+		},
+		{ "op": "addWire", "from": "ask.message", "to": "agent.userPrompt" },
+		{ "op": "addWire", "from": "agent.response", "to": "done.value" }
+	]
+}
+```
+
+- `addNode` needs **`ref`**, `type` and a **`label`**. Nothing else:
+  settings and input values go through `edit_node` afterwards.
+- The **`ref` becomes the node's id** (letters, digits, `-`, `_`). Pick short
+  readable refs (`planner`, `plan-gate`) and name the node by that ref in
+  every later call and wire.
+- Wire ends are `"<ref>.<portId>"`: `from` is an output, `to` an input. Get
+  port ids from `describe_node_types` first.
+- Later calls name the workflow by id, as a plain string:
+  `"workflow": "eval-notes"`.
+
+**Set prompts and settings** — one `edit_node` per node, **always with
+`workflow`** (without it the tool edits the open workflow, which may be the
+one you are running in):
+
+```json
+{
+	"workflow": "eval-notes",
+	"node": "agent",
+	"inputs": { "systemPrompt": "You write release notes from …" },
+	"settings": { "rolePreset": "custom" }
+}
+```
+
+`systemPrompt`, `userPrompt` and hint `note` are **inputs**; `providerId`,
+`model`, `rolePreset`, `toolPermissions` are **settings**.
+
+**When a call returns `{ ok: false }`.** Nothing changed. Read the reasons
+line by line, fix exactly those fields, and send the corrected call. Never
+resend the same arguments. If you cannot tell what is wrong, call
+`read_workflow` / `describe_node_types` and look. Do **not** switch to
+writing or patching the JSON file because a tool call failed: a hand-written
+file breaks easily and the tools would have told you what was wrong. If you
+did write a file, `read_workflow` must list it; "No workflow …" after a
+write means your file is not valid JSON or not at
+`.langflower/workflows/<id>.json` — fix it before you report.
+
+## From the request to nodes
+
+Map the user's words to nodes before you draw anything:
+
+| The user says                                                     | Node                                                                                                                |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| "I paste / describe / type …" (the start)                         | `common-chat-input` → first agent's `userPrompt`                                                                    |
+| "I approve / reject / sign off / send it back" (a person decides) | `common-hitl-review-gate`: `response` → next stage, `feedback` → the agent that should redo the work                |
+| "I keep chatting / talk to it until I stop"                       | `common-chat-loop` (agent `response` → `result`, `feedback` → agent `feedback`, `text` → Finish). Not a review gate |
+| "a second model checks / argues with / attacks / red-teams …"     | `common-critique` (`assignment` + `packet`; `feedback` → author's `feedback`, `response` → next stage)              |
+| "another model reviews the result against the task"               | `common-review` (`task` + `result`)                                                                                 |
+| "tests / typecheck / build must pass" (no opinion)                | a **hard gate** custom node (`lf-review-gate` or `my-review-gate` if compiled — check with `describe_node_types`)   |
+| "… is the result" / the run ends                                  | `common-finish`. **Every graph has one**, also a chat-loop graph (`chat-loop.text` → Finish)                        |
+| "go back to whoever wrote the code / to planning"                 | the gate's `feedback` → that agent's `feedback`                                                                     |
+
+Wire `common-langflower-tools` only into agents that must edit workflows or
+compile nodes. A product agent (planner, coder, reviewer) does not get it.
+
+**No person in the run.** When the request or the system prompt says no one
+can answer, do not ask and do not wait: take the most literal reading of the
+request, and log each decision in the Intent hint.
+
 ## Gate glossary (say which one you mean)
 
 Users say “gate” loosely. Map the word to a node class **before** drafting. If

@@ -91,6 +91,10 @@ longer than it (a slow first token) while a gate waits can be cut off.
   (`asks`).
 - **Permission `ask`** is denied unless the tool is in `--allow`. Denials are
   listed (`denied`).
+- **An agent that pauses for Steer or Resume** (its retries ran out, or a
+  provider failure that retrying cannot fix) ends the call as `failed`, with
+  the pause text as the result: no one can steer or resume it. A Foreman's
+  pause does not end the call.
 - **Langflower tools** (`workflow.*` bus intents) are not available: there
   is no bus in a headless call.
 

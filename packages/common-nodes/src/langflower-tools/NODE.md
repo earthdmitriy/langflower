@@ -37,10 +37,12 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   options), output ports and settings (default, options the project resolves);
   `parts` picks some of `description` / `inputs` / `outputs` / `settings`.
 - `edit_workflow({ workflow?, edits })` — `workflow` is `"current"` (default), an
-  id or name, or `{ "create": "Name" }`. `edits` are topology only: `addNode`
-  (`ref`, `type`, `label?`, `position?`) / `removeNode` / `addWire` /
-  `removeWire`; nodes are named by id, label, or the
-  `ref` of a node added earlier in the batch, wire ends as `"node.port"`. Every
+  id or name, or `{ "create": "Name" }` (also accepted as that JSON in a
+  string: some tool-call clients send objects that way). `edits` are topology
+  only: `addNode` (`ref`, `type`, `label?`, `position?`) / `removeNode` /
+  `addWire` / `removeWire`. The `ref` becomes the new node's id (letters,
+  digits, `-`, `_`; not an id already used), so later calls name the node the
+  same way; nodes are named by id or label, wire ends as `"node.port"`. Every
   edit is checked on a scratch copy first; if one fails, nothing changes and
   each failure has its reason. A workflow that is not open is written to its
   file (arranged when nodes came or went). The open workflow changes through

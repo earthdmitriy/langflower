@@ -171,6 +171,7 @@ Copy for each new bug. The field list also lives in
 | 2026-12-05 | [ESLint skipped most packages](BUG-2026-12-05-eslint-skipped-most-packages.md)                                             | docs         | unguarded-tooling-config         | yes      |
 | 2026-12-05 | [A branch added during a run drops its...](BUG-2026-12-05-live-branch-drops-first-value.md)                                | runtime      | lifecycle                        | yes      |
 | 2026-12-06 | [A refused start request gives no answer](BUG-2026-12-06-start-request-refused-silently.md)                                | server       | contract                         | yes      |
+| 2026-12-08 | [workflow call hangs when an agent pau...](BUG-2026-12-08-workflow-call-hangs-on-suspended-agent.md)                       | server       | lifecycle                        | yes      |
 
 ## By flaw
 
@@ -660,6 +661,7 @@ Copy for each new bug. The field list also lives in
 - 2026-12-02 Pause pressed while a tool runs is lost
 - 2026-12-04 A tool disconnected during a run stay...
 - 2026-12-05 A branch added during a run drops its...
+- 2026-12-08 workflow call hangs when an agent pau...
 
 ### state-ownership
 

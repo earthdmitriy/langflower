@@ -176,6 +176,15 @@ describe('editWorkflow', () => {
 		expect((await saved('fresh-flow'))?.graph.nodes).toHaveLength(1);
 	});
 
+	it('reads { create } sent as a JSON string', async () => {
+		const result = await editWorkflow(deps, {
+			workflow: '{"create": "String flow"}',
+			edits: [{ op: 'addNode', ref: 'a', type: 'common-string' }],
+		});
+
+		expect(result.text).toContain('Created "String flow" (string-flow)');
+	});
+
 	it('lists the workflows when the name is unknown', async () => {
 		const result = await editWorkflow(deps, {
 			workflow: 'Missing',

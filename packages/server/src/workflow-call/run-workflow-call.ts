@@ -8,7 +8,11 @@ import {
 	type WorkflowCallOutcome,
 	type WorkflowCallStarted,
 } from '@langflower/node-sdk';
-import { foldLlmUsage, isLlmUsageRecord } from '@langflower/node-sdk/llm';
+import {
+	foldLlmUsage,
+	isLlmRecoveryNotice,
+	isLlmUsageRecord,
+} from '@langflower/node-sdk/llm';
 import {
 	isPortErrorTelemetry,
 	isPortValueTelemetry,
@@ -330,6 +334,10 @@ export const callWorkflow = async (
 	const denied: WorkflowCallDenial[] = [];
 	let finish: WorkflowCallFinish | undefined;
 	let firstError: string | undefined;
+	// An agent that ran out of retries waits for Steer or Resume. No person
+	// can give either in a call, so it ends the call. A Foreman's pause does
+	// not: the Foreman lets the agent go on.
+	let suspended: string | undefined;
 	let lastEventAt = Date.now();
 	let settle: (() => void) | undefined;
 	const settled = new Promise<void>((resolve) => {
@@ -366,6 +374,16 @@ export const callWorkflow = async (
 						finishLabels.get(String(event[1])) ?? String(event[1]),
 					value: event[3].value,
 				};
+			}
+			if (
+				suspended === undefined &&
+				isPortValueTelemetry(event) &&
+				event[0] === 'out' &&
+				isLlmRecoveryNotice(event[3].value) &&
+				event[3].value.code === 'suspended' &&
+				event[3].value.pausedBy === undefined
+			) {
+				suspended = `${String(event[1])}: ${event[3].value.text}`;
 			}
 			if (firstError === undefined && isPortErrorTelemetry(event)) {
 				firstError = `${String(event[1])}.${event[2]}: ${errorText(event[3].error)}`;
@@ -473,43 +491,47 @@ export const callWorkflow = async (
 	let gates: readonly WaitingReviewGate[] = [];
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const abort = { listener: (): void => undefined };
-	const ended = await new Promise<'done' | 'gates' | 'timeout' | 'stopped'>(
-		(resolve) => {
-			void settled.then(() => {
-				resolve('done');
-			});
-			abort.listener = () => {
-				resolve('stopped');
-			};
-			if (request.signal?.aborted === true) {
-				resolve('stopped');
+	const ended = await new Promise<
+		'done' | 'gates' | 'suspended' | 'timeout' | 'stopped'
+	>((resolve) => {
+		void settled.then(() => {
+			resolve('done');
+		});
+		abort.listener = () => {
+			resolve('stopped');
+		};
+		if (request.signal?.aborted === true) {
+			resolve('stopped');
+		}
+		request.signal?.addEventListener('abort', abort.listener, {
+			once: true,
+		});
+		timer = setInterval(() => {
+			if (elapsed() >= request.timeoutMs) {
+				resolve('timeout');
+				return;
 			}
-			request.signal?.addEventListener('abort', abort.listener, {
-				once: true,
-			});
-			timer = setInterval(() => {
-				if (elapsed() >= request.timeoutMs) {
-					resolve('timeout');
-					return;
-				}
-				if (Date.now() - lastEventAt < quietMs) {
-					return;
-				}
-				gates = waitingReviewGates(
-					session.runtime.runner.eventLog,
-					workflow,
-					context.resolveDefinition,
-				);
-				if (gates.length > 0) {
-					resolve('gates');
-				}
-			}, 100);
-		},
-	);
+			if (Date.now() - lastEventAt < quietMs) {
+				return;
+			}
+			if (suspended !== undefined) {
+				resolve('suspended');
+				return;
+			}
+			gates = waitingReviewGates(
+				session.runtime.runner.eventLog,
+				workflow,
+				context.resolveDefinition,
+			);
+			if (gates.length > 0) {
+				resolve('gates');
+			}
+		}, 100);
+	});
 	clearInterval(timer);
 	request.signal?.removeEventListener('abort', abort.listener);
 
-	if (ended === 'timeout' || ended === 'stopped') {
+	if (ended === 'timeout' || ended === 'stopped' || ended === 'suspended') {
 		session.runtime.runner.interrupt('cancel');
 	}
 	await close();
@@ -554,7 +576,8 @@ export const callWorkflow = async (
 	}
 	return {
 		status: 'failed',
-		result: firstError ?? 'The run ended without a Finish value.',
+		result:
+			suspended ?? firstError ?? 'The run ended without a Finish value.',
 		...shared,
 	};
 };

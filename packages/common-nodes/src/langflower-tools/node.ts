@@ -136,10 +136,10 @@ const EDIT_ITEM_SCHEMA = {
 	type: 'object',
 	description: [
 		'One edit. Fields by op:',
-		'- addNode: ref (name for later edits in this batch), type, label?, position? { x, y }',
+		'- addNode: ref (the new node id: letters, digits, - and _), type, label?, position? { x, y }',
 		'- removeNode: node',
 		'- addWire / removeWire: from "node.port" (an output), to "node.port" (an input)',
-		'A node is its id, its label, or the ref of a node added earlier in the batch.',
+		'A node is its id (a ref you gave is its id) or its label.',
 	].join('\n'),
 	properties: {
 		op: {

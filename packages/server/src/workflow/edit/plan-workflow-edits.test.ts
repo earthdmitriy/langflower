@@ -107,9 +107,9 @@ describe('planWorkflowEdits', () => {
 
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		const added = result.graph.nodes.find(
-			(item) => item.type === 'common-string' && item.id !== 'text',
-		);
+		// The ref is the node id, so later calls can name it the same way.
+		const added = result.graph.nodes.find((item) => item.id === 'more');
+		expect(added?.type).toBe('common-string');
 		expect(added?.ui.position.x).toBeGreaterThan(600);
 		expect(result.graph.edges).toEqual([
 			expect.objectContaining({
@@ -121,6 +121,20 @@ describe('planWorkflowEdits', () => {
 			'removeWire',
 			'addNode',
 			'addWire',
+		]);
+	});
+
+	it('refuses a ref that is taken or does not read as an id', () => {
+		expect(
+			errorsOf(
+				plan([
+					{ op: 'addNode', ref: 'text', type: 'common-string' },
+					{ op: 'addNode', ref: 'my node.x', type: 'common-string' },
+				]),
+			),
+		).toEqual([
+			'edits[0]: ref "text" is already used. Give each new node its own ref.',
+			'edits[1]: ref "my node.x" becomes the node id; use letters, digits, "-" and "_" only.',
 		]);
 	});
 

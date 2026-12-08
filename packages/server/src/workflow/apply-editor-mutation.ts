@@ -687,8 +687,10 @@ export const applySessionGraphEdit = (
 export const buildPersistedNode = (
 	definition: ReactiveNodeDefinition,
 	payload: EditorAddNodeRequestedPayload,
+	/** A readable id the caller chose (an `edit_workflow` ref); else a UUID. */
+	id: string = crypto.randomUUID(),
 ): WorkflowNodePersisted => ({
-	id: crypto.randomUUID(),
+	id,
 	type: payload.type,
 	params: {
 		...defaultParamsFromDefinition(definition),

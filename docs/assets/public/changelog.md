@@ -61,6 +61,15 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- **Writing workflows with an agent is more reliable.** `edit_workflow` now
+  accepts `{ "create": "Name" }` when a model sends it as text, which some
+  models always do. A node added with `edit_workflow` takes its `ref` as its
+  id, so the agent can name it the same way later instead of copying a long
+  generated id.
+- **A called workflow no longer hangs when its agent gives up.** When an agent
+  inside `langflower run` or a Workflow call node runs out of retries and
+  pauses for Steer or Resume, the call now fails with that message: no one is
+  there to resume it.
 - Two Langflower processes starting a session of the same workflow at the
   same moment no longer write the same `YYYY-MM-DD #N` session file; the
   second one takes the next number.

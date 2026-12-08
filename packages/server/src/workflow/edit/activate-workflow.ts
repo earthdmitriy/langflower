@@ -1,4 +1,8 @@
-import { resolveWorkflow, type WorkflowToolDeps } from './edit-workflow.js';
+import {
+	resolveWorkflow,
+	workflowArgument,
+	type WorkflowToolDeps,
+} from './edit-workflow.js';
 
 export type ActivateWorkflowPlan =
 	| {
@@ -22,8 +26,9 @@ export type ActivateWorkflowPlan =
  */
 export const planWorkflowActivation = async (
 	deps: WorkflowToolDeps,
-	workflow: unknown,
+	argument: unknown,
 ): Promise<ActivateWorkflowPlan> => {
+	const workflow = workflowArgument(argument);
 	if (
 		typeof workflow === 'object' &&
 		workflow !== null &&

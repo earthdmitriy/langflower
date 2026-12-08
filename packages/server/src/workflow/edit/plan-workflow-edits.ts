@@ -47,6 +47,8 @@ export type EditPlan =
 
 const NEW_NODE_GAP_X = 320;
 const NEW_NODE_GAP_Y = 160;
+/** An `addNode` ref becomes the node id, so it must read cleanly in "node.port". */
+const NODE_REF = /^[A-Za-z0-9_-]+$/;
 
 const titleOf = (node: WorkflowNodePersisted): string =>
 	node.ui.label?.trim() || node.id;
@@ -204,6 +206,13 @@ export const planWorkflowEdits = (options: {
 	const plan = (edit: WorkflowEdit, at: string): void => {
 		switch (edit.op) {
 			case 'addNode': {
+				if (!NODE_REF.test(edit.ref)) {
+					errors.push(
+						`${at}: ref "${edit.ref}" becomes the node id; use letters, digits, "-" and "_" only.`,
+					);
+					return;
+				}
+
 				if (refs.has(edit.ref) || nodes.has(edit.ref)) {
 					errors.push(
 						`${at}: ref "${edit.ref}" is already used. Give each new node its own ref.`,
@@ -228,7 +237,11 @@ export const planWorkflowEdits = (options: {
 					position: edit.position ?? newPosition(),
 					...(edit.label !== undefined ? { label: edit.label } : {}),
 				};
-				const persisted = buildPersistedNode(definition, payload);
+				const persisted = buildPersistedNode(
+					definition,
+					payload,
+					edit.ref,
+				);
 				const runtimeNode = materializeRuntimeNode(
 					persisted,
 					resolveDefinition,
@@ -249,7 +262,7 @@ export const planWorkflowEdits = (options: {
 					op: 'addNode',
 					nodeId: persisted.id,
 					ref: edit.ref,
-					summary: `added ${titleOf(persisted)} (${edit.type}) as "${edit.ref}"${running ? ' (live now)' : ''}`,
+					summary: `added ${titleOf(persisted)} (${edit.type}), id "${edit.ref}"${running ? ' (live now)' : ''}`,
 				});
 				return;
 			}
