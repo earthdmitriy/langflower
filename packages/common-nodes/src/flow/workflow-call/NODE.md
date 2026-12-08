@@ -15,10 +15,17 @@ status: current
 
 ## Summary
 
-Call another **saved workflow** of the project as a tool (epic 57, tool face).
-A parent agent calls the `tool` output with a task. The task goes into the
-called workflow's Chat Input, the workflow runs in its own runtime and
-session, and the first value that reaches its Finish node is the tool result.
+Call another **saved workflow** of the project (epic 57). Two faces on one
+node and one queue:
+
+- **Tool face:** a parent agent calls the `tool` output with a task; the
+  Finish value is the tool result (text).
+- **Wire face:** each value on the `task` input is one call; the Finish
+  value comes out on `result` as is, the Finish that fired on `finish`, and
+  a failure on `error`.
+
+Either way the task goes into the called workflow's Chat Input and the
+workflow runs in its own runtime and session.
 
 Loop handle runs a chain drawn on **this** canvas; Workflow call runs a whole
 other workflow, the same one `langflower run` runs
@@ -26,12 +33,13 @@ other workflow, the same one `langflower run` runs
 
 ## Inputs
 
-| Port          | Type    | Notes                                                                                                    |
-| ------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| `workflowId`  | string  | The workflow to call: its file name in `.langflower/workflows/`. Blank: every call returns an error.     |
-| `name`        | string  | The tool name the parent sees; `toolId` is a slug of it. Default `Workflow call`.                        |
-| `description` | string  | Tells the parent what the workflow does and what to put in `task`. Blank uses a generic line.            |
-| `keepSession` | boolean | Default on: each call is a session of the called workflow, which can be opened. Off: nothing is written. |
+| Port          | Type                | Notes                                                                                                                                                            |
+| ------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflowId`  | string              | The workflow to call: its file name in `.langflower/workflows/`. Blank: every call returns an error.                                                             |
+| `name`        | string              | The tool name the parent sees; `toolId` is a slug of it. Default `Workflow call`.                                                                                |
+| `description` | string              | Tells the parent what the workflow does and what to put in `task`. Blank uses a generic line.                                                                    |
+| `keepSession` | boolean             | Default on: each call is a session of the called workflow, which can be opened. Off: nothing is written.                                                         |
+| `task`        | string \| user-turn | Wire face. Each value is one call, the same value again included. Never gates start; blank is no call. Only the text of a `user-turn` is passed (files are not). |
 
 ## Outputs
 
@@ -39,6 +47,9 @@ other workflow, the same one `langflower run` runs
 | ---------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `tool`     | `tool-handle` | One `ToolHandle`, `longRunning`. `inputSchema` is `{ task: string }` and nothing else.                               |
 | `progress` | string        | Feed role `progress`: one line when a call starts (with its session label), one when it ends (status, time, tokens). |
+| `result`   | any           | Wire face: the Finish value of a call that finished, with its type kept (feed role `result`).                        |
+| `finish`   | string        | Wire face: which Finish fired, its label (else its node id). Route on it when the workflow has several.              |
+| `error`    | string        | Wire face: the `Error:` line of a call that did not finish (gate, failure, refusal, stop, no `workflowId`).          |
 
 ## Runtime rules
 
@@ -58,7 +69,11 @@ other workflow, the same one `langflower run` runs
 - **No person inside.** Inner `ask_user` is answered with "No person is
   available in this run. Decide yourself and state what you assumed."
   Inner permission `ask` is denied. Langflower Tools are not available inside.
-- **One call at a time.** Calls queue in call order, like Loop handle.
+- **One call at a time.** Calls from both faces queue in call order, like
+  Loop handle.
+- **Wire failures are routed.** A wire call that does not finish emits only
+  on `error`; one that finishes emits on `result` and `finish`. Asks and
+  denials inside are not reported on the wire (they are in the session).
 - **No timeout.** A call ends with a Finish value, a gate, a failure, or Stop.
   Stop on the caller interrupts the inner run, which keeps what it wrote.
 - **Calls inside calls.** The called workflow may hold its own Workflow call.
@@ -73,10 +88,14 @@ other workflow, the same one `langflower run` runs
 Goal (Chat Input) ──► Lead.userPrompt
 Lead.tools ◄── Workflow call.tool   (workflowId: kb-rag)
 Lead.response ──► Finish
+
+Goal (Chat Input).message ──► Workflow call.task   (workflowId: kb-rag)
+Workflow call.result ──► Finish
+Workflow call.error  ──► Preview
 ```
 
 ## Not supported yet
 
-Wire ports (`task` in, `result` / `finish` / `error` out), answering an inner
-gate from the parent (`exposeHitl`), and continuing a kept session from the
-parent. See epic 57 (`docs/_work/TODO/EPICS/57-workflow-call.md`).
+Answering an inner gate from the parent or showing it to the person
+(`exposeHitl`), passing files of a `user-turn`, and continuing a kept session
+from the parent. See epic 57 (`docs/_work/TODO/EPICS/57-workflow-call.md`).

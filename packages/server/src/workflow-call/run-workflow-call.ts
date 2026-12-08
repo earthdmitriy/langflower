@@ -4,6 +4,7 @@ import {
 	type CapabilityWorkflowCall,
 	type WaitingReviewGate,
 	type WorkflowCallDenial,
+	type WorkflowCallFinish,
 	type WorkflowCallOutcome,
 	type WorkflowCallStarted,
 } from '@langflower/node-sdk';
@@ -319,15 +320,15 @@ export const callWorkflow = async (
 		};
 	}
 
-	const finishIds = new Set(
+	const finishLabels = new Map(
 		loaded.document.graph.nodes
 			.filter((node) => node.type === FINISH_TYPE)
-			.map((node) => node.id),
+			.map((node) => [node.id, node.ui.label ?? node.id] as const),
 	);
 	const nodeStates = new Map<string, unknown>();
 	const asks: string[] = [];
 	const denied: WorkflowCallDenial[] = [];
-	let finish: { readonly value: unknown } | undefined;
+	let finish: WorkflowCallFinish | undefined;
 	let firstError: string | undefined;
 	let lastEventAt = Date.now();
 	let settle: (() => void) | undefined;
@@ -357,9 +358,14 @@ export const callWorkflow = async (
 				isPortValueTelemetry(event) &&
 				event[0] === 'out' &&
 				event[2] === FINISH_VALUE_PORT_ID &&
-				finishIds.has(String(event[1]))
+				finishLabels.has(String(event[1]))
 			) {
-				finish = { value: event[3].value };
+				finish = {
+					nodeId: String(event[1]),
+					label:
+						finishLabels.get(String(event[1])) ?? String(event[1]),
+					value: event[3].value,
+				};
 			}
 			if (firstError === undefined && isPortErrorTelemetry(event)) {
 				firstError = `${String(event[1])}.${event[2]}: ${errorText(event[3].error)}`;
@@ -509,7 +515,7 @@ export const callWorkflow = async (
 	await close();
 
 	const shared = {
-		...(finish !== undefined ? { finish: finish.value } : {}),
+		...(finish !== undefined ? { finish } : {}),
 		...(sessionId !== undefined ? { sessionId } : {}),
 		...(sessionLabel !== undefined ? { sessionLabel } : {}),
 		...(asks.length > 0 ? { asks } : {}),

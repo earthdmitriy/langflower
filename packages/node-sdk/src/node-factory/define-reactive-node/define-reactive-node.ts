@@ -296,6 +296,7 @@ export type {
 	ReviewGateReply,
 	WaitingReviewGate,
 	WorkflowCallDenial,
+	WorkflowCallFinish,
 	WorkflowCallOutcome,
 	WorkflowCallStarted,
 	WorkflowCallStatus,

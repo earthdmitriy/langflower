@@ -11,7 +11,9 @@ describe('toPaletteDefinition / PaletteService', () => {
 
 		expect(json).not.toContain('currentObservers');
 		expect(json).not.toContain('"inferTypeFrom"');
-		expect(json.length).toBeLessThan(100_000);
+		// A budget, not a correctness bound: raise it when real nodes grow the
+		// palette (110 kB since the Workflow call wire face, epic 57).
+		expect(json.length).toBeLessThan(110_000);
 	});
 
 	it('strips residual inferTypeFrom from port metas', () => {

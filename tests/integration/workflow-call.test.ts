@@ -17,6 +17,7 @@ import {
 	agentReviewFinish,
 	agentToFinish,
 	slowChild,
+	wireParent,
 } from './helpers/scenarios/workflow-call.js';
 import {
 	chatInputNode,
@@ -344,6 +345,104 @@ describe('workflow call node (tool face)', () => {
 
 		expect(outcome.status).toBe('stopped');
 		// Well before the child's 5 s delay would have ended.
+		expect(Date.now() - stoppedAt).toBeLessThan(3000);
+	}, 30_000);
+});
+
+describe('workflow call node (wire face)', () => {
+	let projectDir: string;
+	const call = (
+		workflowId: string,
+		overrides: Partial<WorkflowCallRequest> = {},
+	) =>
+		runWorkflowCall({
+			projectDir,
+			workflowId,
+			input: { kind: 'task', text: 'Do the task' },
+			keepSession: true,
+			allowTools: [],
+			timeoutMs: 20_000,
+			quietMs: 300,
+			...overrides,
+		});
+
+	beforeAll(async () => {
+		projectDir = await createTempProject();
+		await writeWorkflowDocument(
+			projectDir,
+			agentToFinish('child', [{ text: 'child answer' }]),
+		);
+		await writeWorkflowDocument(projectDir, agentReviewFinish());
+		await writeWorkflowDocument(projectDir, slowChild());
+		await writeWorkflowDocument(
+			projectDir,
+			wireParent('result-parent', 'child', 'result'),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			wireParent('finish-parent', 'child', 'finish'),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			wireParent('gate-parent', 'call-review', 'error'),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			wireParent('slow-parent', 'slow-child', 'result'),
+		);
+	});
+
+	afterAll(async () => {
+		await removeTempProject(projectDir);
+	});
+
+	it('puts the called workflow’s Finish value on `result`', async () => {
+		const outcome = await call('result-parent');
+
+		expect(outcome.status).toBe('finished');
+		expect(outcome.result).toBe('child answer');
+	}, 30_000);
+
+	it('names the Finish that fired on `finish`', async () => {
+		const outcome = await call('finish-parent');
+
+		expect(outcome.status).toBe('finished');
+		expect(outcome.result).toBe('Finish');
+		expect(outcome.finish).toMatchObject({
+			nodeId: 'done',
+			label: 'Finish',
+		});
+	}, 30_000);
+
+	it('puts a gate inside on `error`', async () => {
+		const outcome = await call('gate-parent');
+
+		expect(outcome.status).toBe('finished');
+		expect(outcome.result).toMatch(
+			/^Error: workflow call-review stopped at Review, which needs a person\. Session \d{4}-\d{2}-\d{2} #1 is kept; open it to continue\.$/,
+		);
+	}, 30_000);
+
+	it('stops the inner run when the caller stops', async () => {
+		const stop = new AbortController();
+		const pending = call('slow-parent', { signal: stop.signal });
+		await expect
+			.poll(
+				() =>
+					fs
+						.readdir(sessionsDir(projectDir, 'slow-child'))
+						.then((files) =>
+							files.filter((file) => file.endsWith('.json')),
+						)
+						.catch(() => []),
+				{ timeout: 10_000 },
+			)
+			.toHaveLength(1);
+		const stoppedAt = Date.now();
+		stop.abort();
+		const outcome = await pending;
+
+		expect(outcome.status).toBe('stopped');
 		expect(Date.now() - stoppedAt).toBeLessThan(3000);
 	}, 30_000);
 });

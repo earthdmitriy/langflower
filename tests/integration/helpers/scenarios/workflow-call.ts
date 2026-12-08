@@ -120,6 +120,29 @@ export const agentParent = (
 		],
 	);
 
+/**
+ * Chat Input → Workflow call `task` (wire face); `port` of the call goes to
+ * Finish.
+ */
+export const wireParent = (
+	workflowId: string,
+	childId: string,
+	port: 'result' | 'finish' | 'error',
+): WorkflowSavePayload =>
+	savePayload(
+		workflowId,
+		scenarioMetadata(workflowId),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			workflowCallNode('call', childId),
+			finishNode('done', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'message', 'call', 'task'),
+			edge('e-done', 'call', port, 'done', 'value'),
+		],
+	);
+
 /** Chat Input → Delay (5 s) → Finish: a child slow enough to stop. */
 export const slowChild = (): WorkflowSavePayload =>
 	savePayload(

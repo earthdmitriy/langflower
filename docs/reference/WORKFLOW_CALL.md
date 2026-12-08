@@ -14,9 +14,9 @@ workflow's Chat Input, and the first value that reaches a Finish node is the
 result. No UI and no port; the process exits when the call ends. A UI already
 running on the same project is not touched.
 
-Epic 57 ships the engine with two faces: the CLI (`langflower run`) and the
-tool face (the `common-workflow-call` node, see
-[Tool face](#tool-face-workflow-call-node)). The wire face comes later.
+Epic 57 ships one engine with three faces: the CLI (`langflower run`), and
+the tool face and wire face of the `common-workflow-call` node (see
+[Workflow call node](#workflow-call-node-tool-and-wire-face)).
 
 ## Command
 
@@ -47,8 +47,9 @@ it wrote, and the session is flushed).
 `$(langflower run …)` captures it. stderr gets the start line and a settle
 line (workflow, session label, how it ended, elapsed), plus gates, `ask_user`
 questions and denials. `--json` prints
-`{ status, result, finish, sessionId, sessionLabel, gates?, asks?, denied?, usage, elapsedMs }`
-on stdout instead.
+`{ status, result, finish?, sessionId, sessionLabel, gates?, asks?, denied?, usage, elapsedMs }`
+on stdout instead. `finish` is `{ nodeId, label, value }`: the first Finish
+that fired and its raw value.
 
 ## What a workflow needs
 
@@ -108,19 +109,21 @@ state only in memory for the length of the call.
 Continuing a session the UI has open is not guarded: both processes rewrite
 the head.
 
-## Tool face (Workflow call node)
+## Workflow call node (tool and wire face)
 
-The `common-workflow-call` node gives a parent agent one long-running tool
-with schema `{ task }`. Each call runs the same engine in-process, with these
-differences from the CLI:
+The `common-workflow-call` node runs the same engine in-process. Its **tool
+face** gives a parent agent one long-running tool with schema `{ task }`;
+its **wire face** makes one call per value on its `task` input and puts the
+raw Finish value on `result`, the Finish that fired on `finish`, and the
+`Error:` line on `error`. Both faces differ from the CLI the same way:
 
 - **No timeout.** Stop on the caller aborts the call (`stopped`).
 - **No allow list.** Every permission `ask` inside is denied.
 - **Gates end the call.** A waiting review gate returns
   `Error: workflow <id> stopped at <gate>, which needs a person. Session <label> is kept; open it to continue.`
-- **One call at a time** per node; calls queue.
-- **Result text.** The Finish value, or one `Error:` line. Usage goes on the
-  node's `progress` output, not in the result.
+- **One call at a time** per node, over both faces; calls queue.
+- **Tool result text.** The Finish value, or one `Error:` line. Usage goes on
+  the node's `progress` output, not in the result.
 
 **Call chains.** Each call carries the chain of workflow ids above it. A call
 into a workflow already in the chain (`a → b → a`), or one that would make

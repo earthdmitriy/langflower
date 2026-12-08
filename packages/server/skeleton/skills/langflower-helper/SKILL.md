@@ -272,7 +272,9 @@ do not say coding pipelines “don’t exist” or are unavailable.
   error naming the kept session (open it to continue). `ask_user` inside is
   answered for the agent; permission `ask` inside is denied. Calls inside
   calls work up to 3 deep; a cycle (`a → b → a`) is refused. Usage shows on
-  the node's `progress` output.
+  the node's `progress` output. The same node works on a wire: each value on
+  `task` is one call; the Finish value comes out on `result` (type kept),
+  the Finish's label on `finish`, and a gate or failure on `error`.
 - **Can:** Build a **decision router** with loop handles: wire several handles
   into one agent's `tools`, one per pre-defined path (distinct names and
   descriptions, one chain each, no shared nodes). The agent's choice of tool is
@@ -533,9 +535,9 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
 <node>.<port> [--text]`), `3` timeout, `4` refused, `130` stopped (Ctrl-C). `ask_user` is answered
   for the agent; permission `ask` is denied unless `--allow <tool>`. Keeps a
   session by default (`--no-session` writes none). An agent calls a workflow
-  with `common-workflow-call` (see Can above). **Cannot yet:** wire a workflow
-  call into a chain (`task` in / `result` out ports), answer an inner gate
-  from the parent, answer a gate inline in a terminal.
+  with `common-workflow-call` (see Can above). **Cannot yet:** answer an inner gate
+  from the parent, pass files into a called workflow, answer a gate inline
+  in a terminal.
 
 ### 10a. Recipe — project wiki / knowledge base / memory map
 

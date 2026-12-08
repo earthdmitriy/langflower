@@ -29,7 +29,10 @@ What changed in each version of the `langflower` npm package. The
   what reaches its Finish node comes back as the tool result. A review gate
   inside ends the call and tells the agent which session to open; Stop on the
   agent stops the called workflow too. The node's `progress` output shows each
-  call's status, time and token usage.
+  call's status, time and token usage. The node also works on a wire: each
+  value on its `task` input is one call, the Finish value comes out on
+  `result`, the name of the Finish that fired on `finish`, and a failure on
+  `error`.
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away. With live edit on you can

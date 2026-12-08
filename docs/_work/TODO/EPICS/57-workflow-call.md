@@ -496,7 +496,14 @@ is also one node with a tool face and wire ports.
    (`ToolHandle`, `longRunning`, `{ task }`). Calls run one at a time like
    Loop handle. Caller Stop interrupts the inner run. Inner gates end the call
    (R3 phase 2).
-3. **Workflow call, wire face** on the same node: input `task`, outputs
+3. **Workflow call, wire face. Done 2026-12-08** (same NODE.md). Shipped
+   differently: `finish` carries the label of the Finish that fired (else
+   its id), and the engine outcome's `finish` became
+   `{ nodeId, label, value }` (also in `langflower run --json`); only the
+   text of a `user-turn` on `task` is passed (files are not); asks and
+   denials inside are not reported on the wire. Gates end the call on
+   `error` until `exposeHitl` (phase 4). **Workflow call, wire face** on the
+   same node: input `task`, outputs
    `result`, `finish`, `error`.
 4. **`exposeHitl`** (R3). `false` first: the parent agent decides at inner
    review gates and answers inner `ask_user`. Then `true`: inner gates and

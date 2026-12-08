@@ -33,12 +33,20 @@ export type WorkflowCallDenial = {
 	readonly summary: string;
 };
 
+/** Which Finish ended the call, and the value it got. */
+export type WorkflowCallFinish = {
+	readonly nodeId: string;
+	/** The node's label on the canvas, else its id. */
+	readonly label: string;
+	readonly value: unknown;
+};
+
 export type WorkflowCallOutcome = {
 	readonly status: WorkflowCallStatus;
 	/** The Finish value as text (`finished`), or why the call stopped. */
 	readonly result: string;
-	/** The raw Finish value, when one arrived. */
-	readonly finish?: unknown;
+	/** The first Finish that fired: its node, its label and its raw value. */
+	readonly finish?: WorkflowCallFinish;
 	readonly sessionId?: string;
 	readonly sessionLabel?: string;
 	/** Review gates waiting for a decision (`needs-input`). */
