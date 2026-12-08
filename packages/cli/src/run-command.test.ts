@@ -52,6 +52,7 @@ describe('langflower run flags', () => {
 			'needs-input': 2,
 			timeout: 3,
 			refused: 4,
+			stopped: 130,
 		});
 	});
 });

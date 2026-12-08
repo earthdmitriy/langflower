@@ -264,6 +264,15 @@ do not say coding pipelines “don’t exist” or are unavailable.
   `taskResult` is the tool result. One call runs at a time; parallel tool calls
   queue. The caller can also be **Tool invoke** (`tools` ← handle `tool`, args
   `{"task": "…"}`): a pipeline without an agent.
+- **Can:** Call another saved workflow as a tool with `common-workflow-call`
+  (`workflowId`, `name`, `description`, `keepSession`): its `tool` into a
+  parent agent's `tools`; the task goes into the called workflow's Chat Input
+  and its first Finish value is the tool result. One call at a time; Stop on
+  the caller stops the inner run. A review gate inside ends the call with an
+  error naming the kept session (open it to continue). `ask_user` inside is
+  answered for the agent; permission `ask` inside is denied. Calls inside
+  calls work up to 3 deep; a cycle (`a → b → a`) is refused. Usage shows on
+  the node's `progress` output.
 - **Can:** Build a **decision router** with loop handles: wire several handles
   into one agent's `tools`, one per pre-defined path (distinct names and
   descriptions, one chain each, no shared nodes). The agent's choice of tool is
@@ -521,11 +530,12 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   saved workflow headless (no UI, no port) and prints its first Finish value.
   Needs exactly one Chat Input and a Finish. Exit `0` finished, `1` failed,
   `2` needs input (a review gate waits; continue with `--session <id> --reply
-<node>.<port> [--text]`), `3` timeout, `4` refused. `ask_user` is answered
+<node>.<port> [--text]`), `3` timeout, `4` refused, `130` stopped (Ctrl-C). `ask_user` is answered
   for the agent; permission `ask` is denied unless `--allow <tool>`. Keeps a
-  session by default (`--no-session` writes none). **Cannot yet:** call a
-  workflow from an agent or a wire (`common-workflow-call` is planned), answer
-  a gate inline in a terminal.
+  session by default (`--no-session` writes none). An agent calls a workflow
+  with `common-workflow-call` (see Can above). **Cannot yet:** wire a workflow
+  call into a chain (`task` in / `result` out ports), answer an inner gate
+  from the parent, answer a gate inline in a terminal.
 
 ### 10a. Recipe — project wiki / knowledge base / memory map
 

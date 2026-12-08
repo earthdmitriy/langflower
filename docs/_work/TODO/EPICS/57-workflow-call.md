@@ -483,7 +483,15 @@ is also one node with a tool face and wire ports.
    asks denied unless `--allow` (R3). Exit codes: `0` finished, `1` failed,
    `2` needs input (gate printed, session resumable), `3` timeout, `4`
    refused (bad workflow, no entry). `--json` prints `{ status, result, sessionId, usage }`.
-2. **Workflow call, tool face** (`common-workflow-call`, R6): settings
+2. **Workflow call, tool face. Done 2026-12-08** (see
+   `packages/common-nodes/src/flow/workflow-call/NODE.md`). Shipped
+   differently: per-call progress (start, status, time, tokens) goes on a
+   `progress` output port, not the tool row; inner `ask_user` and permission
+   asks are handled as in the CLI (answered / denied), since `exposeHitl` is
+   phase 4; a `stopped` status was added to the engine, and the CLI maps
+   Ctrl-C to it (exit `130`). Chain depth (3) and cycles are checked at call
+   time through the `workflowCall` capability. **Workflow call, tool face**
+   (`common-workflow-call`, R6): settings
    `workflowId`, `name`, `description`, `keepSession`; output `tool`
    (`ToolHandle`, `longRunning`, `{ task }`). Calls run one at a time like
    Loop handle. Caller Stop interrupts the inner run. Inner gates end the call

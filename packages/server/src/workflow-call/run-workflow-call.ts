@@ -1,12 +1,13 @@
 import {
 	hitlControlsForNode,
 	resolveHitlReplyPayload,
+	type CapabilityWorkflowCall,
+	type WaitingReviewGate,
+	type WorkflowCallDenial,
+	type WorkflowCallOutcome,
+	type WorkflowCallStarted,
 } from '@langflower/node-sdk';
-import {
-	foldLlmUsage,
-	isLlmUsageRecord,
-	type LlmUsageRecord,
-} from '@langflower/node-sdk/llm';
+import { foldLlmUsage, isLlmUsageRecord } from '@langflower/node-sdk/llm';
 import {
 	isPortErrorTelemetry,
 	isPortValueTelemetry,
@@ -31,10 +32,7 @@ import { warmCustomPalette } from '../palette/warm-custom-palette.js';
 import { createServerContext, type ServerContext } from '../server-context.js';
 import { LangflowerSession } from '../session/langflower-session.js';
 import { activateWorkflowInSession } from '../workflow/activate-workflow-in-session.js';
-import {
-	waitingReviewGates,
-	type WaitingReviewGate,
-} from '../workflow-sessions/parked-recovery.js';
+import { waitingReviewGates } from '../workflow-sessions/parked-recovery.js';
 import { createSessionRunStarter } from '../workflow-sessions/session-run-starter.js';
 import { attachSessionRunRecorder } from '../workflow-sessions/session-run-recorder.js';
 import { selectWorkflowSession } from '../workflow-sessions/workflow-session-actions.js';
@@ -50,10 +48,6 @@ const FINISH_VALUE_PORT_ID = 'value';
 export const NO_PERSON_ANSWER =
 	'No person is available in this run. Decide yourself and state what you assumed.';
 
-/** How the call ended. The CLI maps each to its exit code. */
-export type WorkflowCallStatus =
-	'finished' | 'failed' | 'needs-input' | 'timeout' | 'refused';
-
 export type WorkflowCallInput =
 	| { readonly kind: 'task'; readonly text: string }
 	| {
@@ -66,45 +60,33 @@ export type WorkflowCallInput =
 	  };
 
 export type WorkflowCallRequest = {
-	readonly projectDir: string;
 	readonly workflowId: string;
 	readonly input: WorkflowCallInput;
 	/** Keep the run as a session (default on). Off writes nothing. */
 	readonly keepSession: boolean;
 	/** Tools whose permission `ask` is allowed; every other ask is denied. */
 	readonly allowTools: readonly string[];
+	/** `Infinity` for no limit (a workflow-call node). */
 	readonly timeoutMs: number;
 	/** How long the run must be silent before a waiting gate counts. */
 	readonly quietMs?: number;
-	/** Progress lines (start, asks, denials); the CLI writes them to stderr. */
+	/**
+	 * Workflow ids of the calls this one runs inside, outermost first. A call
+	 * into one of them, or a fourth level, is refused.
+	 */
+	readonly chain?: readonly string[];
+	/** Aborting stops the inner run (`stopped`) and keeps what it wrote. */
+	readonly signal?: AbortSignal;
+	/** The run started; its session, when it keeps one. */
+	readonly onStarted?: (started: WorkflowCallStarted) => void;
+	/** Progress lines (asks, denials); the CLI writes them to stderr. */
 	readonly onProgress?: (line: string) => void;
 	/** Also report each settled output value (`node.port`) as progress. */
 	readonly verbose?: boolean;
 };
 
-export type WorkflowCallDenial = {
-	readonly nodeId: string;
-	readonly toolId: string;
-	readonly summary: string;
-};
-
-export type WorkflowCallOutcome = {
-	readonly status: WorkflowCallStatus;
-	/** The Finish value as text (`finished`), or why the call stopped. */
-	readonly result: string;
-	/** The raw Finish value, when one arrived. */
-	readonly finish?: unknown;
-	readonly sessionId?: string;
-	readonly sessionLabel?: string;
-	/** Review gates waiting for a decision (`needs-input`). */
-	readonly gates?: readonly WaitingReviewGate[];
-	/** `ask_user` questions answered with {@link NO_PERSON_ANSWER}. */
-	readonly asks?: readonly string[];
-	readonly denied?: readonly WorkflowCallDenial[];
-	/** Total per provider and model. */
-	readonly usage: readonly LlmUsageRecord[];
-	readonly elapsedMs: number;
-};
+/** Calls nest at most this deep (the outermost workflow counts). */
+const MAX_CALL_DEPTH = 3;
 
 type Plan = {
 	readonly chatInputId: string;
@@ -125,6 +107,20 @@ const planWorkflowCall = async (
 		return {
 			ok: false,
 			message: `${context.projectDir} is not a Langflower project (no .langflower folder). Run \`langflower\` there once to set it up.`,
+		};
+	}
+
+	const chain = request.chain ?? [];
+	if (chain.includes(request.workflowId)) {
+		return {
+			ok: false,
+			message: `${[...chain, request.workflowId].join(' → ')} calls itself.`,
+		};
+	}
+	if (chain.length >= MAX_CALL_DEPTH) {
+		return {
+			ok: false,
+			message: `${[...chain, request.workflowId].join(' → ')} is deeper than ${String(MAX_CALL_DEPTH)} calls.`,
 		};
 	}
 
@@ -226,15 +222,17 @@ const replyPayload = (
  * Run one workflow headless in this process and wait for it: the task goes
  * into its Chat Input, and the first Finish value is the result. A run that
  * goes quiet at a review gate returns `needs-input` with the gates; with a
- * kept session a later call continues it with a reply. No UI, no port.
+ * kept session a later call continues it with a reply. It has its own
+ * runtime and session; `context` (registry, config) is shared with the
+ * caller.
  */
-export const runWorkflowCall = async (
+export const callWorkflow = async (
+	context: ServerContext,
 	request: WorkflowCallRequest,
 ): Promise<WorkflowCallOutcome> => {
 	const startedAt = Date.now();
 	const elapsed = (): number => Date.now() - startedAt;
 	const progressLine = request.onProgress ?? (() => undefined);
-	const context = await createServerContext(request.projectDir);
 	const refused = (message: string): WorkflowCallOutcome => ({
 		status: 'refused',
 		result: message,
@@ -247,7 +245,9 @@ export const runWorkflowCall = async (
 		return refused(plan.message);
 	}
 
-	await warmCustomPalette(context, process.stderr);
+	if (context.customPaletteService.getSnapshot().status === 'not_compiled') {
+		await warmCustomPalette(context, process.stderr);
+	}
 	const loaded = await context.workflowService.load({
 		workflowId: request.workflowId,
 	});
@@ -256,7 +256,7 @@ export const runWorkflowCall = async (
 	}
 
 	const session = new LangflowerSession();
-	const store = new WorkflowSessionStore(request.projectDir);
+	const store = new WorkflowSessionStore(context.projectDir);
 	const recorder = attachSessionRunRecorder({
 		session,
 		store,
@@ -417,16 +417,22 @@ export const runWorkflowCall = async (
 				emitPermissionAsk,
 				emitAskUserAsk,
 				() => undefined,
-				() =>
-					Promise.reject(
-						new Error(
-							'Langflower tools are not available in a headless workflow call.',
+				{
+					requestLangflowerBus: () =>
+						Promise.reject(
+							new Error(
+								'Langflower tools are not available in a headless workflow call.',
+							),
 						),
-					),
-				(agentNodeId) =>
-					getLiveWiredTools(session, agentNodeId, lastPacks),
-				readBoundSessionUpload(session, store),
-				stageBoundSessionUpload(session, store),
+					getLiveWiredTools: (agentNodeId) =>
+						getLiveWiredTools(session, agentNodeId, lastPacks),
+					readSessionUpload: readBoundSessionUpload(session, store),
+					stageSessionUpload: stageBoundSessionUpload(session, store),
+					callWorkflow: workflowCallCapability(context, [
+						...(request.chain ?? []),
+						request.workflowId,
+					]),
+				},
 			),
 	});
 
@@ -445,48 +451,61 @@ export const runWorkflowCall = async (
 		session.binding.kind === 'workflowSession'
 			? session.binding.sessionId
 			: undefined;
-	progressLine(
-		`Started ${request.workflowId}${sessionId !== undefined ? ` (session ${sessionId})` : ''}`,
-	);
-
-	const quietMs = request.quietMs ?? 1000;
-	const workflow = loaded.document;
-	let gates: readonly WaitingReviewGate[] = [];
-	let timer: ReturnType<typeof setInterval> | undefined;
-	const ended = await new Promise<'done' | 'gates' | 'timeout'>((resolve) => {
-		void settled.then(() => {
-			resolve('done');
-		});
-		timer = setInterval(() => {
-			if (elapsed() >= request.timeoutMs) {
-				resolve('timeout');
-				return;
-			}
-			if (Date.now() - lastEventAt < quietMs) {
-				return;
-			}
-			gates = waitingReviewGates(
-				session.runtime.runner.eventLog,
-				workflow,
-				context.resolveDefinition,
-			);
-			if (gates.length > 0) {
-				resolve('gates');
-			}
-		}, 100);
-	});
-	clearInterval(timer);
-
-	if (ended === 'timeout') {
-		session.runtime.runner.interrupt('cancel');
-	}
-
 	const sessionLabel =
 		sessionId === undefined
 			? undefined
 			: await store
 					.read(request.workflowId, sessionId)
 					.then((read) => (read.ok ? read.value.label : undefined));
+	request.onStarted?.({
+		...(sessionId !== undefined ? { sessionId } : {}),
+		...(sessionLabel !== undefined ? { sessionLabel } : {}),
+	});
+
+	const quietMs = request.quietMs ?? 1000;
+	const workflow = loaded.document;
+	let gates: readonly WaitingReviewGate[] = [];
+	let timer: ReturnType<typeof setInterval> | undefined;
+	const abort = { listener: (): void => undefined };
+	const ended = await new Promise<'done' | 'gates' | 'timeout' | 'stopped'>(
+		(resolve) => {
+			void settled.then(() => {
+				resolve('done');
+			});
+			abort.listener = () => {
+				resolve('stopped');
+			};
+			if (request.signal?.aborted === true) {
+				resolve('stopped');
+			}
+			request.signal?.addEventListener('abort', abort.listener, {
+				once: true,
+			});
+			timer = setInterval(() => {
+				if (elapsed() >= request.timeoutMs) {
+					resolve('timeout');
+					return;
+				}
+				if (Date.now() - lastEventAt < quietMs) {
+					return;
+				}
+				gates = waitingReviewGates(
+					session.runtime.runner.eventLog,
+					workflow,
+					context.resolveDefinition,
+				);
+				if (gates.length > 0) {
+					resolve('gates');
+				}
+			}, 100);
+		},
+	);
+	clearInterval(timer);
+	request.signal?.removeEventListener('abort', abort.listener);
+
+	if (ended === 'timeout' || ended === 'stopped') {
+		session.runtime.runner.interrupt('cancel');
+	}
 	await close();
 
 	const shared = {
@@ -513,6 +532,13 @@ export const runWorkflowCall = async (
 			...shared,
 		};
 	}
+	if (ended === 'stopped') {
+		return {
+			status: 'stopped',
+			result: 'The call was stopped.',
+			...shared,
+		};
+	}
 	if (ended === 'timeout') {
 		return {
 			status: 'timeout',
@@ -526,3 +552,34 @@ export const runWorkflowCall = async (
 		...shared,
 	};
 };
+
+/**
+ * The `workflowCall` capability for nodes of a run of `chain`'s last
+ * workflow: each call runs in this process with the caller's context, and
+ * nested calls carry the chain. Inner `ask_user` is answered for the agent
+ * and permission asks are denied, because the caller cannot show them yet.
+ */
+export const workflowCallCapability =
+	(
+		context: ServerContext,
+		chain: readonly string[],
+	): CapabilityWorkflowCall =>
+	(call) =>
+		callWorkflow(context, {
+			workflowId: call.workflowId,
+			input: { kind: 'task', text: call.task },
+			keepSession: call.keepSession,
+			allowTools: [],
+			timeoutMs: Infinity,
+			chain,
+			...(call.signal !== undefined ? { signal: call.signal } : {}),
+			...(call.onStarted !== undefined
+				? { onStarted: call.onStarted }
+				: {}),
+		});
+
+/** `langflower run`: a fresh context for the project, then one call. */
+export const runWorkflowCall = async (
+	request: WorkflowCallRequest & { readonly projectDir: string },
+): Promise<WorkflowCallOutcome> =>
+	callWorkflow(await createServerContext(request.projectDir), request);

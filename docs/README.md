@@ -135,6 +135,7 @@ Starter; docs-gen replaces this block later.
 | `packages/common-nodes/src/flow/merge/NODE.md`                  | Merge                                                    |
 | `packages/common-nodes/src/flow/repeat/NODE.md`                 | Repeat                                                   |
 | `packages/common-nodes/src/flow/router/NODE.md`                 | Router                                                   |
+| `packages/common-nodes/src/flow/workflow-call/NODE.md`          | Workflow call                                            |
 | `packages/common-nodes/src/hitl/chat-input/NODE.md`             | Chat Input                                               |
 | `packages/common-nodes/src/hitl/chat-loop/NODE.md`              | Chat Loop                                                |
 | `packages/common-nodes/src/hitl/review-gate/NODE.md`            | Review Gate                                              |

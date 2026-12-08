@@ -1,6 +1,7 @@
 import type { ToolHandle } from '../define-tool-registrations/tool-handle.js';
 import type { HitlUploadedFile } from './hitl-config.js';
 import type { LlmUsageCounts } from '../define-llm-node/usage-record.js';
+import type { CapabilityWorkflowCall } from './workflow-call.js';
 
 export const NODE_CAPABILITY_IDS = [
 	'chat',
@@ -14,6 +15,7 @@ export const NODE_CAPABILITY_IDS = [
 	'liveTools',
 	'editorBus',
 	'authorize',
+	'workflowCall',
 ] as const;
 
 /** One skill in the catalog block (`path` is project-relative `SKILL.md`). */
@@ -117,6 +119,9 @@ export type CapabilityFields = {
 	};
 	readonly authorize: {
 		readonly authorize: CapabilityAuthorize;
+	};
+	readonly workflowCall: {
+		readonly callWorkflow: CapabilityWorkflowCall;
 	};
 };
 

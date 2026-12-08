@@ -14,8 +14,9 @@ workflow's Chat Input, and the first value that reaches a Finish node is the
 result. No UI and no port; the process exits when the call ends. A UI already
 running on the same project is not touched.
 
-Phase 1 of epic 57 ships the engine and the CLI face. The tool face and wire
-face (`common-workflow-call` node) come later.
+Epic 57 ships the engine with two faces: the CLI (`langflower run`) and the
+tool face (the `common-workflow-call` node, see
+[Tool face](#tool-face-workflow-call-node)). The wire face comes later.
 
 ## Command
 
@@ -39,7 +40,8 @@ langflower run <workflow> --session <id> --reply <nodeId>.<portId> [--text "…"
 | `--verbose`               | Report each settled output value (`node.port`) on stderr                         |
 
 **Exit codes:** `0` finished, `1` failed, `2` needs input, `3` timeout,
-`4` refused.
+`4` refused, `130` stopped (Ctrl-C: the inner run is interrupted, keeps what
+it wrote, and the session is flushed).
 
 **Output.** stdout carries only the result (the Finish value, as text), so
 `$(langflower run …)` captures it. stderr gets the start line and a settle
@@ -106,6 +108,27 @@ state only in memory for the length of the call.
 Continuing a session the UI has open is not guarded: both processes rewrite
 the head.
 
+## Tool face (Workflow call node)
+
+The `common-workflow-call` node gives a parent agent one long-running tool
+with schema `{ task }`. Each call runs the same engine in-process, with these
+differences from the CLI:
+
+- **No timeout.** Stop on the caller aborts the call (`stopped`).
+- **No allow list.** Every permission `ask` inside is denied.
+- **Gates end the call.** A waiting review gate returns
+  `Error: workflow <id> stopped at <gate>, which needs a person. Session <label> is kept; open it to continue.`
+- **One call at a time** per node; calls queue.
+- **Result text.** The Finish value, or one `Error:` line. Usage goes on the
+  node's `progress` output, not in the result.
+
+**Call chains.** Each call carries the chain of workflow ids above it. A call
+into a workflow already in the chain (`a → b → a`), or one that would make
+the chain deeper than 3 calls, is refused at call time with status
+`refused`. Wiring is never checked.
+
+Node details: `packages/common-nodes/src/flow/workflow-call/NODE.md`.
+
 ## Usage
 
 `usage` is the total per provider and model, summed from the `usage` log in
@@ -114,8 +137,14 @@ session.
 
 ## Code
 
-- Engine: `packages/server/src/workflow-call/run-workflow-call.ts`
-  (`runWorkflowCall`).
+- Engine: `packages/server/src/workflow-call/run-workflow-call.ts`.
+  `callWorkflow` runs a call inside a `ServerContext`; `runWorkflowCall`
+  builds the context for the CLI; `workflowCallCapability` binds the
+  `workflowCall` node capability (used by the bridge and by nested calls).
+- Contract types (`CapabilityWorkflowCall`, `WorkflowCallOutcome`,
+  `WaitingReviewGate`, …): `@langflower/node-sdk`
+  (`define-reactive-node/workflow-call.ts`).
+- Node: `packages/common-nodes/src/flow/workflow-call/node.ts`.
 - Start path shared with the UI bridge:
   `packages/server/src/workflow-sessions/session-run-starter.ts`; session
   writes: `session-run-recorder.ts`; waiting gates:

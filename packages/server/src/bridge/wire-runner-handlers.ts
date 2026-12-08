@@ -40,6 +40,7 @@ import { bridgeEmit, clientEmit } from './bridge-outbound.js';
 import { findClientById } from './client-index.js';
 import { isInboundEvent } from './inbound-guards.js';
 import { createSessionRunStarter } from '../workflow-sessions/session-run-starter.js';
+import { workflowCallCapability } from '../workflow-call/run-workflow-call.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 
 /**
@@ -122,10 +123,25 @@ export const wireRunnerHandlers = (
 			emitPermissionAsk,
 			emitAskUserAsk,
 			emitPermissionAccepted,
-			requestLangflowerBus,
-			(agentNodeId) => getLiveWiredTools(session, agentNodeId, lastPacks),
-			readBoundSessionUpload(session, workflowSessions),
-			stageBoundSessionUpload(session, workflowSessions),
+			{
+				requestLangflowerBus,
+				getLiveWiredTools: (agentNodeId) =>
+					getLiveWiredTools(session, agentNodeId, lastPacks),
+				readSessionUpload: readBoundSessionUpload(
+					session,
+					workflowSessions,
+				),
+				stageSessionUpload: stageBoundSessionUpload(
+					session,
+					workflowSessions,
+				),
+				callWorkflow: workflowCallCapability(
+					context,
+					session.activeWorkflowId === undefined
+						? []
+						: [session.activeWorkflowId],
+				),
+			},
 		);
 	};
 

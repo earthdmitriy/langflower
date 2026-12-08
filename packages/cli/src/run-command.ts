@@ -1,10 +1,12 @@
 import path from 'node:path';
 import type { Command } from 'commander';
 import type {
+	runWorkflowCall,
 	WorkflowCallInput,
-	WorkflowCallOutcome,
-	WorkflowCallStatus,
 } from '@langflower/server/workflow-call';
+
+type WorkflowCallOutcome = Awaited<ReturnType<typeof runWorkflowCall>>;
+type WorkflowCallStatus = WorkflowCallOutcome['status'];
 
 /** Exit code per outcome: what a calling script branches on. */
 export const RUN_EXIT_CODES: Readonly<Record<WorkflowCallStatus, number>> = {
@@ -13,6 +15,8 @@ export const RUN_EXIT_CODES: Readonly<Record<WorkflowCallStatus, number>> = {
 	'needs-input': 2,
 	timeout: 3,
 	refused: 4,
+	// Ctrl-C: the conventional SIGINT code, after the session is flushed.
+	stopped: 130,
 };
 
 export type RunCommandOptions = {
@@ -138,6 +142,11 @@ const runWorkflowAction = async (
 
 	const { runWorkflowCall } =
 		await import('@langflower/server/workflow-call');
+	// Ctrl-C stops the run, flushes the session and exits 130.
+	const interrupt = new AbortController();
+	process.once('SIGINT', () => {
+		interrupt.abort();
+	});
 	const outcome = await runWorkflowCall({
 		projectDir: path.resolve(opts.project ?? process.cwd()),
 		workflowId,
@@ -146,6 +155,12 @@ const runWorkflowAction = async (
 		allowTools: opts.allow ?? [],
 		timeoutMs: parsed.timeoutMs,
 		verbose: opts.verbose === true,
+		signal: interrupt.signal,
+		onStarted: (started) => {
+			process.stderr.write(
+				`Started ${workflowId}${started.sessionLabel !== undefined ? ` · session ${started.sessionLabel} (${String(started.sessionId)})` : ''}\n`,
+			);
+		},
 		onProgress: (line) => {
 			process.stderr.write(`${line}\n`);
 		},

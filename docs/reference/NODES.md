@@ -373,6 +373,9 @@ metadata; `getInstance()` calls `bind` again to build each live graph. Keep
   ([ADR-045](../adr/045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)).
   Copy its two rules: the answering input is a turn input, and a hidden
   passthrough output keeps it pulled.
+- **Workflow as a tool** — [Workflow call](../../packages/common-nodes/src/flow/workflow-call/NODE.md)
+  runs another saved workflow per tool call through the `workflowCall`
+  capability ([WORKFLOW_CALL](WORKFLOW_CALL.md)).
 
 Reactive composition rules (`StatefulObservable`, demand, pure folds, and
 subscription boundaries) live in [architecture/REACTIVITY.md](../architecture/REACTIVITY.md); do not

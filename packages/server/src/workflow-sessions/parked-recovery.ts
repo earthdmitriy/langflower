@@ -3,6 +3,8 @@ import {
 	hitlClosesOnOutput,
 	type HitlControlProjection,
 	type ReactiveNodeDefinition,
+	type ReviewGateReply,
+	type WaitingReviewGate,
 } from '@langflower/node-sdk';
 import {
 	isPortTelemetry,
@@ -100,24 +102,6 @@ const isWaiting = (
 			(frame.hasValue || !hitlPorts.has(frame.portId)),
 	);
 	return latest !== undefined && !hitlPorts.has(latest.portId);
-};
-
-/** One reply a waiting review gate takes. */
-type ReviewGateReply = {
-	readonly portId: string;
-	readonly title: string;
-	readonly kind: HitlControlProjection['config']['kind'];
-	/** A button's label. */
-	readonly label?: string;
-};
-
-/** A review gate the work log shows waiting, with the replies it takes. */
-export type WaitingReviewGate = {
-	readonly nodeId: string;
-	readonly label: string;
-	/** The last value on the gate's `promptFrom` input, when it has one. */
-	readonly question?: unknown;
-	readonly replies: readonly ReviewGateReply[];
 };
 
 const gateReply = (control: HitlControlProjection): ReviewGateReply => ({

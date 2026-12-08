@@ -21,6 +21,15 @@ What changed in each version of the `langflower` npm package. The
   from `ask_user` are answered for the agent, and tools that ask for permission
   are denied unless you pass `--allow <tool>`. Add `--json` for the whole
   outcome, including token usage, and `--no-session` to keep no session file.
+  Press Ctrl-C to stop the run (exit code `130`); the session keeps what it
+  wrote.
+- **Workflow call node**: let an agent call another saved workflow as a tool.
+  Set the node's workflow, name and description, and wire its `tool` into the
+  agent's `tools`. The agent's task goes into the workflow's Chat Input, and
+  what reaches its Finish node comes back as the tool result. A review gate
+  inside ends the call and tells the agent which session to open; Stop on the
+  agent stops the called workflow too. The node's `progress` output shows each
+  call's status, time and token usage.
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away. With live edit on you can

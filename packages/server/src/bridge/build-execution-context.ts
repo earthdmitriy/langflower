@@ -12,6 +12,7 @@ import {
 	contextSymbol,
 	createResolveSecret,
 	isNodeCapabilityId,
+	type CapabilityWorkflowCall,
 	type CtxError,
 	type ExecutionContext,
 	type NodeCapabilityId,
@@ -79,6 +80,17 @@ type BuildHarnessHooks = {
 	readonly emitAskUserAsk: (payload: RunnerAskUserAskPayload) => void;
 	readonly requestLangflowerBus?: LangflowerBusRequest;
 	readonly getLiveWiredTools?: (agentNodeId: string) => readonly ToolHandle[];
+	readonly callWorkflow?: CapabilityWorkflowCall;
+};
+
+/** Host services a run offers its nodes; each is optional. */
+export type ContextSeedServices = {
+	readonly requestLangflowerBus?: LangflowerBusRequest;
+	readonly getLiveWiredTools?: (agentNodeId: string) => readonly ToolHandle[];
+	readonly readSessionUpload?: ReadSessionUpload;
+	readonly stageSessionUpload?: StageSessionUpload;
+	/** `workflowCall` capability: run another workflow of the project. */
+	readonly callWorkflow?: CapabilityWorkflowCall;
 };
 
 type CapsResult =
@@ -136,6 +148,8 @@ const CAPABILITY_REMEDIES: Readonly<Record<NodeCapabilityId, string>> = {
 		'Start the run through a Langflower server session (Langflower Tools / editor bus).',
 	authorize:
 		'Start the run through a Langflower server session that can authorize tool calls.',
+	workflowCall:
+		'Start the run through a Langflower server session (workflow call).',
 };
 
 const unboundCapabilityError = (
@@ -476,6 +490,13 @@ const CAPABILITY_PROVIDERS: {
 		}
 		return { ok: true, fields: { requestLangflowerBus } };
 	},
+	workflowCall: (run, node) => {
+		const callWorkflow = run.hooks?.callWorkflow;
+		if (callWorkflow === undefined) {
+			return unbound(node.id, 'workflowCall');
+		}
+		return { ok: true, fields: { callWorkflow } };
+	},
 	authorize: (run, node) => {
 		const built = nodeToolHandles(run, node);
 		if (built.authorize === undefined) {
@@ -695,11 +716,15 @@ export const buildContextSeeds = async (
 	emitPermissionAsk: (payload: RunnerPermissionAskPayload) => void,
 	emitAskUserAsk: (payload: RunnerAskUserAskPayload) => void,
 	emitPermissionAccepted: (payload: RunnerPermissionReplyPayload) => void,
-	requestLangflowerBus?: LangflowerBusRequest,
-	getLiveWiredTools?: (agentNodeId: string) => readonly ToolHandle[],
-	readSessionUpload?: ReadSessionUpload,
-	stageSessionUpload?: StageSessionUpload,
+	services: ContextSeedServices = {},
 ): Promise<Record<string, ReadonlyArray<RuntimeSeedPortValue>>> => {
+	const {
+		requestLangflowerBus,
+		getLiveWiredTools,
+		readSessionUpload,
+		stageSessionUpload,
+		callWorkflow,
+	} = services;
 	const workflow = session.activeWorkflow;
 
 	if (workflow === null) {
@@ -762,6 +787,7 @@ export const buildContextSeeds = async (
 				...(getLiveWiredTools !== undefined
 					? { getLiveWiredTools }
 					: {}),
+				...(callWorkflow !== undefined ? { callWorkflow } : {}),
 			},
 		};
 

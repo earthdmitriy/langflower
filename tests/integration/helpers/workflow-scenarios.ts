@@ -37,6 +37,10 @@ import {
 	stringPreviewOpenRunWorkflow,
 	stringPreviewWorkflow,
 } from './scenarios/smoke.js';
+import {
+	workflowCallChildWorkflow,
+	workflowCallParentWorkflow,
+} from './scenarios/workflow-call.js';
 
 /**
  * Single composer table: scenario id === factory `workflowId` ===
@@ -102,6 +106,8 @@ export const WORKFLOW_SCENARIO_COMPOSER: readonly WorkflowScenarioComposerEntry[
 		{ id: 'loop-handle', factory: loopHandleWorkflow },
 		{ id: 'loop-handle-transfer', factory: loopHandleTransferWorkflow },
 		{ id: 'context-handover', factory: contextHandoverWorkflow },
+		{ id: 'workflow-call-child', factory: workflowCallChildWorkflow },
+		{ id: 'workflow-call-parent', factory: workflowCallParentWorkflow },
 	];
 
 const scenarioFactoryById = new Map(

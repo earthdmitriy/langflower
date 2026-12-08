@@ -5,83 +5,25 @@ import {
 	runWorkflowCall,
 	type WorkflowCallRequest,
 } from '@langflower/server/workflow-call';
-import type { WorkflowSavePayload } from '@langflower/shared/types/langflower-workflow.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	createTempProject,
 	removeTempProject,
 	writeWorkflowDocument,
 } from './helpers/temp-project.js';
+import { toolLogText } from './helpers/tool-log-text.js';
+import {
+	agentParent,
+	agentReviewFinish,
+	agentToFinish,
+	slowChild,
+} from './helpers/scenarios/workflow-call.js';
 import {
 	chatInputNode,
-	edge,
-	fakeLlmNode,
-	finishNode,
-	hitlReviewGateNode,
 	savePayload,
 	scenarioMetadata,
 	toolPermissionsFromEnabledIds,
 } from './helpers/workflow-scenario-builders.js';
-
-/** Chat Input → agent → Finish, the agent scripted with `turns`. */
-const agentToFinish = (
-	workflowId: string,
-	turns: readonly unknown[],
-	toolPermissions?: Readonly<Record<string, 'allow' | 'ask' | 'deny'>>,
-): WorkflowSavePayload =>
-	savePayload(
-		workflowId,
-		scenarioMetadata(workflowId),
-		[
-			chatInputNode('goal', { x: 0, y: 0 }),
-			fakeLlmNode(
-				'agent',
-				{ x: 280, y: 0 },
-				{
-					tokenDelayMs: 0,
-					rolePreset: 'custom',
-					maxIterations: 4,
-					scriptedToolTurns: turns,
-					...(toolPermissions !== undefined
-						? { toolPermissions }
-						: {}),
-				},
-			),
-			finishNode('done', { x: 560, y: 0 }),
-		],
-		[
-			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
-			edge('e-done', 'agent', 'response', 'done', 'value'),
-		],
-	);
-
-/** Chat Input → agent → review gate → Finish; changes go back to the agent. */
-const agentReviewFinish = (): WorkflowSavePayload =>
-	savePayload(
-		'call-review',
-		scenarioMetadata('call-review'),
-		[
-			chatInputNode('goal', { x: 0, y: 0 }),
-			fakeLlmNode(
-				'agent',
-				{ x: 280, y: 0 },
-				{
-					tokenDelayMs: 0,
-					rolePreset: 'custom',
-					maxFeedbackTurns: 2,
-					scriptedToolTurns: [{ text: 'draft answer' }],
-				},
-			),
-			hitlReviewGateNode('review', { x: 560, y: 0 }),
-			finishNode('done', { x: 840, y: 0 }),
-		],
-		[
-			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
-			edge('e-review', 'agent', 'response', 'review', 'result'),
-			edge('e-feedback', 'review', 'feedback', 'agent', 'feedback'),
-			edge('e-done', 'review', 'response', 'done', 'value'),
-		],
-	);
 
 const sessionsDir = (projectDir: string, workflowId: string): string =>
 	path.join(projectDir, '.langflower', 'sessions', workflowId);
@@ -280,5 +222,128 @@ describe('workflow call (headless engine behind `langflower run`)', () => {
 			},
 		});
 		expect(replyNoSession.status).toBe('refused');
+	}, 30_000);
+});
+
+describe('workflow call node (tool face)', () => {
+	let projectDir: string;
+	const call = (
+		workflowId: string,
+		overrides: Partial<WorkflowCallRequest> = {},
+	) =>
+		runWorkflowCall({
+			projectDir,
+			workflowId,
+			input: { kind: 'task', text: 'Do the task' },
+			keepSession: true,
+			allowTools: [],
+			timeoutMs: 20_000,
+			quietMs: 300,
+			...overrides,
+		});
+	const sessionFiles = async (workflowId: string): Promise<string[]> =>
+		fs
+			.readdir(sessionsDir(projectDir, workflowId))
+			.then((files) => files.filter((file) => file.endsWith('.json')))
+			.catch(() => []);
+	/** The tool results the parent agent read, from its session feed. */
+	const toolResults = async (
+		workflowId: string,
+		sessionLabel: string,
+	): Promise<string[]> => {
+		const feed = await fs.readFile(
+			path.join(
+				sessionsDir(projectDir, workflowId),
+				`${sessionLabel}.feed.jsonl`,
+			),
+			'utf8',
+		);
+		return feed
+			.split('\n')
+			.filter((line) => line.startsWith('['))
+			.map((line): unknown => JSON.parse(line))
+			.flatMap((frame) =>
+				Array.isArray(frame) &&
+				frame[2] === 'toolLog' &&
+				typeof frame[3] === 'object' &&
+				frame[3] !== null &&
+				'value' in frame[3]
+					? [toolLogText(frame[3].value)]
+					: [],
+			)
+			.filter((text) => text.startsWith('← child: '))
+			.map((text) => text.slice('← child: '.length));
+	};
+
+	beforeAll(async () => {
+		projectDir = await createTempProject();
+		await writeWorkflowDocument(
+			projectDir,
+			agentToFinish('child', [{ text: 'child answer' }]),
+		);
+		await writeWorkflowDocument(projectDir, agentReviewFinish());
+		await writeWorkflowDocument(projectDir, slowChild());
+		await writeWorkflowDocument(projectDir, agentParent('parent', 'child'));
+		await writeWorkflowDocument(projectDir, agentParent('self', 'self'));
+		await writeWorkflowDocument(
+			projectDir,
+			agentParent('gate-parent', 'call-review'),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			agentParent('slow-parent', 'slow-child'),
+		);
+	});
+
+	afterAll(async () => {
+		await removeTempProject(projectDir);
+	});
+
+	it('returns the called workflow’s Finish value and keeps its session', async () => {
+		const outcome = await call('parent');
+
+		expect(outcome.status).toBe('finished');
+		expect(outcome.result).toBe('parent done');
+		expect(
+			await toolResults('parent', String(outcome.sessionLabel)),
+		).toEqual(['child answer']);
+		expect(await sessionFiles('child')).toHaveLength(1);
+	}, 30_000);
+
+	it('refuses a workflow that calls itself', async () => {
+		const outcome = await call('self');
+
+		expect(outcome.status).toBe('finished');
+		expect(await toolResults('self', String(outcome.sessionLabel))).toEqual(
+			['Error: self → self calls itself.'],
+		);
+	}, 30_000);
+
+	it('ends the call with the gate and the kept session', async () => {
+		const outcome = await call('gate-parent');
+
+		expect(outcome.status).toBe('finished');
+		const [result] = await toolResults(
+			'gate-parent',
+			String(outcome.sessionLabel),
+		);
+		expect(result).toMatch(
+			/^Error: workflow call-review stopped at Review, which needs a person\. Session \d{4}-\d{2}-\d{2} #1 is kept; open it to continue\.$/,
+		);
+	}, 30_000);
+
+	it('stops the inner run when the caller stops', async () => {
+		const stop = new AbortController();
+		const pending = call('slow-parent', { signal: stop.signal });
+		await expect
+			.poll(() => sessionFiles('slow-child'), { timeout: 10_000 })
+			.toHaveLength(1);
+		const stoppedAt = Date.now();
+		stop.abort();
+		const outcome = await pending;
+
+		expect(outcome.status).toBe('stopped');
+		// Well before the child's 5 s delay would have ended.
+		expect(Date.now() - stoppedAt).toBeLessThan(3000);
 	}, 30_000);
 });

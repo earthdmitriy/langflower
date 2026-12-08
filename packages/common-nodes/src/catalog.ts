@@ -12,6 +12,7 @@ import { foremanNode } from './ai/nodes/foreman/node.js';
 import { checkpointNode } from './flow/checkpoint/node.js';
 import { delayNode } from './flow/delay/node.js';
 import { loopHandleNode } from './flow/loop-handle/node.js';
+import { workflowCallNode } from './flow/workflow-call/node.js';
 import { loopNode } from './flow/loop/node.js';
 import { mergeNode } from './flow/merge/node.js';
 import { repeatNode } from './flow/repeat/node.js';
@@ -58,6 +59,7 @@ const COMMON_REACTIVE_NODES = [
 	checkpointNode,
 	loopNode,
 	loopHandleNode,
+	workflowCallNode,
 	repeatNode,
 	routerNode,
 	previewNode,

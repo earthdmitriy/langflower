@@ -291,3 +291,12 @@ export {
 	textareaAcceptsFiles,
 	type HitlControlProjection,
 } from './hitl-controls.js';
+export type {
+	CapabilityWorkflowCall,
+	ReviewGateReply,
+	WaitingReviewGate,
+	WorkflowCallDenial,
+	WorkflowCallOutcome,
+	WorkflowCallStarted,
+	WorkflowCallStatus,
+} from './workflow-call.js';

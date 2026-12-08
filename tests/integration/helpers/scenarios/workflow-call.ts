@@ -1,0 +1,144 @@
+import type { WorkflowSavePayload } from '@langflower/shared/types/langflower-workflow.js';
+import {
+	chatInputNode,
+	delayNode,
+	edge,
+	fakeLlmNode,
+	finishNode,
+	hitlReviewGateNode,
+	savePayload,
+	scenarioMetadata,
+} from '../workflow-scenario-builders.js';
+
+/** Chat Input → agent → Finish, the agent scripted with `turns`. */
+export const agentToFinish = (
+	workflowId: string,
+	turns: readonly unknown[],
+	toolPermissions?: Readonly<Record<string, 'allow' | 'ask' | 'deny'>>,
+	tokenDelayMs = 0,
+): WorkflowSavePayload =>
+	savePayload(
+		workflowId,
+		scenarioMetadata(workflowId),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			fakeLlmNode(
+				'agent',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs,
+					rolePreset: 'custom',
+					maxIterations: 4,
+					scriptedToolTurns: turns,
+					...(toolPermissions !== undefined
+						? { toolPermissions }
+						: {}),
+				},
+			),
+			finishNode('done', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
+			edge('e-done', 'agent', 'response', 'done', 'value'),
+		],
+	);
+
+/** Chat Input → agent → review gate → Finish; changes go back to the agent. */
+export const agentReviewFinish = (): WorkflowSavePayload =>
+	savePayload(
+		'call-review',
+		scenarioMetadata('call-review'),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			fakeLlmNode(
+				'agent',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxFeedbackTurns: 2,
+					scriptedToolTurns: [{ text: 'draft answer' }],
+				},
+			),
+			hitlReviewGateNode('review', { x: 560, y: 0 }),
+			finishNode('done', { x: 840, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
+			edge('e-review', 'agent', 'response', 'review', 'result'),
+			edge('e-feedback', 'review', 'feedback', 'agent', 'feedback'),
+			edge('e-done', 'review', 'response', 'done', 'value'),
+		],
+	);
+
+/** A `common-workflow-call` handle named `child`. */
+const workflowCallNode = (id: string, workflowId: string) => ({
+	id,
+	type: 'common-workflow-call',
+	params: {},
+	inputs: { workflowId, name: 'child' },
+	ui: { position: { x: 280, y: 200 }, label: 'Workflow call' },
+});
+
+/** An agent that calls `childId` through a handle once, then answers. */
+export const agentParent = (
+	workflowId: string,
+	childId: string,
+): WorkflowSavePayload =>
+	savePayload(
+		workflowId,
+		scenarioMetadata(workflowId),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			fakeLlmNode(
+				'agent',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 4,
+					scriptedToolTurns: [
+						{
+							toolCalls: [
+								{
+									name: 'child',
+									arguments: { task: 'Do the child task' },
+								},
+							],
+						},
+						{ text: 'parent done' },
+					],
+				},
+			),
+			workflowCallNode('handle', childId),
+			finishNode('done', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
+			edge('e-tool', 'handle', 'tool', 'agent', 'tools'),
+			edge('e-done', 'agent', 'response', 'done', 'value'),
+		],
+	);
+
+/** Chat Input → Delay (5 s) → Finish: a child slow enough to stop. */
+export const slowChild = (): WorkflowSavePayload =>
+	savePayload(
+		'slow-child',
+		scenarioMetadata('slow-child'),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			delayNode('wait', 5000, { x: 280, y: 0 }),
+			finishNode('done', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'text', 'wait', 'value'),
+			edge('e-done', 'wait', 'value', 'done', 'value'),
+		],
+	);
+
+/** Registered pair for the WS bridge test: an agent calls a child workflow. */
+export const workflowCallChildWorkflow = (): WorkflowSavePayload =>
+	agentToFinish('workflow-call-child', [{ text: 'child answer' }]);
+
+export const workflowCallParentWorkflow = (): WorkflowSavePayload =>
+	agentParent('workflow-call-parent', 'workflow-call-child');
