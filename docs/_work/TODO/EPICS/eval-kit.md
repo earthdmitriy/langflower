@@ -95,7 +95,9 @@ A number waits on these.
   per completion into the session file, `null` when the provider reports
   none. Eval reads that log.
 - How one task enters different graphs: a shared port contract, or an
-  adapter per candidate.
+  adapter per candidate. Proposed by [Workflow call R2](57-workflow-call.md#r2-entry-and-exit-contract):
+  the task goes into each candidate's one Chat Input and the result is its
+  first Finish value, with no adapter.
 - One run or many, and what to do with spread.
 - Whether a new run is required, or a recorded session is enough.
 

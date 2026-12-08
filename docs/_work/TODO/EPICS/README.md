@@ -9,7 +9,9 @@ status: current
 
 **Active** under [`docs/_work/TODO/`](../README.md). Epics **00–56** are
 archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md).
-The numbered queue is empty. A file in this folder with no `NN-` prefix
+The numbered queue holds
+[57 — Workflow call](57-workflow-call.md) (run a workflow from the CLI, as an
+agent tool or as a graph step). A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
 Unscheduled: [Live edit](live-edit.md) (next; phases 1 and 2 landed,
@@ -87,8 +89,9 @@ Do **not** re-open epic 15.
 | 54  | [54-foreman.md](../../../_archive/DONE/EPICS/54-foreman.md)                                       | **Landed** — Foreman watches, steers and accepts agents                    |
 | 55  | [55-runtime-live-rewiring.md](../../../_archive/DONE/EPICS/55-runtime-live-rewiring.md)           | **Landed** — runner adds nodes and wires to an active run                  |
 | 56  | [56-llm-usage-port.md](../../../_archive/DONE/EPICS/56-llm-usage-port.md)                         | **Landed** — LLM `usage` port, consumption logged in the session           |
+| 57  | [57-workflow-call.md](57-workflow-call.md)                                                        | **Queued** — run a workflow from the CLI, as an agent tool or a graph step |
 
-Active queue: none. Small tails live in
+Active queue: [57 — Workflow call](57-workflow-call.md). Small tails live in
 [TASKS](../TASKS/README.md), not here. Pack-visible host `chat` / `embed` stays
 [TBD-012](../../TBD.md#tbd-012--pack-visible-host-chat--embed). Next:
 code-regression Critical findings and remaining use-case Missing parts.
