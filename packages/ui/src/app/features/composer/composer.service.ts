@@ -25,7 +25,7 @@ import type {
 import {
 	hitlControlsForNode,
 	type HitlControlProjection,
-} from '../../services/hitl-projection';
+} from '@langflower/node-sdk';
 import { LangflowerBridgeService } from '../../services/langflower-bridge.service';
 import { WorkflowExecutionService } from '../../services/workflow-execution.service';
 import { isQuietSince, QUIET_AFTER_MS } from './liveness';
@@ -42,8 +42,10 @@ import { composerAwaitingNodeIds } from './composer-awaiting-node-ids';
 import { navigationLocked as isNavigationLocked } from './composer-footer-mode';
 import {
 	isSteerControlTextarea,
-	resolveComposerActionPayload,
+	resolveHitlReplyPayload,
 	textareaAcceptsFiles,
+} from '@langflower/node-sdk';
+import {
 	resolveComposerEnterPayload,
 	wrapSteerHitlPayload,
 } from './hitl-action-payload';
@@ -544,7 +546,7 @@ export class ComposerService {
 		if (files === undefined) {
 			return;
 		}
-		const resolved = resolveComposerActionPayload(entry, text, { files });
+		const resolved = resolveHitlReplyPayload(entry, text, files);
 		if (!resolved.ok) {
 			return;
 		}

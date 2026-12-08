@@ -59,12 +59,13 @@ status: current
 
 ### `langflower` CLI — **done** (compose layer)
 
-| Area                                     | Status   | Path                                                                                                                        |
-| ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `langflower start`                       | **done** | `src/start-command.ts` — bootstrap + `createServer` + port/project logs + run-settle lines (epic 19)                        |
-| Run settle stdout (“work done” / failed) | **done** | Epic 19 — [detachable-long-run](use-cases/detachable-long-run.md) S4                                                        |
-| Commander wiring                         | **done** | `src/cli.ts` / `src/index.ts` (process entry, not a re-export barrel)                                                       |
-| `langflower eval`                        | **done** | `src/eval-command.ts` — default `runCase` + optional `--replay` ([eval-regression-gate](use-cases/eval-regression-gate.md)) |
+| Area                                     | Status   | Path                                                                                                                                                            |
+| ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `langflower start`                       | **done** | `src/start-command.ts` — bootstrap + `createServer` + port/project logs + run-settle lines (epic 19)                                                            |
+| Run settle stdout (“work done” / failed) | **done** | Epic 19 — [detachable-long-run](use-cases/detachable-long-run.md) S4                                                                                            |
+| Commander wiring                         | **done** | `src/cli.ts` / `src/index.ts` (process entry, not a re-export barrel)                                                                                           |
+| `langflower eval`                        | **done** | `src/eval-command.ts` — default `runCase` + optional `--replay` ([eval-regression-gate](use-cases/eval-regression-gate.md))                                     |
+| `langflower run`                         | **done** | `src/run-command.ts` — headless workflow call: task → Chat Input, Finish → stdout, gates exit `2` and continue ([WORKFLOW_CALL](../reference/WORKFLOW_CALL.md)) |
 
 ### Desktop launcher — **done** (supervisor)
 

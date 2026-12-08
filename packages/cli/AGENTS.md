@@ -16,7 +16,7 @@ Dogfood: `npm run install-local`. Local start: `npm run start -w @langflower/cli
 ## Entry points
 
 - `bin/langflower.js` — bin shim: prints `Starting Langflower...` (skipped for
-  `eval` / `--help` / `--version`), then **dynamic** `import('../dist/index.js')`
+  `eval` / `run` / `--help` / `--version`), then **dynamic** `import('../dist/index.js')`
   so ESM hoist cannot hide the heartbeat. Workspace `dist/` is `tsc` emit.
   Published / `install-local` product `dist/` is esbuild-bundled (start chunk +
   split eval / compile; `typescript` + esbuild + host peers external — see
@@ -29,6 +29,9 @@ Dogfood: `npm run install-local`. Local start: `npm run start -w @langflower/cli
   `@langflower/eval` implementation loads only when the `eval` action runs
 - `src/start-command.ts` — `langflower start`
 - `src/eval-command.ts` — `langflower eval` body (fixture pack + threshold gate)
+- `src/run-command.ts` — `langflower run`: flags → `runWorkflowCall`
+  (`@langflower/server/workflow-call`), stdout result, exit codes
+  ([WORKFLOW_CALL](../../docs/reference/WORKFLOW_CALL.md))
 - `src/create-fake-skill-case-runner.ts` — Fake agent-under-test when
   `--replay` is omitted (skill-token rules; no LLM inside `@langflower/eval`)
 

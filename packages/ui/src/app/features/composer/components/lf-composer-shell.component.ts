@@ -21,14 +21,16 @@ import { LfAskUserQuestionsComponent } from './lf-ask-user-questions.component';
 import { LfHoverTipComponent } from '../../../components/lf-hover-tip.component.js';
 import { LangflowerBridgeService } from '../../../services/langflower-bridge.service';
 import { NodeHoverService } from '../../../services/node-hover.service';
-import type { HitlControlProjection } from '../../../services/hitl-projection';
 import {
 	ASK_USER_COMPOSER_PORT_ID,
 	ASK_USER_TEXTAREA_CONFIG,
 	ComposerService,
 } from '../composer.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
-import { resolveComposerActionPayload } from '../hitl-action-payload';
+import {
+	resolveHitlReplyPayload,
+	type HitlControlProjection,
+} from '@langflower/node-sdk';
 import { showSessionConversationReset } from '../composer-awaiting-node-ids';
 import { resolveComposerFooterMode } from '../composer-footer-mode';
 import { LfHitlActionsComponent } from './lf-hitl-actions.component';
@@ -587,7 +589,7 @@ export class LfComposerShellComponent {
 			rightmost.nodeId,
 			rightmost.portId,
 		);
-		const resolved = resolveComposerActionPayload(rightmost, draft);
+		const resolved = resolveHitlReplyPayload(rightmost, draft);
 		if (!resolved.ok) {
 			return;
 		}

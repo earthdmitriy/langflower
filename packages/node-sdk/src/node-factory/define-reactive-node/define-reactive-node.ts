@@ -282,3 +282,12 @@ export type {
 	DefineNodeConfig,
 	DefineNodePortMeta,
 } from '../define-node/define-node.js';
+export {
+	gateHitlControlsForNode,
+	hitlClosesOnOutput,
+	hitlControlsForNode,
+	isSteerControlTextarea,
+	resolveHitlReplyPayload,
+	textareaAcceptsFiles,
+	type HitlControlProjection,
+} from './hitl-controls.js';

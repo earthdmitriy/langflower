@@ -55,12 +55,14 @@ describe('bundleProductCli (epic 44 phase 3)', () => {
 		expect(indexJs).toContain('__lfCreateRequire');
 		expect(indexJs).not.toMatch(/from\s+["']typescript["']/u);
 		expect(indexJs).not.toMatch(/from\s+["']esbuild["']/u);
-		expect(indexJs).toMatch(/@langflower\/node-sdk/u);
 		expect(
 			indexJs.match(/await import\("\.\/chunk-/gu)?.length,
 		).toBeGreaterThanOrEqual(2);
 
 		const allJs = await readDistJs(BUNDLE_OUT);
+		// Host peer: imported from the vendored package, never bundled. It
+		// sits in a shared chunk once `start` and `run` both reach it.
+		expect(allJs).toMatch(/from\s+["']@langflower\/node-sdk["']/u);
 		expect(allJs).toMatch(/from\s+["']typescript["']/u);
 		expect(allJs).toMatch(/from\s+["']esbuild["']/u);
 

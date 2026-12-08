@@ -5,14 +5,10 @@ import {
 	type TerminalExecutionProgressStatus,
 } from '@langflower/shared/execution/derive-run-settle-outcome.js';
 import { Subscription } from 'rxjs';
-import { RunProgressAccumulator } from '../checkpoint/run-progress-accumulator.js';
 import type { ServerContext } from '../server-context.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
-import {
-	createWorkflowSessionHeadFlush,
-	isNonStreamingPortEvent,
-} from '../workflow-sessions/workflow-session-run.js';
-import { WorkflowSessionAutosave } from '../workflow-sessions/workflow-session-autosave.js';
+import { attachSessionRunRecorder } from '../workflow-sessions/session-run-recorder.js';
+import { readWorkflowSessionSnapshots } from '../workflow-sessions/workflow-session-snapshots.js';
 import type { WorkflowSessionStore } from '../workflow-sessions/workflow-session-store.js';
 import {
 	clearClientIndex,
@@ -31,10 +27,8 @@ import { wireEditorHandlers } from './wire-editor-handlers.js';
 import { wireCustomPaletteHandlers } from './wire-custom-palette-handlers.js';
 import { wirePaletteHandlers } from './wire-palette-handlers.js';
 import { wireProjectBootstrapHandlers } from './wire-project-bootstrap-handlers.js';
-import {
-	appendSessionPointFromRunnerEvent,
-	wireRunnerHandlers,
-} from './wire-runner-handlers.js';
+import { bridgeEmit } from './bridge-outbound.js';
+import { wireRunnerHandlers } from './wire-runner-handlers.js';
 import { wireWorkflowHandlers } from './wire-workflow-handlers.js';
 import { wireWorkflowSessionHandlers } from './wire-workflow-session-handlers.js';
 import { createSettingsDraftController } from './settings-draft-controller.js';
@@ -66,15 +60,23 @@ export const attachLangflowerBridge = (
 	options: AttachLangflowerBridgeOptions,
 ): (() => Promise<void>) => {
 	const { session, workflowSessions } = options;
-	const progress = new RunProgressAccumulator();
-	const autosave = new WorkflowSessionAutosave(session, workflowSessions);
-	session.attachWorkflowSessionAutosave(autosave);
-	const headFlush = createWorkflowSessionHeadFlush(
+	const recorder = attachSessionRunRecorder({
 		session,
-		workflowSessions,
-		autosave,
-	);
-	const pendingPointWrites = new Set<Promise<void>>();
+		store: workflowSessions,
+		resolveDefinition: context.resolveDefinition,
+		onPointAppended: async () => {
+			const snapshots = await readWorkflowSessionSnapshots(
+				session,
+				workflowSessions,
+			);
+			bridgeEmit(
+				bridge,
+				'workflowSession.current.snapshot',
+				snapshots.current,
+			);
+		},
+	});
+	const { progress, autosave } = recorder;
 	const rootSubscription = new Subscription();
 	const onRunSettled = options.onRunSettled;
 	const diagnosticLog = attachBridgeEventLog(
@@ -97,25 +99,7 @@ export const attachLangflowerBridge = (
 	rootSubscription.add(
 		session.runtime.runner.events$.subscribe((event) => {
 			forwardRunnerEvent(bridge, event);
-			const pointWrite = appendSessionPointFromRunnerEvent(
-				bridge,
-				session,
-				progress,
-				event,
-				context.resolveDefinition,
-				workflowSessions,
-			);
-
-			if (pointWrite !== undefined) {
-				pendingPointWrites.add(pointWrite);
-				void pointWrite.finally(() => {
-					pendingPointWrites.delete(pointWrite);
-				});
-			}
-
-			if (isNonStreamingPortEvent(event)) {
-				headFlush.schedule();
-			}
+			recorder.record(event);
 
 			if (isRuntimeDone(event) && onRunSettled !== undefined) {
 				const progress = deriveExecutionProgressStatus(
@@ -201,16 +185,14 @@ export const attachLangflowerBridge = (
 			progress,
 			workflowSessions,
 			autosave,
-			headFlush.flushNow,
+			recorder.flushHead,
 		),
 	);
 
 	return async () => {
 		diagnosticLog.writeServerClosing();
 		rootSubscription.unsubscribe();
-		await headFlush.flushNow();
-		await Promise.all(pendingPointWrites);
-		await autosave.flush();
+		await recorder.close();
 		clearClientIndex(bridge);
 		session.dispose();
 		await diagnosticLog.flush();

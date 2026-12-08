@@ -9,10 +9,10 @@ import {
 import { LfHoverTipComponent } from '../../../components/lf-hover-tip.component.js';
 import {
 	isSteerControlTextarea,
-	resolveComposerActionPayload,
-	steerResumePayload,
-} from '../hitl-action-payload';
-import type { HitlControlProjection } from '../../../services/hitl-projection';
+	resolveHitlReplyPayload,
+	type HitlControlProjection,
+} from '@langflower/node-sdk';
+import { steerResumePayload } from '../hitl-action-payload';
 import { ComposerService } from '../composer.service';
 
 /**
@@ -144,10 +144,7 @@ export class LfHitlActionsComponent {
 			this.composer.submitTextarea(entry, 'action');
 			return;
 		}
-		const resolved = resolveComposerActionPayload(
-			entry,
-			this.draftOf(entry),
-		);
+		const resolved = resolveHitlReplyPayload(entry, this.draftOf(entry));
 		if (!resolved.ok) {
 			return;
 		}

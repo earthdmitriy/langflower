@@ -56,6 +56,38 @@ describe('WorkflowSessionStore', () => {
 		}
 	});
 
+	it('gives two processes creating a session at once different labels', async () => {
+		projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lf-sess-'));
+		// Two stores on one folder stand for two processes: their
+		// in-process directory locks do not see each other.
+		const first = new WorkflowSessionStore(projectDir);
+		const second = new WorkflowSessionStore(projectDir);
+		const build =
+			(sessionId: string) =>
+			(ordinal: number): WorkflowSessionFile =>
+				sample({
+					sessionId,
+					label: `2026-10-14 #${String(ordinal)}`,
+					ordinal,
+					points: [],
+				});
+
+		const created = await Promise.all([
+			first.create('wf-1', '2026-10-14', build('session-a')),
+			second.create('wf-1', '2026-10-14', build('session-b')),
+			first.create('wf-1', '2026-10-14', build('session-c')),
+		]);
+
+		const labels = created.map((result) =>
+			result.ok ? result.value.label : result.message,
+		);
+		expect(new Set(labels).size).toBe(3);
+		const listed = await first.list('wf-1');
+		expect(
+			listed.ok && listed.value.map((entry) => entry.sessionId).sort(),
+		).toEqual(['session-a', 'session-b', 'session-c']);
+	});
+
 	it('keeps creation order after a later flush', async () => {
 		projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lf-sess-'));
 		const store = new WorkflowSessionStore(projectDir);

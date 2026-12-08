@@ -4,6 +4,7 @@ const args = process.argv.slice(2);
 const first = args[0];
 const skipHeartbeat =
 	first === 'eval' ||
+	first === 'run' ||
 	first === 'help' ||
 	args.includes('--help') ||
 	args.includes('-h') ||

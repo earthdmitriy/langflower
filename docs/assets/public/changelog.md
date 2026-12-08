@@ -14,6 +14,13 @@ What changed in each version of the `langflower` npm package. The
 
 ### Added
 
+- **Run a workflow from the command line**: `langflower run <workflow> --input
+"<task>"` runs a saved workflow without the UI and prints what reaches its
+  Finish node. A run that stops at a review gate exits with code `2` and lists
+  the gate; continue it with `--session <id> --reply <node>.<port>`. Questions
+  from `ask_user` are answered for the agent, and tools that ask for permission
+  are denied unless you pass `--allow <tool>`. Add `--json` for the whole
+  outcome, including token usage, and `--no-session` to keep no session file.
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away. With live edit on you can
@@ -42,6 +49,9 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- Two Langflower processes starting a session of the same workflow at the
+  same moment no longer write the same `YYYY-MM-DD #N` session file; the
+  second one takes the next number.
 - Starting a run from the Langflower MCP no longer waits forever when the run
   cannot start. The server now answers with `runner.start.failed` and the
   reason; a workflow that starts at a chat input (such as `starter`) says to

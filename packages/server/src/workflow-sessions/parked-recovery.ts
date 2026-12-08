@@ -1,11 +1,19 @@
-import type { ReactiveNodeDefinition } from '@langflower/node-sdk';
+import {
+	gateHitlControlsForNode,
+	hitlClosesOnOutput,
+	type HitlControlProjection,
+	type ReactiveNodeDefinition,
+} from '@langflower/node-sdk';
 import {
 	isPortTelemetry,
 	type RunId,
 	type RuntimeRunnerEvent,
 	type RuntimeSeedPortValue,
 } from '@langflower/runtime';
-import type { WorkflowNodePersisted } from '@langflower/shared/types/langflower-workflow.js';
+import type {
+	WorkflowNodePersisted,
+	WorkflowPersistedGraph,
+} from '@langflower/shared/types/langflower-workflow.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
 
 type ResolveDefinition = (
@@ -92,6 +100,96 @@ const isWaiting = (
 			(frame.hasValue || !hitlPorts.has(frame.portId)),
 	);
 	return latest !== undefined && !hitlPorts.has(latest.portId);
+};
+
+/** One reply a waiting review gate takes. */
+type ReviewGateReply = {
+	readonly portId: string;
+	readonly title: string;
+	readonly kind: HitlControlProjection['config']['kind'];
+	/** A button's label. */
+	readonly label?: string;
+};
+
+/** A review gate the work log shows waiting, with the replies it takes. */
+export type WaitingReviewGate = {
+	readonly nodeId: string;
+	readonly label: string;
+	/** The last value on the gate's `promptFrom` input, when it has one. */
+	readonly question?: unknown;
+	readonly replies: readonly ReviewGateReply[];
+};
+
+const gateReply = (control: HitlControlProjection): ReviewGateReply => ({
+	portId: control.portId,
+	title: control.config.title,
+	kind: control.config.kind,
+	...(control.config.kind === 'button'
+		? { label: control.config.label }
+		: {}),
+});
+
+/**
+ * What the gate asks about: the last value on its `promptFrom` input, else
+ * the last value that reached it on a wired (non-HITL) input.
+ */
+const gateQuestion = (
+	frames: readonly InputFrame[],
+	nodeId: string,
+	controls: readonly HitlControlProjection[],
+): { readonly question?: unknown } => {
+	const promptFrom = controls.find(
+		(control) => control.config.promptFrom !== undefined,
+	)?.config.promptFrom;
+	const hitlPorts = new Set(controls.map((control) => control.portId));
+	const frame = frames.find(
+		(item) =>
+			item.hasValue &&
+			item.nodeId === nodeId &&
+			(promptFrom !== undefined
+				? item.portId === promptFrom
+				: !hitlPorts.has(item.portId)),
+	);
+	return frame === undefined ? {} : { question: frame.value };
+};
+
+/**
+ * The review gates a live run shows waiting for a decision. A chat entry
+ * is not a gate, and neither is a node whose HITL inputs close on output
+ * (a steer / bypass control on a hard gate): the run goes on without it.
+ * Only delivered values count: a gate whose input is still `pending` waits
+ * for the work before it, not for a person. (A restored log reads pending
+ * frames too, see {@link planParkedRecovery}; a live log has the values.)
+ */
+export const waitingReviewGates = (
+	events: readonly RuntimeRunnerEvent[],
+	workflow: { readonly graph: WorkflowPersistedGraph },
+	resolveDefinition: ResolveDefinition,
+): readonly WaitingReviewGate[] => {
+	const frames = inputFrames(events).filter((frame) => frame.hasValue);
+
+	return workflow.graph.nodes.flatMap((node): WaitingReviewGate[] => {
+		const definition = resolveDefinition(node);
+		const controls =
+			definition === undefined
+				? []
+				: gateHitlControlsForNode(node.id, definition);
+
+		return definition === undefined ||
+			definition.chatEntry === true ||
+			controls.length === 0 ||
+			hitlClosesOnOutput(definition) ||
+			!isWaiting(frames, node.id, definition)
+			? []
+			: [
+					{
+						nodeId: node.id,
+						label: node.ui.label ?? node.type,
+						...gateQuestion(frames, node.id, controls),
+						replies: controls.map(gateReply),
+					},
+				];
+	});
 };
 
 /**

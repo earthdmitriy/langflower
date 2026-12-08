@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { RunId, RuntimeRunnerEvent } from '@langflower/runtime';
 import type { HitlUploadedFile, NodeStateJson } from '@langflower/node-sdk';
@@ -314,6 +314,36 @@ const atomicWriteJson = async (
 		await fs.unlink(tempPath).catch(() => undefined);
 	}
 };
+
+/**
+ * Write beside the destination, then copy it there only if no file has that
+ * name yet. `false` when another writer (another process) already took it.
+ */
+const createJsonExclusive = async (
+	filePath: string,
+	value: unknown,
+): Promise<boolean> => {
+	await fs.mkdir(path.dirname(filePath), { recursive: true });
+	const tempPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
+	const body = `${JSON.stringify(value, null, '	')}
+`;
+	await fs.writeFile(tempPath, body, 'utf8');
+
+	try {
+		await fs.copyFile(tempPath, filePath, fsConstants.COPYFILE_EXCL);
+		return true;
+	} catch (error) {
+		if (isErrnoCode(error, 'EEXIST')) {
+			return false;
+		}
+		throw error;
+	} finally {
+		await fs.unlink(tempPath).catch(() => undefined);
+	}
+};
+
+/** Ordinals tried before a new session gives up on a crowded day. */
+const CREATE_SESSION_ATTEMPTS = 5;
 
 const isRunMarker = (
 	value: unknown,
@@ -830,6 +860,63 @@ export class WorkflowSessionStore {
 			return { ok: true, value: session };
 		} catch (error) {
 			return failure('WRITE_FAILED', errorMessage(error));
+		}
+	}
+
+	/**
+	 * Create a new session file under the next free ordinal of `localDay`.
+	 * The ordinal is read from disk and the file is created only if no file
+	 * has that label yet, so another process creating a session of the same
+	 * workflow at the same time takes the next ordinal instead of being
+	 * overwritten. `build` makes the file for one ordinal. Call it inside
+	 * {@link exclusiveDirectory}, which orders creates within this process.
+	 */
+	async create(
+		workflowId: string,
+		localDay: string,
+		build: (ordinal: number) => WorkflowSessionFile,
+	): Promise<WorkflowSessionStoreResult<WorkflowSessionFile>> {
+		{
+			for (
+				let attempt = 0;
+				attempt < CREATE_SESSION_ATTEMPTS;
+				attempt += 1
+			) {
+				const ordinal = await this.nextOrdinal(workflowId, localDay);
+
+				if (!ordinal.ok) {
+					return ordinal;
+				}
+
+				const session = build(ordinal.value);
+				const invalid =
+					this.invalidId(session.workflowId, 'workflowId') ??
+					this.invalidId(session.sessionId, 'sessionId') ??
+					this.invalidId(session.label, 'label');
+
+				if (invalid !== undefined) {
+					return invalid;
+				}
+
+				try {
+					const created = await createJsonExclusive(
+						this.sessionPath(session.workflowId, session.label),
+						session,
+					);
+
+					if (created) {
+						this.remember(session.workflowId, session);
+						return { ok: true, value: session };
+					}
+				} catch (error) {
+					return failure('WRITE_FAILED', errorMessage(error));
+				}
+			}
+
+			return failure(
+				'WRITE_FAILED',
+				`No free session label for ${localDay} after ${String(CREATE_SESSION_ATTEMPTS)} tries`,
+			);
 		}
 	}
 

@@ -1,4 +1,3 @@
-import { hasCustomNodePacks } from '@langflower/compiler/discover-packs';
 import { DEFAULT_CONFIG } from '@langflower/shared/constants/defaults.js';
 import { langflowerWsConfig } from '@langflower/shared/langflower-bus-config.js';
 import { resolveServerLogsEnabled } from '@langflower/shared/langflower-config/resolve-server-logs-enabled.js';
@@ -10,6 +9,7 @@ import path from 'node:path';
 import { mountSessionUploadRoutes } from './api/session-upload-routes.js';
 import { attachLangflowerBridge } from './bridge/attach-langflower-bridge.js';
 import { listenHttpServer } from './listen-http-server.js';
+import { warmCustomPalette } from './palette/warm-custom-palette.js';
 import { createServerContext } from './server-context.js';
 import { LangflowerSession } from './session/langflower-session.js';
 import { WorkflowSessionStore } from './workflow-sessions/workflow-session-store.js';
@@ -22,42 +22,11 @@ export type CreateServerOptions = {
 	readonly onRunSettled?: (status: TerminalExecutionProgressStatus) => void;
 };
 
-/** Warm custom-node registry before accepting clients / opening the browser. */
-const warmCustomPalette = async (
-	context: Awaited<ReturnType<typeof createServerContext>>,
-): Promise<void> => {
-	if (!(await hasCustomNodePacks(context.projectDir))) {
-		context.customPaletteService.applyEmptyOk();
-		return;
-	}
-
-	const { snapshot, compiled } = await context.customPaletteService.update(
-		context.projectDir,
-		{
-			onCompile: () => {
-				process.stdout.write('Compiling custom nodes ...');
-			},
-		},
-	);
-	if (compiled) {
-		console.log(' done');
-	} else {
-		console.log('Custom nodes up to date');
-	}
-
-	if (snapshot.status === 'error' || snapshot.status === 'partial') {
-		const count = String(snapshot.errors.length);
-		console.warn(
-			`Custom nodes compile ${snapshot.status}: ${count} pack error(s)`,
-		);
-	}
-};
-
 export async function createServer(
 	options: CreateServerOptions,
 ): Promise<http.Server> {
 	const context = await createServerContext(options.projectDir);
-	await warmCustomPalette(context);
+	await warmCustomPalette(context, process.stdout);
 
 	const session = new LangflowerSession();
 	const workflowSessions = new WorkflowSessionStore(options.projectDir);

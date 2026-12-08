@@ -184,6 +184,31 @@ const rememberSavedWorkflow = async (
 	return loaded.document;
 };
 
+/** A new, empty session file of `workflowId` with one ordinal of `localDay`. */
+const newSessionFile = (
+	workflowId: string,
+	localDay: string,
+	ordinal: number,
+	now: Date,
+	workflowSnapshot: WorkflowSessionFile['workflowSnapshot'],
+): WorkflowSessionFile => {
+	const timestamp = now.toISOString();
+	return {
+		schemaVersion: 1,
+		sessionId: crypto.randomUUID(),
+		workflowId,
+		label: `${localDay} #${String(ordinal)}`,
+		localDay,
+		ordinal,
+		createdAt: timestamp,
+		updatedAt: timestamp,
+		workflowSnapshot,
+		nodeStates: {},
+		headOffset: null,
+		points: [],
+	};
+};
+
 /**
  * Create a session from the saved workflow file and bind it.
  * Refuses a dirty workflow and a running graph.
@@ -223,14 +248,6 @@ export const createWorkflowSession = async (
 
 	// 4. Allocate the tab label and write the file under one directory lock.
 	return store.exclusiveDirectory(workflowId, async () => {
-		const now = clock(deps);
-		const localDay = serverLocalDay(now);
-		const ordinal = await store.nextOrdinal(workflowId, localDay);
-
-		if (!ordinal.ok) {
-			return failed(mapStoreCode(ordinal.code), ordinal.message);
-		}
-
 		if (session.binding.kind === 'workflowSession') {
 			const flushed = await deps.autosave.flush();
 
@@ -239,29 +256,17 @@ export const createWorkflowSession = async (
 			}
 		}
 
-		const sessionId = crypto.randomUUID();
-		const timestamp = now.toISOString();
-		const file: WorkflowSessionFile = {
-			schemaVersion: 1,
-			sessionId,
-			workflowId,
-			label: `${localDay} #${ordinal.value}`,
-			localDay,
-			ordinal: ordinal.value,
-			createdAt: timestamp,
-			updatedAt: timestamp,
-			workflowSnapshot: loaded.document,
-			nodeStates: {},
-			headOffset: null,
-			points: [],
-		};
-		const written = await store.write(file);
+		const now = clock(deps);
+		const localDay = serverLocalDay(now);
+		const written = await store.create(workflowId, localDay, (ordinal) =>
+			newSessionFile(workflowId, localDay, ordinal, now, loaded.document),
+		);
 
 		if (!written.ok) {
 			return failed(mapStoreCode(written.code), written.message);
 		}
 
-		return bindLoadedSession(deps, file, loaded.document, true);
+		return bindLoadedSession(deps, written.value, loaded.document, true);
 	});
 };
 
@@ -298,35 +303,27 @@ export const ensureSessionForRun = async (
 
 		const now = clock(deps);
 		const localDay = serverLocalDay(now);
-		const ordinal = await store.nextOrdinal(workflow.workflowId, localDay);
-
-		if (!ordinal.ok) {
-			return failed(mapStoreCode(ordinal.code), ordinal.message);
-		}
-
-		const sessionId = crypto.randomUUID();
-		const timestamp = now.toISOString();
-		const file: WorkflowSessionFile = {
-			schemaVersion: 1,
-			sessionId,
-			workflowId: workflow.workflowId,
-			label: `${localDay} #${ordinal.value}`,
+		const written = await store.create(
+			workflow.workflowId,
 			localDay,
-			ordinal: ordinal.value,
-			createdAt: timestamp,
-			updatedAt: timestamp,
-			workflowSnapshot: structuredClone(workflow),
-			nodeStates: {},
-			headOffset: null,
-			points: [],
-		};
-		const written = await store.write(file);
+			(ordinal) =>
+				newSessionFile(
+					workflow.workflowId,
+					localDay,
+					ordinal,
+					now,
+					structuredClone(workflow),
+				),
+		);
 
 		if (!written.ok) {
 			return failed(mapStoreCode(written.code), written.message);
 		}
 
-		session.binding = { kind: 'workflowSession', sessionId };
+		session.binding = {
+			kind: 'workflowSession',
+			sessionId: written.value.sessionId,
+		};
 		session.headNodeStates = {};
 		session.boundFeedSnapshot = null;
 		session.feedPersistedEvents = 0;

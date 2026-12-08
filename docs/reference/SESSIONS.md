@@ -100,8 +100,19 @@ stays as it was.
 
 Two creates, or two ensures, for the same workflow take
 `exclusiveDirectory` for the ordinal and the first write, so two tabs
-cannot share one `YYYY-MM-DD #N.json`. Later writes of one session take a
+cannot share one `YYYY-MM-DD #N.json`. That lock is in-process only, so the
+first write also creates the file exclusively (`COPYFILE_EXCL`): when another
+process (a `langflower run` beside the UI) took the label first, the store
+retries with the next ordinal, up to five times
+(`WorkflowSessionStore.create`). Later writes of one session take a
 separate lock keyed by `workflowId` and `sessionId`.
+
+The UI bridge and a headless workflow call start runs through the same
+starter (`session-run-starter.ts`) and record them through the same
+recorder (`session-run-recorder.ts`): node state into the head, points at
+checkpoint boundaries, the debounced head flush. A call with no session
+(`langflower run --no-session`) skips the session step and writes nothing.
+See [WORKFLOW_CALL](WORKFLOW_CALL.md).
 
 ---
 

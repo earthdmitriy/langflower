@@ -1,0 +1,127 @@
+---
+kind: reference
+owner: server
+covers:
+    - 'packages/server/src/workflow-call/**'
+    - 'packages/cli/src/run-command.ts'
+status: current
+---
+
+# Workflow call (`langflower run`)
+
+Run one saved workflow headless and get its result: the task goes into the
+workflow's Chat Input, and the first value that reaches a Finish node is the
+result. No UI and no port; the process exits when the call ends. A UI already
+running on the same project is not touched.
+
+Phase 1 of epic 57 ships the engine and the CLI face. The tool face and wire
+face (`common-workflow-call` node) come later.
+
+## Command
+
+```bash
+langflower run <workflow> --input "<task>" [--json] [--timeout <s>]
+langflower run <workflow> --session <id> --reply <nodeId>.<portId> [--text "…"]
+```
+
+| Flag                      | Meaning                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `<workflow>`              | Workflow id: the file name in `.langflower/workflows/`                           |
+| `-i, --input <text>`      | The task, pushed into the Chat Input's `message`                                 |
+| `--project <dir>`         | Project folder (default: current folder)                                         |
+| `--session <id>`          | Continue this session (with `--reply`)                                           |
+| `--reply <nodeId.portId>` | Answer a waiting review gate                                                     |
+| `--text <text>`           | Reply text, for a textarea reply                                                 |
+| `--allow <tool>`          | Allow one tool whose permission is `ask` (repeatable); every other ask is denied |
+| `--timeout <s>`           | Give up after this long (default 1800 s)                                         |
+| `--no-session`            | Write no session file; a waiting gate then cannot be continued                   |
+| `--json`                  | Print the whole outcome as one JSON object                                       |
+| `--verbose`               | Report each settled output value (`node.port`) on stderr                         |
+
+**Exit codes:** `0` finished, `1` failed, `2` needs input, `3` timeout,
+`4` refused.
+
+**Output.** stdout carries only the result (the Finish value, as text), so
+`$(langflower run …)` captures it. stderr gets the start line and a settle
+line (workflow, session label, how it ended, elapsed), plus gates, `ask_user`
+questions and denials. `--json` prints
+`{ status, result, finish, sessionId, sessionLabel, gates?, asks?, denied?, usage, elapsedMs }`
+on stdout instead.
+
+## What a workflow needs
+
+The call is refused (exit `4`) before anything compiles, connects or writes
+when:
+
+- the folder is not a Langflower project (no `.langflower/`);
+- the workflow is unknown (the refusal lists the workflow ids);
+- the workflow does not have exactly one Chat Input (`common-chat-input`);
+- the workflow has no Finish (`common-finish`).
+
+## Review gates: exit and continue
+
+A **review gate** is a HITL node a person must decide at: its HITL inputs do
+not set `closeOnOutput` (built-in Review Gate, Chat Loop). A **steer / bypass
+control** on a hard gate (`closeOnOutput: true`) is ignored: the gate ends by
+itself. Chat entries are not gates.
+
+The run **needs input** when at least one review gate has received a value
+on a wired input and no reply, and the run has been silent for a short quiet
+window (1 s). The CLI then flushes the session and exits `2`, listing each
+gate with its `question` (the `promptFrom` value, else the value that reached
+the gate) and its `replies`.
+
+`--session <id> --reply <nodeId>.<portId>` reloads the session and pushes
+the reply, built the way the composer builds it: a button sends its payload,
+a textarea sends `--text` (or `{ text, files: [] }` when the input takes a
+user turn). This is the restart path the UI uses (`planParkedRecovery`): the
+run continues under its run id, and the agents keep their conversation. It
+then runs to Finish or to the next quiet gate.
+
+The quiet window is a heuristic: a parallel branch that stays silent for
+longer than it (a slow first token) while a gate waits can be cut off.
+
+## Asks without a person
+
+- **`ask_user`** returns at once with "No person is available in this run.
+  Decide yourself and state what you assumed." The question is listed
+  (`asks`).
+- **Permission `ask`** is denied unless the tool is in `--allow`. Denials are
+  listed (`denied`).
+- **Langflower tools** (`workflow.*` bus intents) are not available: there
+  is no bus in a headless call.
+
+Not in phase 1: inline rounds in a terminal (TTY), `file` reply controls.
+
+## Sessions
+
+By default the call opens a new session of the workflow (label
+`YYYY-MM-DD #n`), so the run can be opened in the UI or continued. Two
+processes creating sessions at once get different labels: the store creates
+the file exclusively and retries the next ordinal.
+
+`--no-session` runs unbound: no file under `.langflower/sessions/`, node
+state only in memory for the length of the call.
+
+Continuing a session the UI has open is not guarded: both processes rewrite
+the head.
+
+## Usage
+
+`usage` is the total per provider and model, summed from the `usage` log in
+every node's state. For a continued session it is the total of the whole
+session.
+
+## Code
+
+- Engine: `packages/server/src/workflow-call/run-workflow-call.ts`
+  (`runWorkflowCall`).
+- Start path shared with the UI bridge:
+  `packages/server/src/workflow-sessions/session-run-starter.ts`; session
+  writes: `session-run-recorder.ts`; waiting gates:
+  `waitingReviewGates` in `parked-recovery.ts`.
+- Reply payloads: `resolveHitlReplyPayload` in `@langflower/node-sdk`
+  (`hitl-controls.ts`), shared with the composer.
+- CLI: `packages/cli/src/run-command.ts`.
+
+Sessions in general: [SESSIONS](SESSIONS.md).

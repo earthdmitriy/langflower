@@ -3,9 +3,11 @@ import { STEER_CONTROL_PORT_ID } from '@langflower/node-sdk/llm';
 import { formatAskUserReplyText } from '@langflower/shared/langflower-config/format-ask-user-reply-text';
 import type { RunnerAskUserReplyPayload } from '@langflower/shared/types/langflower-config';
 import { describe, expect, it } from 'vitest';
-import type { HitlControlProjection } from '../../../services/hitl-projection';
 import {
-	resolveComposerActionPayload,
+	resolveHitlReplyPayload,
+	type HitlControlProjection,
+} from '@langflower/node-sdk';
+import {
 	resolveComposerEnterPayload,
 	steerResumePayload,
 	wrapSteerHitlPayload,
@@ -40,13 +42,10 @@ const buttonEntry = (portId: string, label: string): HitlControlProjection => ({
 describe('hitl-action-payload', () => {
 	it('requires non-empty draft for textarea Send/Start', () => {
 		expect(
-			resolveComposerActionPayload(
-				textareaEntry('msg', 'chat-start'),
-				'',
-			),
+			resolveHitlReplyPayload(textareaEntry('msg', 'chat-start'), ''),
 		).toEqual({ ok: false });
 		expect(
-			resolveComposerActionPayload(
+			resolveHitlReplyPayload(
 				textareaEntry('msg', 'chat-start'),
 				'  go  ',
 			),
@@ -55,17 +54,17 @@ describe('hitl-action-payload', () => {
 
 	it('activates button payloads without a draft', () => {
 		expect(
-			resolveComposerActionPayload(buttonEntry('approve', 'Approve'), ''),
+			resolveHitlReplyPayload(buttonEntry('approve', 'Approve'), ''),
 		).toEqual({ ok: true, payload: { decision: 'Approve' } });
 	});
 
 	it('keeps Send inert on an empty steer draft', () => {
 		const steer = textareaEntry(STEER_CONTROL_PORT_ID);
-		expect(resolveComposerActionPayload(steer, '')).toEqual({ ok: false });
-		expect(resolveComposerActionPayload(steer, '  ')).toEqual({
+		expect(resolveHitlReplyPayload(steer, '')).toEqual({ ok: false });
+		expect(resolveHitlReplyPayload(steer, '  ')).toEqual({
 			ok: false,
 		});
-		expect(resolveComposerActionPayload(steer, ' fix this ')).toEqual({
+		expect(resolveHitlReplyPayload(steer, ' fix this ')).toEqual({
 			ok: true,
 			payload: { kind: 'steer', text: 'fix this', files: [] },
 		});
@@ -81,16 +80,16 @@ describe('hitl-action-payload', () => {
 				size: 4,
 			},
 		];
-		expect(
-			resolveComposerActionPayload(steer, ' what is this ', { files }),
-		).toEqual({
-			ok: true,
-			payload: { kind: 'steer', text: 'what is this', files },
-		});
-		expect(resolveComposerActionPayload(steer, '  ', { files })).toEqual({
+		expect(resolveHitlReplyPayload(steer, ' what is this ', files)).toEqual(
+			{
+				ok: true,
+				payload: { kind: 'steer', text: 'what is this', files },
+			},
+		);
+		expect(resolveHitlReplyPayload(steer, '  ', files)).toEqual({
 			ok: false,
 		});
-		expect(resolveComposerActionPayload(steer, '', { files })).toEqual({
+		expect(resolveHitlReplyPayload(steer, '', files)).toEqual({
 			ok: false,
 		});
 	});
@@ -134,46 +133,40 @@ describe('hitl-action-payload', () => {
 			textareaEntry('requestChanges', undefined, true),
 		]) {
 			expect(
-				resolveComposerActionPayload(entry, ' what is this ', {
-					files: png,
-				}),
+				resolveHitlReplyPayload(entry, ' what is this ', png),
 			).toEqual({
 				ok: true,
 				payload: { text: 'what is this', files: png },
 			});
-			expect(resolveComposerActionPayload(entry, 'hello')).toEqual({
+			expect(resolveHitlReplyPayload(entry, 'hello')).toEqual({
 				ok: true,
 				payload: { text: 'hello', files: [] },
 			});
-			expect(
-				resolveComposerActionPayload(entry, '  ', { files: png }),
-			).toEqual({ ok: false });
+			expect(resolveHitlReplyPayload(entry, '  ', png)).toEqual({
+				ok: false,
+			});
 		}
 	});
 
 	it('keeps a textarea that does not take files a plain string', () => {
 		expect(
-			resolveComposerActionPayload(
+			resolveHitlReplyPayload(
 				textareaEntry('requestChanges'),
 				'please change',
-				{ files: png },
+				png,
 			),
 		).toEqual({ ok: true, payload: 'please change' });
 	});
 
 	it('leaves buttons alone and wraps Steer files', () => {
 		expect(
-			resolveComposerActionPayload(
-				buttonEntry('approve', 'Approve'),
-				'',
-				{ files: png },
-			),
+			resolveHitlReplyPayload(buttonEntry('approve', 'Approve'), '', png),
 		).toEqual({ ok: true, payload: { decision: 'Approve' } });
 		expect(
-			resolveComposerActionPayload(
+			resolveHitlReplyPayload(
 				textareaEntry(STEER_CONTROL_PORT_ID, undefined, true),
 				'nudge',
-				{ files: png },
+				png,
 			),
 		).toEqual({
 			ok: true,

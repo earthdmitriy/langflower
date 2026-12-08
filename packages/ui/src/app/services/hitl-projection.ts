@@ -1,68 +1,10 @@
 import type { PaletteNodeDefinition } from '@langflower/shared/types/langflower-palette';
-import type { HitlInputConfig } from '@langflower/node-sdk';
-import { wireTypeList } from '@langflower/runtime';
+import { gateHitlControlsForNode } from '@langflower/node-sdk';
 import {
 	STEER_CONTROL_PORT_ID,
 	isSteerControlContinue,
 	isSteerControlPause,
 } from '@langflower/node-sdk/llm';
-
-/** One HITL control surface rendered in the work-log feed. */
-export type HitlControlProjection = {
-	readonly nodeId: string;
-	readonly portId: string;
-	readonly config: HitlInputConfig;
-	/**
-	 * The textarea takes files next to the text: its input accepts a
-	 * `user-turn`, or it is Steer.
-	 */
-	readonly acceptsFiles?: boolean;
-};
-
-type PortInputConfig = PaletteNodeDefinition['inputsConfigs'][number];
-
-/**
- * Every HITL-marked input on a node — rendered together so the user chooses the
- * feedback type. Returns `[]` when the node has no `config.hitl` inputs.
- * Includes ADR-032 `steerControl` (shown only when fold opened via pause).
- */
-export const hitlControlsForNode = (
-	nodeId: string,
-	definition: PaletteNodeDefinition,
-): readonly HitlControlProjection[] => {
-	return definition.inputsConfigs
-		.filter(
-			(
-				entry,
-			): entry is PortInputConfig & {
-				readonly portId: string;
-				readonly hitl: HitlInputConfig;
-			} => typeof entry.portId === 'string' && entry.hitl !== undefined,
-		)
-		.map((entry) => ({
-			nodeId,
-			portId: entry.portId,
-			config: entry.hitl,
-			acceptsFiles:
-				entry.portId === STEER_CONTROL_PORT_ID ||
-				(typeof entry.wireType !== 'symbol' &&
-					wireTypeList(entry.wireType ?? 'any').includes(
-						'user-turn',
-					)),
-		}));
-};
-
-/**
- * HITL gate controls only — excludes inventory `steerControl` (ADR-032).
- * Soft Pause opens via payload-aware fold, not via ordinary wired inputs.
- */
-export const gateHitlControlsForNode = (
-	nodeId: string,
-	definition: PaletteNodeDefinition,
-): readonly HitlControlProjection[] =>
-	hitlControlsForNode(nodeId, definition).filter(
-		(control) => control.portId !== STEER_CONTROL_PORT_ID,
-	);
 
 /**
  * True when the `input-received` event landed on a **non-HITL** input port of the
@@ -102,20 +44,6 @@ export const hitlReplyReceived = (
 	);
 	return input !== undefined && input.hitl !== undefined;
 };
-
-/**
- * True when a value emitted on any output of the node closes its await:
- * one of its gate HITL controls sets `closeOnOutput` (work that can
- * finish without a human reply, e.g. Steer on a test gate).
- */
-export const hitlClosesOnOutput = (
-	definition: PaletteNodeDefinition,
-): boolean =>
-	definition.inputsConfigs.some(
-		(entry) =>
-			entry.portId !== STEER_CONTROL_PORT_ID &&
-			entry.hitl?.closeOnOutput === true,
-	);
 
 /**
  * Soft Pause / Steer fold on inventory `steerControl` (ADR-032).

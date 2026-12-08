@@ -15,6 +15,10 @@
 		"./server-context": {
 			"types": "./dist/server-context.d.ts",
 			"import": "./dist/server-context.js"
+		},
+		"./workflow-call": {
+			"types": "./dist/workflow-call/run-workflow-call.d.ts",
+			"import": "./dist/workflow-call/run-workflow-call.js"
 		}
 	},
 	"scripts": {

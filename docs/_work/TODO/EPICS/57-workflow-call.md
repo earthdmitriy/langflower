@@ -470,7 +470,12 @@ is also one node with a tool face and wire ports.
 
 ## Phases (provisional, after research)
 
-1. **Engine + CLI.** A fresh instance with no UI and no port that exits
+1. **Engine + CLI. Done 2026-12-08** (see `docs/reference/WORKFLOW_CALL.md`).
+   Shipped differently from the plan below: `<workflow>` is still required
+   with `--session` (the store is keyed by workflow); inline TTY rounds are
+   not in (every run uses exit-and-continue); a gate counts once the run is
+   silent for 1 s (no in-flight tracking); `--verbose` reports settled output
+   values, not agent turns. A fresh instance with no UI and no port that exits
    when the call ends (R4); the session-label race fixed in the store. `langflower run <workflow> --input <text> [--json]
 [--timeout <s>]`. Fresh session of the workflow, input into the entry,
    wait for Finish, print, exit. At a quiet gate: exit and continue with

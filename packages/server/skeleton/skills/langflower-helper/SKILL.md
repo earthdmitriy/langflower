@@ -517,6 +517,15 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   Obsidian vault helpers are **not** shipped (TBD-007).
 - **skill-refining:** CLI eval + `skillPath` / harness `read`; no canvas
   `skill-refining.json` demo.
+- **Workflow call (CLI):** `langflower run <workflow> --input "<task>"` runs a
+  saved workflow headless (no UI, no port) and prints its first Finish value.
+  Needs exactly one Chat Input and a Finish. Exit `0` finished, `1` failed,
+  `2` needs input (a review gate waits; continue with `--session <id> --reply
+<node>.<port> [--text]`), `3` timeout, `4` refused. `ask_user` is answered
+  for the agent; permission `ask` is denied unless `--allow <tool>`. Keeps a
+  session by default (`--no-session` writes none). **Cannot yet:** call a
+  workflow from an agent or a wire (`common-workflow-call` is planned), answer
+  a gate inline in a terminal.
 
 ### 10a. Recipe — project wiki / knowledge base / memory map
 

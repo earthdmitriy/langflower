@@ -23,8 +23,8 @@ import {
 	RECOVERY_PORT_ID,
 	STEER_CONTROL_PORT_ID,
 } from '@langflower/node-sdk/llm';
+import { hitlClosesOnOutput } from '@langflower/node-sdk';
 import {
-	hitlClosesOnOutput,
 	hitlReplyReceived,
 	nonHitlInputReceived,
 	steerControlHitlTransition,

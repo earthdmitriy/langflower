@@ -14,6 +14,14 @@ describe('create-server import graph (epic 44)', () => {
 		expect(source).not.toContain(
 			'@langflower/compiler/compile-project-nodes',
 		);
+		expect(source).toContain("from './palette/warm-custom-palette.js'");
+	});
+
+	it('warmCustomPalette uses the light discover export', () => {
+		const source = readSrc('palette/warm-custom-palette.ts');
+		expect(source).not.toContain(
+			'@langflower/compiler/compile-project-nodes',
+		);
 		expect(source).toContain("from '@langflower/compiler/discover-packs'");
 	});
 

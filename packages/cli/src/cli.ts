@@ -1,4 +1,5 @@
 import { Command } from 'commander';
+import { registerRunCommand } from './run-command.js';
 import { registerStartCommand } from './start-command.js';
 
 const registerEvalCommand = (program: Command): void => {
@@ -40,6 +41,7 @@ export const runCli = (argv: readonly string[]): void => {
 
 	registerStartCommand(program);
 	registerEvalCommand(program);
+	registerRunCommand(program);
 
 	program.parse(argv);
 };

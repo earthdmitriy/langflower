@@ -4,6 +4,8 @@ import { formatHitlUserText } from '../execution-catalog';
 import {
 	gateHitlControlsForNode,
 	hitlControlsForNode,
+} from '@langflower/node-sdk';
+import {
 	hitlReplyReceived,
 	nonHitlInputReceived,
 	steerControlHitlTransition,
