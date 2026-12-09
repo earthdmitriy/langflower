@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { emptyResolveSecret } from '@langflower/node-sdk';
 import { createNodeHarness } from '@langflower/node-sdk/testing';
+import { of, Subject } from 'rxjs';
 import lfReviewGate from './lf-review-gate.ts';
 
 vi.mock('node:child_process', () => ({
@@ -119,6 +121,58 @@ describe('lf-review-gate', () => {
 		// Only the in-flight step ran; the rest was not started.
 		expect(spawnCommands()).toEqual(['npm run format']);
 		harness.dispose();
+	});
+
+	it('Skip bypasses only the current gate turn; the next trigger runs every step', async () => {
+		let closeFirstStep: (() => void) | undefined;
+		mockSpawn
+			.mockImplementationOnce(() => {
+				const child = new EventEmitter() as ReturnType<typeof spawn>;
+				Object.assign(child, {
+					stdout: new EventEmitter(),
+					stderr: new EventEmitter(),
+				});
+				closeFirstStep = () => child.emit('close', 0);
+				return child;
+			})
+			.mockImplementation(() => emitSpawn(0, 'ok\n'));
+		// Subjects, as the runtime pushes a composer click: the harness's
+		// `send` reconnects `of(value)`, which repeats to every subscriber.
+		const instance = lfReviewGate.getInstance();
+		const triggers = new Subject<unknown>();
+		const clicks = new Subject<boolean>();
+		instance.ctxConnection.connect(
+			of({
+				projectDir: '/proj',
+				runId: 'test',
+				nodeId: 'gate',
+				params: {},
+				uiSchema: lfReviewGate.uiSchema,
+				resolveSecret: emptyResolveSecret,
+			}),
+		);
+		instance.inputs['trigger']?.connect(triggers);
+		instance.inputs['skip']?.connect(clicks);
+		const ok: unknown[] = [];
+		const sub = instance.outputs['ok']?.value$.subscribe((value) =>
+			ok.push(value),
+		);
+
+		triggers.next({ run: 1 });
+		clicks.next(true);
+		closeFirstStep?.();
+		await vi.waitFor(() => expect(ok).toEqual([{ run: 1 }]));
+
+		triggers.next({ run: 2 });
+		await vi.waitFor(() => expect(ok).toEqual([{ run: 1 }, { run: 2 }]));
+		expect(spawnCommands()).toEqual([
+			'npm run format',
+			'npm run format',
+			'npm run typecheck',
+			'npm run test',
+			'npm run docs-sync',
+		]);
+		sub?.unsubscribe();
 	});
 
 	it('a fail verdict ends the queue and ok stays silent', async () => {

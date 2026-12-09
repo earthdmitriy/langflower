@@ -176,19 +176,22 @@ the node — copying the custom-node pack does not break it. Host `git` via
 - A gate may also offer **Skip** (bypass): a hidden HITL **button** input
   (`kind: 'button'`, `payload: true`, `closeOnOutput: true`). A skip resolves
   on **`ok`** (trigger passthrough) — do **not** add a dedicated `skip`
-  output the graph does not wire; that dead-ends the run. Seed reference:
-  `lf-review-gate.ts`.
+  output the graph does not wire; that dead-ends the run. Same shape as
+  Steer in seed `review-gate.ts`, with the click mapped to the `ok` verdict.
 - **Scope every HITL control (Steer and Skip) to the current trigger.** Read
-  `control.value$.pipe(take(1))` **inside** the per-trigger `mergeMap`, never
+  `control.value$.pipe(take(1))` **inside** the per-trigger pass, never
   subscribe it for the node lifetime and never put controls into the init
   `combineInputs` (`pipeValue` is switchMap-like — a control re-firing
-  mid-flight cancels the in-flight session). A lifetime subscription (a)
-  re-emits on every click, so N clicks = N downstream triggers, and (b)
-  leaves a warm `takeUntil` notifier that silently cancels the _next_
-  trigger's queue. `statefulConnection` never completes: kill paths must be
-  `takeUntil` + trailing `merge`, e.g.
-  `queue$.pipe(takeUntil(skip$)), skip$` — a bare `merge(queue$, skip$)`
-  hangs the kill path.
+  mid-flight cancels the in-flight session). End each pass on its **first
+  verdict**: `merge(run$, control$.pipe(take(1), map(toVerdict)))` then
+  `takeWhile((event) => event.kind === 'progress', true)`. That drops the
+  control subscription whether the click came or not.
+  An input `statefulConnection` never completes, and while any subscriber is
+  attached it gives a new subscriber its **last value** at once. So a
+  control subscription that outlives its pass — a lifetime subscription, a
+  control without `take(1)`, or a trailing `merge(…, skip$)` that waits for
+  a click that never comes — makes every later pass take the old click:
+  skip once, skip every time. It also re-emits on each new click.
 - Two honest `ok` shapes — pick from the graph, do not mix them:
     - **Pulse** — seed `review-gate.ts` emits `boolean` `true`
       (`wireType: 'boolean'`). Downstream only needs “passed”.
@@ -221,8 +224,8 @@ degrades gracefully:
    catch a large share of gate bugs: exclusive `ok` / `fail` `wireType`s,
    `inferTypeFrom` passthrough vs boolean pulse, HITL control `uiSchema`.
 2. **Pattern by construction (always).** Control semantics live in the node
-   code, not in tests: per-trigger `take(1)` scoping, `takeUntil` + trailing
-   `merge` kill paths. A gate authored to the seed pattern is correct by
+   code, not in tests: per-trigger `take(1)` scoping, and each pass ending
+   on its first verdict (`takeWhile`). A gate authored to the seed pattern is correct by
    construction; tests are a bonus, never the guarantee.
 3. **Runtime, host-independent (always available).** **`try_node`** runs the
    compiled node outside any workflow with **no test runner at all**.
@@ -241,8 +244,11 @@ degrades gracefully:
 Pack compile **skips** `*.test.ts`. Drive nodes with
 `createNodeHarness` from `@langflower/node-sdk/testing`. Subscribe to
 exclusive `ok` / `fail` **before** `send('trigger')` or you miss the
-emission. Mock `child_process` — do not spawn a real monorepo `build`
-from a unit test. Host `npm test` only sees pack tests if the project
+emission. `send` connects `of(value)`, which repeats to every new
+subscriber, unlike a composer click: to test "a trigger after a skip runs
+the full queue", connect `Subject`s to `instance.inputs` of
+`definition.getInstance()` instead. Mock `child_process` — do not spawn a
+real monorepo `build` from a unit test. Host `npm test` only sees pack tests if the project
 Vitest config **includes** that glob; do not assume it.
 
 ## When drafting a node

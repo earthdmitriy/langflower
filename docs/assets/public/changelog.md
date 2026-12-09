@@ -71,6 +71,8 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- A gate written with the node-writer skill no longer skips every later turn
+  after one **Skip**: the skill now ends each gate turn on its first verdict.
 - A blank reply to a **Chat Loop** (for example one sent through the
   Langflower MCP) no longer leaves the agent and the loop both waiting: the
   loop ignores it and waits for a reply with text.

@@ -19,6 +19,20 @@ Or from repo root after build:
 npm run dev
 ```
 
+## The sample project
+
+Besides `.langflower/`, the demo is a small Node project for agents to work on:
+a todo list with no dependencies (`src/todo.js`, `src/cli.js`, `test/`).
+
+```bash
+npm start   # prints a sample list and exits
+npm test    # node --test
+```
+
+Agents can gate on these scripts, for example a run gate that passes only when
+`npm test` does. Run them from `demo-project/`; without this `package.json`
+npm would pick up the Langflower monorepo above it.
+
 ## Soft vs hard harness debate
 
 Default workflow: **Soft vs hard harness debate**

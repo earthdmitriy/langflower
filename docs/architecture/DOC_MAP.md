@@ -33,6 +33,8 @@
 | `packages/runtime/src/**`                                                | `docs/architecture/EXECUTION_ARCHITECTURE.md`                                      |
 | `packages/runtime/src/**`                                                | `docs/architecture/REACTIVITY.md`                                                  |
 | `packages/runtime/src/runtime-runner.ts`                                 | `docs/bugs/BUG-2026-12-05-live-branch-drops-first-value.md`                        |
+| `packages/server/skeleton/nodes/my-nodes/review-gate.ts`                 | `docs/bugs/BUG-2026-12-09c-gate-skip-sticks.md`                                    |
+| `packages/server/skeleton/skills/langflower-node-writer/**`              | `docs/bugs/BUG-2026-12-09c-gate-skip-sticks.md`                                    |
 | `packages/server/src/**`                                                 | `docs/architecture/ARCHITECTURE.md`                                                |
 | `packages/server/src/bridge/wire-runner-handlers.ts`                     | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
 | `packages/server/src/workflow-call/**`                                   | `docs/bugs/BUG-2026-12-08-workflow-call-hangs-on-suspended-agent.md`               |

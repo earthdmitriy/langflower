@@ -242,7 +242,8 @@ do not say coding pipelines “don’t exist” or are unavailable.
 
 - **Can:** Infinite agent chat uses **Chat Loop** (`common-chat-loop`):
   agent `response` → `result`, `feedback` → agent `feedback`. Send only —
-  no Approve; the run ends on Stop. Do not use Review Gate Approve for that
+  no Approve; the run ends on Stop. A blank reply is ignored and the loop
+  keeps waiting. Do not use Review Gate Approve for that
   loop, and do not use bash for the conversation.
 - **Can:** Chat Input graphs start from the composer **Start** control. Plain
   **Run** stays disabled for those graphs. Prefill or last typed text lives on
@@ -264,6 +265,21 @@ do not say coding pipelines “don’t exist” or are unavailable.
   `taskResult` is the tool result. One call runs at a time; parallel tool calls
   queue. The caller can also be **Tool invoke** (`tools` ← handle `tool`, args
   `{"task": "…"}`): a pipeline without an agent.
+- **Can:** Call another saved workflow as a tool with `common-workflow-call`
+  (`workflowId`, `name`, `description`, `keepSession`): its `tool` into a
+  parent agent's `tools`; the task goes into the called workflow's Chat Input
+  and its first Finish value is the tool result. One call at a time; Stop on
+  the caller stops the inner run. A called workflow has no human gates:
+  its review gates are approved automatically, and a Chat Loop inside fails
+  the call. When an inner agent calls `ask_user`, the call is held: the
+  parent agent gets the question and continues with `{ call, node, answer }`
+  (it may ask the person first with its own `ask_user`). Permission `ask`
+  inside is denied. Calls inside
+  calls work up to 3 deep; a cycle (`a → b → a`) is refused. Usage shows on
+  the node's `progress` output. The same node works on a wire: each value on
+  `task` is one call; the Finish value comes out on `result` (type kept),
+  the Finish's label on `finish`, and a failure on `error` (`ask_user`
+  inside is answered for the agent).
 - **Can:** Build a **decision router** with loop handles: wire several handles
   into one agent's `tools`, one per pre-defined path (distinct names and
   descriptions, one chain each, no shared nodes). The agent's choice of tool is
@@ -428,11 +444,13 @@ These four are **not** the same thing.
   agent's next step), and remove nodes added during the run. `edit_node` works
   during a run too: a label or an input value takes effect now (the node gets
   the new value as its next one, so set a new value node's value, then wire
-  it), and settings apply at the next start.
+  it). Settings change now too: an agent uses them from its next turn and
+  keeps its conversation; a node without a conversation runs again on its
+  current inputs with them, as for an input edit.
   On the canvas, **Unlock live edit** (lock button) allows the same: drop any
-  node, draw and remove wires, delete nodes added during the run, rename nodes
-  and change input values (on the node and in the inspector). Settings stay
-  locked during a run; a node or wire the run cannot take stays on the canvas.
+  node, draw and remove wires, delete nodes added during the run, rename nodes,
+  and change input values and settings (on the node and in the inspector). A
+  node or wire the run cannot take stays on the canvas.
 - **Cannot:** Change any workflow without Langflower Tools wired, or, during a
   run: remove the nodes the run started with, remove a node waiting for an
   answer to its question, or rewire paired inputs (`combine` / `zip`) and
@@ -517,6 +535,17 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   Obsidian vault helpers are **not** shipped (TBD-007).
 - **skill-refining:** CLI eval + `skillPath` / harness `read`; no canvas
   `skill-refining.json` demo.
+- **Workflow call (CLI):** `langflower run <workflow> --input "<task>"` runs a
+  saved workflow headless (no UI, no port) and prints its first Finish value.
+  Needs exactly one Chat Input and a Finish. Exit `0` finished, `1` failed,
+  `2` needs input (a review gate waits; continue with `--session <id> --reply
+<node>.<port> [--text]`), `3` timeout, `4` refused, `130` stopped (Ctrl-C). `ask_user` is answered
+  for the agent; permission `ask` is denied unless `--allow <tool>`. Keeps a
+  session by default (`--no-session` writes none). An agent calls a workflow
+  with `common-workflow-call` (see Can above). **Cannot:** show an inner gate or ask to the
+  person in the caller's composer (inner gates are approved). **Cannot
+  yet:** pass files into a called workflow, answer a gate inline
+  in a terminal.
 
 ### 10a. Recipe — project wiki / knowledge base / memory map
 

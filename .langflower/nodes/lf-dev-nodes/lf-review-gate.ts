@@ -7,7 +7,8 @@ import {
 	merge,
 	mergeMap,
 	Observable,
-	takeUntil,
+	take,
+	takeWhile,
 } from 'rxjs';
 import {
 	runAllowlistedNpmResult,
@@ -39,10 +40,10 @@ type GateEvent =
  * next step starts, and the stream resolves `{ kind: 'ok', trigger }` — the
  * same verdict as a green run, so the graph continues on `ok`.
  *
- * The click signal is `takeUntil`, not a `merge` branch: an input
- * `statefulConnection` never completes, so `merge(queue$, skip$)` would hang
- * the stream even when no click lands. `takeUntil` completes the queue on the
- * click and the trailing `merge` lets the skip verdict through.
+ * The first verdict ends the pass: a click is taken once, and `takeWhile`
+ * drops both branches after it. An input `statefulConnection` never
+ * completes, and while any pass stays subscribed to it, the next pass gets
+ * its last value at once: a click left listening skipped every later turn.
  */
 const runGate = (
 	projectDir: string,
@@ -89,11 +90,13 @@ const runGate = (
 	});
 
 	const skipVerdict$ = skip$.pipe(
+		take(1),
 		map((): GateEvent => ({ kind: 'ok', trigger })),
 	);
 
-	// The click ends the queue; the trailing merge emits the skip verdict on `ok`.
-	return merge(queue$.pipe(takeUntil(skipVerdict$)), skipVerdict$);
+	return merge(queue$, skipVerdict$).pipe(
+		takeWhile((event) => event.kind === 'progress', true),
+	);
 };
 
 /** One batch: its output as one progress chunk, then the verdict. */

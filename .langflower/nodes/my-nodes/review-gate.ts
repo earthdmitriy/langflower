@@ -213,7 +213,7 @@ export default defineReactiveNode({
 		);
 		const ok$ = event$.pipeValue(
 			filter((event) => event.kind === 'ok'),
-			map(() => true),
+			switchMap(() => trigger.value$.pipe(take(1))),
 		);
 		const fail$ = event$.pipeValue(
 			filter((event) => event.kind === 'fail'),
@@ -224,7 +224,8 @@ export default defineReactiveNode({
 			inputs: [trigger, steer],
 			outputs: [
 				configureOutput('ok', ok$, {
-					wireType: 'boolean',
+					wireType: 'dynamic',
+					inferTypeFrom: trigger,
 					description: 'Emits `true` when `npm run test` exits 0.',
 				}),
 				configureOutput('fail', fail$, {

@@ -22,6 +22,7 @@ import {
 } from '../helpers/test-server.js';
 import {
 	edge,
+	fakeLlmNode,
 	previewNode,
 	savePayload,
 	scenarioMetadata,
@@ -128,6 +129,48 @@ const gateWorkflow = () =>
 		[
 			edge('e0', 'pulse-1', 'out', 'gate-1', 'trigger'),
 			edge('e1', 'gate-1', 'fail', 'preview-1', 'input'),
+		],
+	);
+
+/** Agent ⇄ gate: `response` → `trigger`, `fail` → `feedback`. */
+const agentGateWorkflow = () =>
+	savePayload(
+		'review-gate-agent-loop',
+		scenarioMetadata('Review gate agent loop'),
+		[
+			{
+				id: 'pulse-1',
+				type: 'fixture-pulse',
+				params: {},
+				inputs: {},
+				ui: ui(0, 0, 'Pulse'),
+			},
+			fakeLlmNode(
+				'agent-1',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					scriptedToolTurns: [
+						{ text: 'attempt one' },
+						{ text: 'attempt two' },
+						{ text: 'attempt three' },
+					],
+				},
+				'Agent',
+			),
+			{
+				id: 'gate-1',
+				type: 'my-review-gate',
+				params: {},
+				inputs: {},
+				ui: ui(560, 0, 'Gate'),
+			},
+		],
+		[
+			edge('e0', 'pulse-1', 'out', 'agent-1', 'userPrompt'),
+			edge('e1', 'agent-1', 'response', 'gate-1', 'trigger'),
+			edge('e2', 'gate-1', 'fail', 'agent-1', 'feedback'),
 		],
 	);
 
@@ -290,5 +333,58 @@ describe('skeleton Review Gate (npm test) Steer (WS bridge)', () => {
 			payload: 'second',
 		});
 		expect((await second)[3].value).toBe('second');
+		await interruptRunner(client);
+	}, 90_000);
+
+	it('in an agent loop, Steer skips only the current gate turn', async () => {
+		await seedWorkflowFromDisk(client, projectDir, agentGateWorkflow());
+		const fails: unknown[] = [];
+		const sub = client['runner.port'].subscribe((event) => {
+			if (
+				isPortTelemetry(event) &&
+				event[0] === 'out' &&
+				event[1] === 'gate-1' &&
+				event[2] === 'fail' &&
+				'value' in event[3]
+			) {
+				fails.push(event[3].value);
+			}
+		});
+		const firstPass = waitForRunnerOutput(client, {
+			nodeId: 'gate-1',
+			portId: 'progress',
+			predicate: (value) => String(value).includes('suite-a is running'),
+		});
+		await sendHitlInput(client, {
+			nodeId: 'pulse-1',
+			portId: 'go',
+			payload: 'go',
+		});
+		await firstPass;
+
+		const secondTurn = waitForRunnerOutput(client, {
+			nodeId: 'agent-1',
+			portId: 'response',
+			predicate: (value) => value === 'attempt two',
+		});
+		await sendHitlInput(client, {
+			nodeId: 'gate-1',
+			portId: 'steer',
+			payload: 'skip this one',
+		});
+		await secondTurn;
+
+		// The agent's next answer starts a real test run; the Steer is spent.
+		const pidsBefore = (await readPids(projectDir)).length;
+		expect(
+			await waitUntil(
+				async () => (await readPids(projectDir)).length > pidsBefore,
+				20_000,
+			),
+		).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 1_500));
+		sub.unsubscribe();
+		expect(fails).toEqual(['skip this one']);
+		await interruptRunner(client);
 	}, 90_000);
 });

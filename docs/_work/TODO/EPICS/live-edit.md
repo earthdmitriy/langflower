@@ -311,7 +311,9 @@ Found:
   [BUG-2026-12-09b](../../../bugs/BUG-2026-12-09b-chat-loop-blank-reply-deadlock.md).
 - The demo project has no `package.json`, so `npm start` resolves to the
   Langflower monorepo above it. The prompt needs a project with scripts to
-  judge "hard gates for the project and its tests".
+  judge "hard gates for the project and its tests". Fixed (2026-12-09): the
+  demo is a dependency-free todo list with `npm start` and `npm test`
+  (`node --test`); see `demo-project/README.md`.
 
 Acceptance is not met yet: the agent did not, in one prompt, put a gate it then
 used before answering.

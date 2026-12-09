@@ -1,0 +1,14 @@
+{
+	"name": "langflower-demo",
+	"version": "0.0.0",
+	"private": true,
+	"description": "A small todo list for Langflower agents to work on: no dependencies, plain Node.",
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"start": "node src/cli.js",
+		"test": "node --test"
+	}
+}
