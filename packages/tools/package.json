@@ -16,6 +16,10 @@
 			"types": "./dist/create-web-fetch.d.ts",
 			"import": "./dist/create-web-fetch.js"
 		},
+		"./save-tool-output": {
+			"types": "./dist/save-tool-output.d.ts",
+			"import": "./dist/save-tool-output.js"
+		},
 		"./create-crawl-context": {
 			"types": "./dist/create-crawl-context.d.ts",
 			"import": "./dist/create-crawl-context.js"

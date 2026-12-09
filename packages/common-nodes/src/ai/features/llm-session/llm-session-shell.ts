@@ -102,6 +102,11 @@ import { promptText } from '../prompt/prompt-text.js';
 
 /** Shared inventory + panel fields assembled for OpenAI / Fake agent binds. */
 export type LlmAgentInventoryContext = {
+	/**
+	 * The run context these settings came from. A new one in the same run
+	 * carries settings changed live (see {@link createLlmSessionCycle$}).
+	 */
+	readonly settingsFrom: object;
 	readonly prompt: string;
 	/**
 	 * Turn 0 when `userPrompt` carries a `user-turn`. History stores this object.
@@ -352,6 +357,7 @@ export const assembleLlmAgentInventoryContext = (
 
 	return {
 		...(handover !== undefined ? { handover } : {}),
+		settingsFrom: ec,
 		prompt: promptText(prompt),
 		tools: getTools(),
 		getTools,
@@ -761,6 +767,24 @@ const historyToState = (
  * `state` persists `{ history }` only. `feedbackTurns` and `turn0Done` stay
  * in the cycle closure.
  */
+/** The history with its leading system messages taken from a new prelude. */
+const withSystemPrelude = (
+	history: readonly ChatCompletionMessage[],
+	prelude: readonly ChatCompletionMessage[],
+): ChatCompletionMessage[] => {
+	const system = prelude.filter((message) => message.role === 'system');
+	if (system.length === 0) {
+		return [...history];
+	}
+	const firstOther = history.findIndex(
+		(message) => message.role !== 'system',
+	);
+	return [
+		...system,
+		...history.slice(firstOther === -1 ? history.length : firstOther),
+	];
+};
+
 export const createLlmSessionCycle$ = <
 	Context extends {
 		readonly maxFeedbackTurns: number;
@@ -770,6 +794,8 @@ export const createLlmSessionCycle$ = <
 		readonly resetSessionOnInput?: boolean;
 		/** The run this context belongs to. A restored agent compares it with the run that saved its history. */
 		readonly toolCtx?: { readonly runId: string };
+		/** The run context the settings came from; see `takesNewSettings`. */
+		readonly settingsFrom?: object;
 		readonly requestPermission?: (
 			request: PermissionAskRequest,
 		) => Promise<'allow' | 'deny'>;
@@ -812,6 +838,8 @@ export const createLlmSessionCycle$ = <
 	);
 
 	let state: LlmSessionState<Session, Chunk> | undefined;
+	/** The context of the last turn this node started. */
+	let lastContext: Context | undefined;
 	let pendingHistory: readonly ChatCompletionMessage[] | undefined;
 	/** The run that committed the restored history. */
 	let pendingRunId: string | undefined;
@@ -889,9 +917,24 @@ export const createLlmSessionCycle$ = <
 		};
 	};
 
+	/**
+	 * Settings changed live: a new run context in the same run, after a turn
+	 * started. The conversation goes on and the next turn uses them.
+	 */
+	const takesNewSettings = (context: Context): boolean =>
+		state !== undefined &&
+		lastContext !== undefined &&
+		context.settingsFrom !== undefined &&
+		context.settingsFrom !== lastContext.settingsFrom &&
+		context.toolCtx !== undefined &&
+		context.toolCtx.runId === lastContext.toolCtx?.runId;
+
 	const isSkippableTick = (tick: CycleTick): boolean => {
 		const prepChanged =
 			state === undefined || state.preparation !== tick.prep;
+		if (prepChanged && takesNewSettings(tick.context)) {
+			return isBlankTurn(tick.raw);
+		}
 		if (prepChanged || !state?.turn0Done) {
 			return !primeTurn0 && isBlankTurn(tick.raw);
 		}
@@ -905,6 +948,7 @@ export const createLlmSessionCycle$ = <
 
 	const restore: NodeStateHook['restore'] = (incoming) => {
 		pendingRunId = undefined;
+		lastContext = undefined;
 		if (incoming === null) {
 			pendingHistory = undefined;
 			usageLog = [];
@@ -966,9 +1010,22 @@ export const createLlmSessionCycle$ = <
 									savedRunId === context.toolCtx?.runId,
 							);
 			} else if (session.preparation !== prep) {
-				session = freshSession(prep, false);
-				commitHistory(session.history, context.toolCtx?.runId);
+				if (takesNewSettings(context)) {
+					session = {
+						...session,
+						history: withSystemPrelude(
+							session.history,
+							prep.history,
+						),
+						preparation: prep,
+					};
+				} else {
+					session = freshSession(prep, false);
+					commitHistory(session.history, context.toolCtx?.runId);
+				}
 			}
+
+			lastContext = context;
 
 			if (context.resetSessionOnInput === true && !isBlankTurn(raw)) {
 				// The transcript restarts; what it cost stays, folded to totals so a

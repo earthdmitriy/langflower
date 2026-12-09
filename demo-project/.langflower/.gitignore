@@ -4,5 +4,8 @@
 # Server bridge diagnostic JSONL logs
 logs/
 
+# Full tool outputs an agent got trimmed (.langflower/temp/<tool>_<time>.txt)
+temp/
+
 # Dependencies installed inside custom-node packs
 nodes/**/node_modules/

@@ -27,7 +27,7 @@ import type {
 import { arrangeWorkflow } from '@langflower/shared/workflow/arrange/arrange-workflow.js';
 import type { ArrangeCatalog } from '@langflower/shared/workflow/arrange/arrange-types.js';
 import { isLiveToolWire } from '@langflower/shared/workflow/live-tool-edit.js';
-import { defer, isObservable, of, switchMap } from 'rxjs';
+import { defer, isObservable, of, switchMap, type Observable } from 'rxjs';
 import type { LangflowerSession } from '../session/langflower-session.js';
 import type { ResolveNodeDefinition } from './workflow-document.js';
 import { prunePersistedInputs } from './workflow-persisted-inputs.js';
@@ -448,7 +448,7 @@ const touchesGraph = (edit: SessionGraphEdit): boolean =>
 	(edit.addEdges ?? []).length > 0;
 
 /**
- * How a running workflow takes an edit. Settings apply at the next start; any
+ * How a running workflow takes an edit. Settings reach the node now; any
  * graph change goes to the runner, which wires what joins the run now. Agent
  * tool wires are read from the live graph (Live edit 1a), so the runner only
  * records them.
@@ -525,25 +525,42 @@ const runRoute = (
 };
 
 /**
- * The context seed of a node joining the active run. The context is built
- * when the runner wires the node, from what the run holds (`RunResources`).
+ * The run context of a node, built when it is subscribed, from what the
+ * active run holds (`RunResources`).
  */
+const liveContext$ = (
+	session: LangflowerSession,
+	node: WorkflowNodePersisted,
+): Observable<unknown> =>
+	defer(
+		() =>
+			session.runContextOf(node) ??
+			Promise.reject(
+				new Error('This run cannot build a context for this node.'),
+			),
+	).pipe(switchMap((value) => (isObservable(value) ? value : of(value))));
+
+/** The context seed of a node joining the active run. */
 const liveContextSeeds = (
 	session: LangflowerSession,
 	node: WorkflowNodePersisted,
 ): RuntimeSeedPortValue[] => [
-	{
-		portId: contextSymbol,
-		slotIndex: 0,
-		value: defer(
-			() =>
-				session.runContextOf(node) ??
-				Promise.reject(
-					new Error('This run cannot build a context for new nodes.'),
-				),
-		).pipe(switchMap((value) => (isObservable(value) ? value : of(value)))),
-	},
+	{ portId: contextSymbol, slotIndex: 0, value: liveContext$(session, node) },
 ];
+
+/**
+ * Changed settings during a run: the node in the run gets a new context with
+ * them. Each node takes it from its next step (an agent on its next turn).
+ */
+const connectChangedSettings = (
+	session: LangflowerSession,
+	after: WorkflowNodePersisted,
+): void => {
+	const node = session.runtime.editor.getNode(after.id as NodeId);
+	const context = node === false ? undefined : node.inputs[contextSymbol];
+
+	context?.connect(liveContext$(session, after));
+};
 
 /**
  * Composer: run route → runtime instances → one transaction (the editor's, or
@@ -643,18 +660,29 @@ export const applySessionGraphEdit = (
 		active.graph.nodes.map((node) => [node.id, node] as const),
 	);
 
-	// 3. Changed input values: new sources for the same inputs
+	// 3. Changed input values: new sources for the same inputs. Changed
+	// settings during a run: a new context for the node.
 	(edit.updateNodes ?? [])
 		.filter(({ rebind }) => !rebind)
 		.forEach(({ node }) => {
 			const before = savedById.get(node.id);
-			if (before !== undefined && !sameJson(before.inputs, node.inputs)) {
+			if (before === undefined) {
+				return;
+			}
+			if (!sameJson(before.inputs, node.inputs)) {
 				connectChangedInputValues(
 					session,
 					before,
 					node,
 					resolveDefinition,
 				);
+			}
+			if (
+				options.hotSwap !== true &&
+				isRunActive(session) &&
+				!sameJson(before.params, node.params)
+			) {
+				connectChangedSettings(session, node);
 			}
 		});
 
@@ -845,9 +873,9 @@ export const patchPersistedNode = (
 /**
  * Composer: patch saved fields → one edit; changed input values swap the
  * node's runtime instance. Session document owns payload fields
- * (params/inputs/ui); the editor owns topology. During a run only settings
- * change, and they take effect at the next start. The inspector and
- * `edit_node` both come here.
+ * (params/inputs/ui); the editor owns topology. During a run changed
+ * settings reach the node as a new context, from its next step. The
+ * inspector and `edit_node` both come here.
  */
 export const applyEditorUpdateNode = (
 	session: LangflowerSession,

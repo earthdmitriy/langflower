@@ -39,9 +39,12 @@ What changed in each version of the `langflower` npm package. The
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away. With live edit on you can
-  also add any node, connect and disconnect wires, rename nodes and change input
-  values on the canvas or in the inspector; the running node gets a new value at
-  once. A node you add joins the run when you wire it to the run, and you can
+  also add any node, connect and disconnect wires, rename nodes, and change input
+  values and settings on the canvas or in the inspector. The running node gets
+  a new value at once; an agent uses changed settings, such as its model, role
+  or tool permissions, from its next turn and keeps its conversation. The
+  inspector says so while you edit a running workflow; how a custom node takes
+  new settings depends on how it is written. A node you add joins the run when you wire it to the run, and you can
   delete it again while the run goes on; the nodes the run started with stay
   until it stops. An agent can do the same with `edit_workflow`, and wire its
   tools and other nodes in one edit.
@@ -58,12 +61,22 @@ What changed in each version of the `langflower` npm package. The
   up everything about a node type in the palette, or only its inputs, outputs or
   settings. A changed input value reaches a running node at once, without
   restarting the workflow.
+- **Long tool results are saved in full.** When a tool returns more than the
+  agent's limit (`maxToolResultChars`), the agent gets the start of it and a
+  note with the path of a file under `.langflower/temp/` that holds all of it,
+  so it can read the rest. New projects ignore `.langflower/temp/` in git.
 - An agent with **Langflower Tools** can try a custom node on its own
   (`try_node`): it runs the node once with inputs it chooses and sees what came
   out, for example to check that a gate both passes and fails before using it.
 
 ### Fixed
 
+- A workflow file without a canvas `viewport` no longer breaks its session.
+  Before, after Run and Stop every session action failed with "No workflow
+  session", and switching to another workflow hung until a restart. Session
+  files already saved this way open again.
+- A long note in a **Hint** node now scrolls inside the node instead of
+  spilling out of it.
 - **Writing workflows with an agent is more reliable.** `edit_workflow` now
   accepts `{ "create": "Name" }` when a model sends it as text, which some
   models always do. A node added with `edit_workflow` takes its `ref` as its

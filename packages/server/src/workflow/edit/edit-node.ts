@@ -510,7 +510,9 @@ export const editNode = async (
 		text: [
 			`Changed ${titleOf(applied.updated[0] ?? node)} in the open workflow "${name}" — ${changed}. Not saved; the user saves it.`,
 			...(running && isRecord(settings)
-				? ['Settings apply at the next start.']
+				? [
+						'The node takes the new settings from its next step (an agent on its next turn).',
+					]
 				: []),
 			...(running && givenInputs !== undefined
 				? ['The node gets the new input values now.']

@@ -243,14 +243,16 @@ describe('read_node and edit_node', () => {
 			deps.session.runnerStatus = 'running';
 		});
 
-		it('takes settings for the next start', async () => {
+		it('takes settings from the next step', async () => {
 			const result = await editNode(deps, {
 				node: 'Agent',
 				settings: { maxIterations: 4 },
 			});
 
 			expect(result.ok).toBe(true);
-			expect(result.text).toContain('Settings apply at the next start.');
+			expect(result.text).toContain(
+				'The node takes the new settings from its next step',
+			);
 			expect(openNode('agent')?.params['maxIterations']).toBe(4);
 		});
 

@@ -101,21 +101,10 @@ const parseNodeStates = (
 	return states;
 };
 
-const isViewport = (value: unknown): boolean => {
-	if (!isRecord(value)) {
-		return false;
-	}
-
-	return (
-		typeof value.x === 'number' &&
-		Number.isFinite(value.x) &&
-		typeof value.y === 'number' &&
-		Number.isFinite(value.y) &&
-		typeof value.scale === 'number' &&
-		Number.isFinite(value.scale)
-	);
-};
-
+/**
+ * Same parser as the workflow loader, so the store reads back every
+ * snapshot taken from a loaded workflow.
+ */
 const parseWorkflowSnapshot = (
 	raw: unknown,
 ): WorkflowLoadedPayload | undefined => {
@@ -135,11 +124,7 @@ const parseWorkflowSnapshot = (
 
 	const { graph } = parsed.document;
 
-	if (
-		!Array.isArray(graph.nodes) ||
-		!Array.isArray(graph.edges) ||
-		!isViewport(graph.viewport)
-	) {
+	if (!Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) {
 		return undefined;
 	}
 

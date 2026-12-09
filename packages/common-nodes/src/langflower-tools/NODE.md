@@ -62,8 +62,10 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   others. Only the fields passed change: `rolePreset` applies the preset's
   params first, `toolPermissions` merges `{ toolId: decision }` into the table.
   Values are checked against options; wired inputs take no value. During a run
-  settings apply at the next start; labels and input values change now (the
-  input is connected to the new value, the node is not rebuilt).
+  labels, input values and settings change now; the node is not rebuilt. An
+  input is connected to the new value; changed settings reach the node as a
+  new run context, which it uses from its next step (an agent on its next
+  turn, keeping its conversation).
 
 `try_node({ nodeType, inputs?, settings?, timeoutSeconds? })` (`node.try`) runs
 one compiled **custom** node once, off the canvas and beside any run. The server

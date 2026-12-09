@@ -2,7 +2,9 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { WorkflowSessionFile } from '@langflower/shared/types/workflow-session.js';
+import { resolveWorkflowNodeDefinition } from '@langflower/common-nodes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WorkflowService } from '../workflow/workflow.service.js';
 import { WorkflowSessionStore } from './workflow-session-store.js';
 
 const sample = (
@@ -86,6 +88,81 @@ describe('WorkflowSessionStore', () => {
 		expect(
 			listed.ok && listed.value.map((entry) => entry.sessionId).sort(),
 		).toEqual(['session-a', 'session-b', 'session-c']);
+	});
+
+	it('reads back a session of a workflow file that has no viewport', async () => {
+		projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lf-sess-'));
+		const workflowsDir = path.join(projectDir, '.langflower', 'workflows');
+		await fs.mkdir(workflowsDir, { recursive: true });
+		await fs.writeFile(
+			path.join(workflowsDir, 'wf-1.json'),
+			JSON.stringify({
+				metadata: {
+					name: 'No viewport',
+					createdAt: '2026-12-09T00:00:00.000Z',
+					updatedAt: '2026-12-09T00:00:00.000Z',
+				},
+				graph: { nodes: [], edges: [] },
+			}),
+			'utf8',
+		);
+		const loaded = await new WorkflowService(
+			projectDir,
+			resolveWorkflowNodeDefinition,
+		).load({ workflowId: 'wf-1' });
+		expect(loaded.ok).toBe(true);
+
+		if (!loaded.ok) {
+			return;
+		}
+
+		expect(loaded.document.graph.viewport).toEqual({
+			x: 0,
+			y: 0,
+			scale: 1,
+		});
+		const store = new WorkflowSessionStore(projectDir);
+		const written = await store.write(
+			sample({ workflowSnapshot: loaded.document }),
+		);
+		expect(written.ok).toBe(true);
+
+		const read = await store.read('wf-1', 'session-1');
+
+		expect(read.ok).toBe(true);
+	});
+
+	it('reads a stored snapshot whose graph has no viewport', async () => {
+		projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lf-sess-'));
+		const sessionDir = path.join(
+			projectDir,
+			'.langflower',
+			'sessions',
+			'wf-1',
+		);
+		await fs.mkdir(sessionDir, { recursive: true });
+		const session = sample();
+		await fs.writeFile(
+			path.join(sessionDir, `${session.label}.json`),
+			JSON.stringify({
+				...session,
+				workflowSnapshot: {
+					...session.workflowSnapshot,
+					graph: { nodes: [], edges: [] },
+				},
+			}),
+			'utf8',
+		);
+		const store = new WorkflowSessionStore(projectDir);
+
+		const read = await store.read('wf-1', 'session-1');
+
+		expect(read.ok).toBe(true);
+		expect(read.ok && read.value.workflowSnapshot.graph.viewport).toEqual({
+			x: 0,
+			y: 0,
+			scale: 1,
+		});
 	});
 
 	it('keeps creation order after a later flush', async () => {

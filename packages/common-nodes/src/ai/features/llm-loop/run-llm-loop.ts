@@ -1643,33 +1643,50 @@ const toolResultPackets = <Chunk>(
 	prefix: readonly LlmLoopPacket<Chunk>[],
 	files?: readonly HitlUploadedFile[],
 ): Observable<LlmLoopPacket<Chunk>> => {
-	const normalized = normalizeToolResult(
-		result,
-		options.recovery.maxToolResultChars,
-	);
 	const failed = toolFailure(call.name, result);
-	const next = reduceLlmLoop(state, {
-		type: 'tool.completed',
-		call,
-		result: normalized,
-		...(files !== undefined ? { files } : {}),
-	});
 
-	return from([
-		...prefix,
-		emit<Chunk>({
-			kind: 'toolLog',
-			callId: call.id,
-			status: 'done',
-			text: `← ${call.name}: ${normalized}`,
-			call: {
-				name: call.name,
-				...(failed !== undefined ? { failed } : {}),
-			},
-			...(files !== undefined ? { files } : {}),
-		}),
-		transition<Chunk>(next),
-	]);
+	const maxChars = options.recovery.maxToolResultChars;
+	// Only an over-long result waits for its full text to be saved.
+	const normalized$ =
+		maxChars <= 0 || result.length <= maxChars
+			? of(result)
+			: from(
+					normalizeToolResult({
+						text: result,
+						maxChars,
+						toolName: call.name,
+						...(options.toolCtx !== undefined
+							? { projectDir: options.toolCtx.projectDir }
+							: {}),
+					}),
+				);
+
+	return normalized$.pipe(
+		mergeMap((normalized) =>
+			from([
+				...prefix,
+				emit<Chunk>({
+					kind: 'toolLog',
+					callId: call.id,
+					status: 'done',
+					text: `← ${call.name}: ${normalized}`,
+					call: {
+						name: call.name,
+						...(failed !== undefined ? { failed } : {}),
+					},
+					...(files !== undefined ? { files } : {}),
+				}),
+				transition<Chunk>(
+					reduceLlmLoop(state, {
+						type: 'tool.completed',
+						call,
+						result: normalized,
+						...(files !== undefined ? { files } : {}),
+					}),
+				),
+			]),
+		),
+	);
 };
 
 /** The node supports handover and the tool is in the live inventory. */

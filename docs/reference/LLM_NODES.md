@@ -332,7 +332,12 @@ then set ~2× worst-case; `0` disables. `longRunning: true` skips the watchdog
 entirely (Sub-Agent, Loop handle). Sub-Agent `invoke` is unlimited by default
 (`subagentTimeoutMs` `0`); stuck specialists use
 **that node's** LLM recovery (stream idle / autokick), not a required tool
-timeout. Tool results are capped before entering model history.
+timeout. Tool results are capped before entering model history
+(`maxToolResultChars`, default 40 000). A longer result keeps its first
+`maxToolResultChars` characters and ends with
+`(output has been trimmed to N characters, find the full response in .langflower/temp/<tool>_<time>.txt)`;
+that file holds the whole output, so the agent can `read` the rest instead of
+running the tool again. `.langflower/temp/` is in the seeded `.gitignore`.
 Feed diagnostics are sanitized: raw HTML provider bodies, request secrets, and
 full stacks are never emitted.
 

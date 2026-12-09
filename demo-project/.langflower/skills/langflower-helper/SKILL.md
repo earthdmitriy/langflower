@@ -443,11 +443,13 @@ These four are **not** the same thing.
   agent's next step), and remove nodes added during the run. `edit_node` works
   during a run too: a label or an input value takes effect now (the node gets
   the new value as its next one, so set a new value node's value, then wire
-  it), and settings apply at the next start.
+  it). Settings change now too: an agent uses them from its next turn and
+  keeps its conversation; a node without a conversation runs again on its
+  current inputs with them, as for an input edit.
   On the canvas, **Unlock live edit** (lock button) allows the same: drop any
-  node, draw and remove wires, delete nodes added during the run, rename nodes
-  and change input values (on the node and in the inspector). Settings stay
-  locked during a run; a node or wire the run cannot take stays on the canvas.
+  node, draw and remove wires, delete nodes added during the run, rename nodes,
+  and change input values and settings (on the node and in the inspector). A
+  node or wire the run cannot take stays on the canvas.
 - **Cannot:** Change any workflow without Langflower Tools wired, or, during a
   run: remove the nodes the run started with, remove a node waiting for an
   answer to its question, or rewire paired inputs (`combine` / `zip`) and

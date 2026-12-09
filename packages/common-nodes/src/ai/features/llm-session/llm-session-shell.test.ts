@@ -254,6 +254,8 @@ type AgentContext = {
 	readonly prompt: string;
 	readonly resetSessionOnInput?: boolean;
 	readonly toolCtx?: { readonly runId: string };
+	readonly settingsFrom?: object;
+	readonly system?: string;
 };
 
 type TurnChunk =
@@ -707,6 +709,62 @@ describe('createLlmSessionCycle$ node state', () => {
 			...agentPrelude('second'),
 			{ role: 'assistant', content: 't0' },
 		]);
+		cycle.stop();
+	});
+
+	it('takes settings changed live in the same run on the next turn and keeps the history', () => {
+		const contexts = new Subject<AgentContext>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: contexts,
+			prelude: (context) => [
+				{ role: 'system', content: context.system ?? 'sys' },
+				{ role: 'user', content: context.prompt },
+			],
+		});
+		const opening = {
+			maxFeedbackTurns: 0,
+			prompt: 'hi',
+			toolCtx: { runId: 'run-1' },
+			system: 'old',
+		};
+
+		contexts.next({ ...opening, settingsFrom: {} });
+		contexts.next({ ...opening, settingsFrom: {}, system: 'new' });
+		expect(cycle.seen).toHaveLength(1);
+
+		cycle.turns$.next('more');
+		expect(cycle.seen).toHaveLength(2);
+		expect(cycle.seen[1]?.history).toEqual([
+			{ role: 'system', content: 'new' },
+			{ role: 'user', content: 'hi' },
+			{ role: 'assistant', content: 't0' },
+			{ role: 'user', content: 'more' },
+		]);
+		cycle.stop();
+	});
+
+	it('opens a fresh session for the same prompt in a new run', () => {
+		const contexts = new Subject<AgentContext>();
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: contexts,
+			prelude: (context) => agentPrelude(context.prompt),
+		});
+		const opening = { maxFeedbackTurns: 0, prompt: 'hi' };
+
+		contexts.next({
+			...opening,
+			settingsFrom: {},
+			toolCtx: { runId: 'run-1' },
+		});
+		contexts.next({
+			...opening,
+			settingsFrom: {},
+			toolCtx: { runId: 'run-2' },
+		});
+		expect(cycle.seen).toHaveLength(2);
+		expect(cycle.seen[1]?.history).toEqual(agentPrelude('hi'));
 		cycle.stop();
 	});
 

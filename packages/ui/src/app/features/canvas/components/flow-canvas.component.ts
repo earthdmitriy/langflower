@@ -213,7 +213,7 @@ const FIT_TO_NODES_PADDING_PX = 24;
 							[tip]="
 								liveEdit.unlocked()
 									? 'Lock live edit'
-									: 'Unlock live edit: add and remove nodes, connect wires, rename nodes and change input values while running'
+									: 'Unlock live edit: add and remove nodes, connect wires, rename nodes and change input values and settings while running'
 							"
 							side="top"
 							align="center"

@@ -551,7 +551,9 @@ describe('live tool edits during a run (WS)', () => {
 
 		const log = toolLogs.join('\n');
 		expect(log).toMatch(/- read: ask \(may be /);
-		expect(log).toContain('Settings apply at the next start.');
+		expect(log).toContain(
+			'The node takes the new settings from its next step',
+		);
 		expect(log).toContain('settings.toolPermissions: no tool "nope"');
 		const node = (await updated).find((item) => item.id === 'llm-1');
 		expect(node?.ui.label).toBe('Writer');

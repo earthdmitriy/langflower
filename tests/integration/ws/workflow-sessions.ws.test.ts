@@ -150,6 +150,66 @@ describe('workflow session points (WS bridge)', () => {
 		);
 	});
 
+	it('keeps the session of a workflow file without a viewport', async () => {
+		const workflow = checkpointResumeWorkflow();
+		const workflowsDir = path.join(projectDir, '.langflower', 'workflows');
+		await fs.mkdir(workflowsDir, { recursive: true });
+		await fs.writeFile(
+			path.join(workflowsDir, `${workflow.workflowId}.json`),
+			JSON.stringify({
+				metadata: workflow.metadata,
+				graph: {
+					nodes: workflow.graph.nodes,
+					edges: workflow.graph.edges,
+				},
+			}),
+			'utf8',
+		);
+		const failures: string[] = [];
+		const failedSub = client['workflowSession.action.failed'].subscribe(
+			(failed) => {
+				failures.push(failed.message);
+			},
+		);
+		await requestWorkflowLoad(client, { workflowId: workflow.workflowId });
+
+		const checkpoint$ = waitForRunnerOutput(client, {
+			nodeId: 'checkpoint-a',
+			portId: 'value',
+		});
+		client['runner.start.requested'].next([]);
+		await checkpoint$;
+		await interruptRunner(client);
+		const onDisk = await waitForSessionFeed(
+			path.join(sessionsDir(projectDir), workflow.workflowId),
+		);
+
+		const other = await seedWorkflowFromDisk(client, projectDir, {
+			...checkpointResumeWorkflow(),
+			workflowId: 'other-workflow',
+		});
+		expect(other.workflowId).toBe('other-workflow');
+
+		const listed$ = firstValueFrom(
+			client['workflowSession.list.snapshot'].pipe(
+				filter((list) => list.workflowId === workflow.workflowId),
+				take(1),
+			),
+		);
+		await requestWorkflowLoad(client, { workflowId: workflow.workflowId });
+		const listed = await listed$;
+		failedSub.unsubscribe();
+
+		expect(listed.sessions).toContainEqual(
+			expect.objectContaining({
+				sessionId: onDisk.sessionId,
+				label: onDisk.label,
+			}),
+		);
+		expect(listed.sessions.some((session) => session.corrupt)).toBe(false);
+		expect(failures).toEqual([]);
+	});
+
 	it('appends a point on the bound session and resumes by pointId', async () => {
 		await seedWorkflowFromDisk(
 			client,

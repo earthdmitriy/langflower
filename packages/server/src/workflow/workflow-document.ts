@@ -1,5 +1,6 @@
 import type { ReactiveNodeDefinition } from '@langflower/node-sdk';
 import type {
+	CanvasViewport,
 	WorkflowLoadedPayload,
 	WorkflowMetadata,
 	WorkflowNodePersisted,
@@ -41,9 +42,30 @@ const parseMetadata = (raw: unknown): WorkflowMetadata => {
 	};
 };
 
+/** Canvas origin at 100% zoom; also the viewport of a file that has none. */
+export const DEFAULT_WORKFLOW_VIEWPORT: CanvasViewport = {
+	x: 0,
+	y: 0,
+	scale: 1,
+};
+
+const isFiniteNumber = (value: unknown): value is number =>
+	typeof value === 'number' && Number.isFinite(value);
+
+const parseViewport = (raw: unknown): CanvasViewport =>
+	isRecord(raw) &&
+	isFiniteNumber(raw['x']) &&
+	isFiniteNumber(raw['y']) &&
+	isFiniteNumber(raw['scale'])
+		? { x: raw['x'], y: raw['y'], scale: raw['scale'] }
+		: DEFAULT_WORKFLOW_VIEWPORT;
+
 /**
  * Parse on-disk JSON `{ metadata, graph }`. Legacy `metadata.id` is ignored.
- * Callers attach `workflowId` from the filename stem.
+ * Callers attach `workflowId` from the filename stem. A missing or malformed
+ * `graph.viewport` becomes {@link DEFAULT_WORKFLOW_VIEWPORT}, so every
+ * document this returns satisfies `WorkflowPersistedGraph` and survives a
+ * session snapshot round trip.
  */
 export const parseWorkflowDocument = (
 	raw: unknown,
@@ -57,12 +79,17 @@ export const parseWorkflowDocument = (
 		};
 	}
 
+	const graph = raw['graph'];
+
 	try {
 		return {
 			ok: true,
 			document: {
 				metadata: parseMetadata(raw['metadata']),
-				graph: raw['graph'] as WorkflowPersistedGraph,
+				graph: {
+					...(graph as WorkflowPersistedGraph),
+					viewport: parseViewport(graph['viewport']),
+				},
 			},
 		};
 	} catch (error) {

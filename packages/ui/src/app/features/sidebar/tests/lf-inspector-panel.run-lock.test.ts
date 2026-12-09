@@ -13,6 +13,7 @@ import { LangflowerBridgeService } from '../../../services/langflower-bridge.ser
 import { LangflowerConfigProjectionService } from '../../../services/langflower-config-projection.service';
 import { ModelsCatalogProjectionService } from '../../../services/models-catalog-projection.service';
 import { SelectedNodeProjectionService } from '../../../services/selected-node-projection.service';
+import { LiveEditService } from '../../../services/live-edit.service';
 import { WorkflowExecutionService } from '../../../services/workflow-execution.service';
 import { LfInspectorPanelComponent } from '../components/lf-inspector-panel.component';
 
@@ -127,6 +128,37 @@ describe('LfInspectorPanelComponent run lock', () => {
 		// Muting only changes what the work log shows.
 		fixture.componentInstance.onFieldChange('muteStreaming', true);
 		expect(spy).toHaveBeenCalledOnce();
+	});
+
+	it('emits settings, inputs and tool permissions while running with live edit on', () => {
+		const spy = vi.spyOn(raw['editor.updateNode.requested'], 'next');
+		isRunning.set(true);
+		TestBed.inject(LiveEditService).toggle();
+		fixture.detectChanges();
+
+		fixture.componentInstance.onFieldChange('label', 'next');
+		fixture.componentInstance.onInputChange('value', 'next');
+		fixture.componentInstance.onToolPermissionChange('grep', 'deny');
+
+		expect(spy).toHaveBeenCalledTimes(3);
+	});
+
+	it('warns how a run takes the edits only while live edit is on during a run', () => {
+		const warning = () =>
+			(fixture.nativeElement as HTMLElement).querySelector(
+				'[role="status"]',
+			)?.textContent ?? '';
+		expect(warning()).toBe('');
+
+		isRunning.set(true);
+		fixture.detectChanges();
+		expect(warning()).toBe('');
+
+		TestBed.inject(LiveEditService).toggle();
+		fixture.detectChanges();
+		expect(warning()).toContain(
+			'an agent applies changed settings on its next',
+		);
 	});
 });
 

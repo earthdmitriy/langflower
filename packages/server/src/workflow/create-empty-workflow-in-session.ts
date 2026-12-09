@@ -2,14 +2,11 @@ import type { WorkflowLoadedPayload } from '@langflower/shared/types/langflower-
 import type { LangflowerSession } from '../session/langflower-session.js';
 import { activateWorkflowInSession } from './activate-workflow-in-session.js';
 import { allocateWorkflowId } from './workflow-id.js';
-import type { ResolveNodeDefinition } from './workflow-document.js';
+import {
+	DEFAULT_WORKFLOW_VIEWPORT,
+	type ResolveNodeDefinition,
+} from './workflow-document.js';
 import type { WorkflowService } from './workflow.service.js';
-
-const EMPTY_VIEWPORT = {
-	x: 0,
-	y: 0,
-	scale: 1,
-} as const;
 
 export const createEmptyWorkflowInSession = async (
 	session: LangflowerSession,
@@ -35,7 +32,7 @@ export const createEmptyWorkflowInSession = async (
 			updatedAt: now,
 		},
 		graph: {
-			viewport: EMPTY_VIEWPORT,
+			viewport: DEFAULT_WORKFLOW_VIEWPORT,
 			nodes: [],
 			edges: [],
 		},

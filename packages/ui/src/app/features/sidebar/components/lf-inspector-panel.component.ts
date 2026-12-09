@@ -420,6 +420,16 @@ const buildPanelRows = (
 	template: `
 		@if (selectedNode(); as node) {
 			<div class="flex flex-col gap-4">
+				@if (editsLiveRun()) {
+					<p
+						role="status"
+						class="rounded-md border border-amber-400 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800 dark:border-amber-500 dark:bg-amber-950/40 dark:text-amber-300"
+					>
+						Live edit: an agent applies changed settings on its next
+						turn. How a custom node takes them depends on its
+						implementation.
+					</p>
+				}
 				<div>
 					<div class="flex items-start justify-between gap-2">
 						<h2
@@ -462,9 +472,7 @@ const buildPanelRows = (
 						) {
 							<lf-tool-permission-table
 								[rows]="row.permissionRows"
-								[disabled]="
-									row.disabled === true || isRunning()
-								"
+								[disabled]="row.disabled === true || !canEdit()"
 								(decisionChange)="
 									onToolPermissionChange(
 										$event.toolId,
@@ -574,9 +582,7 @@ const buildPanelRows = (
 								<lf-inline-field
 									[config]="row.inline"
 									[value]="row.value"
-									[disabled]="
-										!canEditInputs() || row.connected
-									"
+									[disabled]="!canEdit() || row.connected"
 									[expandable]="!row.connected"
 									[expandLabel]="row.label"
 									(valueChange)="
@@ -664,9 +670,15 @@ export class LfInspectorPanelComponent {
 	});
 	readonly langflowerConfig = this.configProjection.config;
 	readonly activeGraph = this.execution.activeGraph;
-	readonly isRunning = this.execution.isRunning;
-	/** Input values: locked during a run unless live edit is on. */
-	readonly canEditInputs = inject(LiveEditService).canEdit;
+	/**
+	 * Settings and input values: locked during a run unless live edit is on.
+	 * The running node takes them from its next step.
+	 */
+	readonly canEdit = inject(LiveEditService).canEdit;
+	/** Edits now reach a running workflow (shows the live edit warning). */
+	readonly editsLiveRun = computed(
+		() => this.execution.isRunning() && this.canEdit(),
+	);
 
 	/**
 	 * Panel param rows from catalogs$ (+ selection / config / graph).
@@ -759,7 +771,7 @@ export class LfInspectorPanelComponent {
 	): void {
 		const node = this.selectedNode();
 
-		if (node === null || this.execution.isRunning()) {
+		if (node === null || !this.canEdit()) {
 			return;
 		}
 
@@ -789,9 +801,9 @@ export class LfInspectorPanelComponent {
 		});
 	}
 
-	/** A run locks the settings, except the one that only mutes the log. */
+	/** A locked run locks the settings, except the one that only mutes the log. */
 	isFieldLocked(field: string): boolean {
-		return field !== MUTE_STREAMING_PARAM && this.execution.isRunning();
+		return field !== MUTE_STREAMING_PARAM && !this.canEdit();
 	}
 
 	onFieldChange(field: string, value: unknown): void {
@@ -820,7 +832,7 @@ export class LfInspectorPanelComponent {
 
 		if (
 			node === null ||
-			!this.canEditInputs() ||
+			!this.canEdit() ||
 			inputPortConnected(this.activeGraph(), node.id, portId)
 		) {
 			return;

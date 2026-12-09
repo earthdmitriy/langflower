@@ -26,6 +26,7 @@ const llmContext = (
 	scriptedToolTurns: readonly ScriptedTurn[],
 	params: Readonly<Record<string, unknown>> = {},
 	toolHandles: readonly ToolHandle[] = [],
+	runId = 't',
 ) => [
 	{
 		portId: contextSymbol,
@@ -33,7 +34,7 @@ const llmContext = (
 		value: attachRunHostServices(
 			{
 				projectDir: '/tmp',
-				runId: 't',
+				runId,
 				nodeId,
 				nodeTitle,
 				...testLlmCapFields(),
@@ -228,12 +229,19 @@ describe('common-foreman', () => {
 					),
 				),
 			);
+		// Each Start is a new run, with its own run id.
 		const start = (answer: string) =>
 			runtime.runner.start({
 				prompt: plainContext('prompt', stringNode.uiSchema),
-				coder: llmContext('coder', 'Coder', fakeLlmNode.uiSchema, [
-					{ text: answer },
-				]),
+				coder: llmContext(
+					'coder',
+					'Coder',
+					fakeLlmNode.uiSchema,
+					[{ text: answer }],
+					{},
+					[],
+					answer,
+				),
 				boss: llmContext(
 					'boss',
 					'Boss',

@@ -107,13 +107,18 @@ the editor. All or nothing. The canvas composers (`applyEditorAddNode`,
 `…AddEdge`, `…Paste`, `…UpdateNode`, `…RemoveEdge`, `…RemoveNode`) and the
 custom-node hot swap only build a batch for it. A changed input value connects
 that input of the same instance to the new value (`connectInputValue`, the
-path a new node's values take too); a wired input keeps its wire. Settings
-alone change the saved node only; the hot swap rebuilds instances.
+path a new node's values take too); a wired input keeps its wire. Outside a
+run, settings alone change the saved node only (the next start builds the
+context); the hot swap rebuilds instances.
 
 **Edits during a run.** `applySessionGraphEdit` routes each edit by the run
-route. Settings change the saved node only; they apply at the next start.
-Labels, positions and input values change now: an input value reaches the
-running node as its next value. Rebuilding nodes is refused. Every other graph
+route. Labels, positions and input values change now: an input value reaches
+the running node as its next value. Changed settings reach it as a new run
+context (`connectChangedSettings`, built by the run's `contextOf`). An agent
+keeps its conversation and uses them from its next turn
+(`createLlmSessionCycle$` tells a same-run context change from a new run); a
+node without a conversation runs again on its current inputs, as for an input
+edit. Rebuilding nodes is refused. Every other graph
 edit, such as an output → gate → preview branch or a loop handle that runs a gate,
 goes to `runner.applyLiveEdit`, which wires what joins the run now and removes
 only nodes added during the run. Agent `tools` wires are passed as `readsLive`

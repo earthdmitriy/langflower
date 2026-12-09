@@ -67,7 +67,8 @@ Facts for UI chrome and on-disk paths. Prefer this file over guessing.
 | `instructions.md`  | Project-level agent instructions                                                                                                                                                                                                                       |
 | `sessions/`        | Workflow sessions named like the tab (`<workflowId>/<label>.json`, `schemaVersion: 1`, plus `<label>.feed.jsonl`). JSON: graph, `nodeStates`, point byte offsets. JSONL: the feed (last run is the slice after the last marker). Not read from `runs/` |
 | `logs/`            | Server bridge diagnostic JSONL logs when the server runs                                                                                                                                                                                               |
-| `.gitignore`       | Seeded ignore rules: compiled node cache (`.cache/`), `logs/`, pack `node_modules/`                                                                                                                                                                    |
+| `temp/`            | Full output of a tool result the agent got trimmed (`<tool>_<time>.txt`); safe to delete                                                                                                                                                               |
+| `.gitignore`       | Seeded ignore rules: compiled node cache (`.cache/`), `logs/`, `temp/`, pack `node_modules/`                                                                                                                                                           |
 
 ## Out of chrome
 

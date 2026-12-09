@@ -578,7 +578,13 @@ function sameValue(a: unknown, b: unknown): boolean {
 			--tw-prose-th-borders: rgb(63 63 70);
 			--tw-prose-td-borders: rgb(63 63 70);
 		}
+		/*
+		 * A filled preview takes the row's height and scrolls inside it.
+		 * contain: size keeps its text out of the row's min-content, so a
+		 * long markdown note (Hint) cannot grow past the node box.
+		 */
 		:host.lf-inline-field--fill .lf-inline-preview {
+			contain: size;
 			flex: 1 1 auto;
 			height: 100%;
 			min-height: 1rem;

@@ -304,7 +304,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'edit_node',
 		description:
-			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, settings apply at the next start and input values cannot change.',
+			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, the node takes new settings and input values from its next step (an agent on its next turn).',
 		inputSchema: {
 			type: 'object',
 			properties: {

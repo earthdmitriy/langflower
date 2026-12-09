@@ -144,7 +144,8 @@ Landed (2026-12-05) as above, with these differences:
 
 - During a run, new nodes other than self-contained tool packs were refused at
   first, not queued for the next start (lifted by 1d and phase 2). Changed
-  settings do apply at the next start.
+  settings applied at the next start at first; since 2026-12-09 they reach the
+  running node as a new run context (an agent on its next turn).
 - Not checked yet: required inputs left empty, and secrets by name.
 - Agent edits arrange the whole canvas, not only the new nodes. The user accepts
   this: in practice only `starter` is watched while an agent edits it.
