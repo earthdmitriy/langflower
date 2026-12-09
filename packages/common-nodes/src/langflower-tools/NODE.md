@@ -10,7 +10,7 @@ status: current
 
 Pack node: emits bus-backed tools for agent inventory. **Unsafe** graph /
 compile actions — an agent can call them only if this node’s `tools` port is
-wired in (starter Helper / Writer already do).
+wired in (starter Helper already does).
 
 Local `emitRegistrationTools` peeks this node’s seeded ExecutionContext
 for bus RPC. Other packs keep `defineToolRegistrations` (agent `toolCtx`);

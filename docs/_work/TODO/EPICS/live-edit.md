@@ -328,6 +328,30 @@ Found:
 Acceptance is not met yet: the agent did not, in one prompt, put a gate it then
 used before answering.
 
+### Real-model check (2026-12-09)
+
+Same model and prompt, with the commands named ("The project runs with
+`npm start` and its tests with `npm test`"), on the demo todo project.
+
+- First run, with the Writer Sub-Agent still in `starter`: Helper tried two CLI
+  Gates with `try_node` and handed Writer a tool pack. Writer has a 32k context;
+  it compacted three times in about 15 minutes, re-read the same skills and
+  files, and wrote nothing. Stopped.
+- Fixed (2026-12-09): `starter` has no Writer. Helper writes workflows and
+  nodes itself and loads `langflower-workflow-writer` /
+  `langflower-node-writer` with the `skill` tool (`skill: allow`, skill list
+  on).
+- Second run, one prompt, no help: Helper read the workflow and
+  `package.json`, tried CLI Gates for `npm start` and `npm test` (both pass),
+  added them unwired, set each command with `edit_node`, then in one batch
+  rewired `helper.response` → start gate → (`ok`) test gate → (`ok`)
+  `review.result`, each `fail` → `helper.feedback`. Its own answer then went
+  through both gates (start, then `node --test` 4/4) and reached Review. About
+  three minutes.
+
+Acceptance met for the Goal prompt: in one prompt the agent put a gate in its
+answer path during the run and its answer passed through it.
+
 ## Rules
 
 - **An agent can manage nodes only when Langflower Tools is wired to it.** By default

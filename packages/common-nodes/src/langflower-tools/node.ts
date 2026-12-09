@@ -430,7 +430,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 
 /**
  * Emits Langflower bus tools for agent inventory. Recompile is unsafe:
- * wire this node’s `tools` into the agent (starter Helper / Writer).
+ * wire this node’s `tools` into the agent (starter Helper).
  */
 export const langflowerToolsNode = defineReactiveNode({
 	type: 'common-langflower-tools',
@@ -441,7 +441,7 @@ Wire this into an agent so it can recompile custom nodes from chat (same intent 
 
 Wiring this node is what lets an agent change workflows: without it, an agent cannot.
 
-On starter, Helper and Writer already have this wired.
+On starter, the Helper already has this wired.
 `.trim(),
 	requires: ['editorBus'] as const,
 	uiSchema: [] as const,

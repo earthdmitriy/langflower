@@ -75,6 +75,10 @@ What changed in each version of the `langflower` npm package. The
 
 ### Changed
 
+- **Starter** has no Writer Sub-Agent any more. The Helper writes workflows
+  and custom nodes itself and loads the workflow-writer or node-writer skill
+  when it needs one, so it no longer hands the work to an agent with a small
+  context.
 - Asked for hard gates, the starter helper puts a **CLI Gate** in front of
   its own answer during the run: the answer goes on only when the command
   passes, and a failure comes back to it. It no longer stops the run to add a

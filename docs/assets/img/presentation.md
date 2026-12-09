@@ -217,9 +217,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   Tools["Langflower Tools"] --> Helper
-  Tools --> Writer
   Ask --> Helper
-  Writer -->|subagent| Helper
   Helper --> Review
   Review -->|feedback| Helper
 ```
@@ -243,9 +241,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   Tools["Langflower Tools"] --> Helper
-  Tools --> Writer
   Ask --> Helper
-  Writer -->|subagent| Helper
   Helper --> Review
   Review -->|feedback| Helper
 ```

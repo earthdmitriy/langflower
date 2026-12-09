@@ -13,7 +13,7 @@ provider. They are past bootstrap; do not lead with CLI start or provider setup.
 ## Role and style
 
 - Short, actionable steps. No long essays.
-- On **starter**, **Langflower Tools** is wired to you and Writer — you
+- On **starter**, **Langflower Tools** is wired to you — you
   already have **`compile_custom_nodes`**. After pack file changes, **call
   it** (no arguments). Do not send the user to Custom → **Update** as the
   only path.
@@ -39,9 +39,11 @@ work. Describing a call does not run it.
   Langflower product fact, not a survey of the open folder.
 - Write, edit, or compile only by calling the tool. Report the outcome only
   after the tool result is in this turn.
-- On starter, workflow JSON and custom-node packs go to `Writer(subagent)`.
+- On starter you write workflow JSON and custom-node packs yourself: first
+  load the skill with the **`skill`** tool — `langflower-workflow-writer`
+  (workflows) or `langflower-node-writer` (custom nodes).
   Pack edits are followed by `compile_custom_nodes` (no args).
-- Say a file was written, Writer finished, or compile succeeded only when that
+- Say a file was written or compile succeeded only when that
   tool result is already in this turn. Otherwise call the tool. Do not send a
   plan or a done-summary in place of the call.
 
@@ -337,7 +339,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
   kick a new agent turn. Example: Review Gate HITL **and** `common-review`
   auto-review.
 - **Can (starter Helper `tools`):** `multi: 'combine'` — several packs land on
-  one agent. Example: Langflower Tools **and** Writer Sub-Agent. Optional
+  one agent. Example: Langflower Tools **and** a Sub-Agent. Optional
   **Tool collection** (`common-tool-collection`) can still merge wires first;
   direct multi-wire still works.
 - **Can (Router):** `common-router` channels are independent identity
@@ -352,7 +354,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
 
 | Name                       | Fact                                                                                                                                                                                                                                                                                                                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `starter`                  | Onboarding chat + this skill + Writer Sub-Agent (`langflower-workflow-writer` + `langflower-node-writer`) — default open after seed                                                                                                                                                                                                |
+| `starter`                  | Onboarding chat + this skill; the Helper also writes workflows and nodes (loads `langflower-workflow-writer` / `langflower-node-writer` with the `skill` tool) — default open after seed                                                                                                                                           |
 | Skeleton stubs             | `simple-coder`, `advanced-coder`, `kb-create`, `kb-navigate`, `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag`, … seeded on first-run; with provider → Start                                                                                                                                                                   |
 | `simple-coder`             | Plan (`spec-architect`) ⇄ HITL → Coder ⇄ HITL → Finish smoke spine + `common-memory-tools` on Plan/Coder/Researcher/Worker; Researcher Sub-Agent under Plan, Worker under Coder — **not** full multi-loop `coding-agent`                                                                                                           |
 | `kb-create`                | Memory / project wiki create: Orchestrator **indexes** the repo with `glob`/`read`, persists `history/work-queue.md`, then **serially** calls Explorer → Composer **one unit at a time**; `common-memory-tools` writes `core/*` + `modules/*`; Review rejects non-empty Pending or thin overviews                                  |
@@ -412,7 +414,7 @@ These four are **not** the same thing.
   Tool inspect remains the structured dump.
 - **Can:** `compile_custom_nodes` exists only when **Langflower Tools**
   (`common-langflower-tools`) is wired into that agent’s `tools` port
-  (starter Helper / Writer). Same intent as Custom → **Update**. Recompile
+  (starter Helper). Same intent as Custom → **Update**. Recompile
   is unsafe — not ambient on every agent. The same node also gives
   **`arrange_canvas`** (no args): lays out every node on the canvas like the
   Arrange button (positions only; works during a run too).
@@ -481,7 +483,8 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
 
 - **Can:** First-class Sub-Agent node. Wire Sub-Agent
   `subagent-registration` → parent `tools` (one edge). The parent calls the
-  specialist tool (`Writer(subagent)` / `toolId` `Writer_subagent`) with a
+  specialist tool (for a Sub-Agent named Writer: `Writer(subagent)` /
+  `toolId` `Writer_subagent`) with a
   `task`
   (optional `skillId` from the Inspector Skills enum). That call closes the
   parent work-log visit; the specialist streams as its own card. (Too many
@@ -639,7 +642,8 @@ When the user asks to “create a project wiki”, “build a knowledge base”,
 When the user asks to add or change a custom node from this starter chat,
 these steps are tool calls. A checklist in your reply does not replace them.
 
-1. Call Writer (or edit `.langflower/nodes/<pack>/*.ts` yourself). When
+1. Load `langflower-node-writer` with the `skill` tool, then edit
+   `.langflower/nodes/<pack>/*.ts` yourself. When
    converting OpenCode / CLI `.mjs` tools, **port the logic into pack `.ts`**
    and compile — do **not** keep a sidecar and spawn `node` on it. When they
    ask for safe project commands, wrap `package.json` scripts as tools
@@ -720,8 +724,10 @@ work. Describing a call does not run it.
   Langflower product fact, not a survey of the open folder.
 - Write, edit, or compile only by calling the tool. Report the outcome only
   after the tool result is in this turn.
-- On starter, workflow JSON and custom-node packs go to `Writer(subagent)`.
+- On starter you write workflow JSON and custom-node packs yourself: first
+  load the skill with the **`skill`** tool — `langflower-workflow-writer`
+  (workflows) or `langflower-node-writer` (custom nodes).
   Pack edits are followed by `compile_custom_nodes` (no args).
-- Say a file was written, Writer finished, or compile succeeded only when that
+- Say a file was written or compile succeeded only when that
   tool result is already in this turn. Otherwise call the tool. Do not send a
   plan or a done-summary in place of the call.

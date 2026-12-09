@@ -57,7 +57,7 @@ You help the user write **custom nodes** for Langflower.
   API the pack used, fix the pack source (errors in `COMPILATION_ERRORS.md`) —
   do not edit the version range to "downgrade".
 - After file changes: call **`compile_custom_nodes`** (wired on starter
-  Helper / Writer via **Langflower Tools** — not ambient on every agent) or
+  Helper via **Langflower Tools** — not ambient on every agent) or
   Custom section → **Update**. Stop is not required for already-placed
   custom types. An already-wired custom tools pack can be invoked later in
   the **same run** after compile. Failures land in `COMPILATION_ERRORS.md`

@@ -50,8 +50,8 @@ contract.
 
 ## Load custom nodes
 
-Call **`compile_custom_nodes`** (no args) — on starter, Helper and Writer
-already have it because **Langflower Tools** is wired — or, in the editor
+Call **`compile_custom_nodes`** (no args) — on starter, Helper
+already has it because **Langflower Tools** is wired — or, in the editor
 Custom section, click **Update** (or reconnect). Same composer: typecheck
 each pack (`tsc --noEmit` when `tsconfig.json` is present), esbuild-bundle
 entries that passed, hot-swap live custom instances, refresh **Custom**.

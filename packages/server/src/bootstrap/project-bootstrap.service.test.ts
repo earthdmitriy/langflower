@@ -213,15 +213,10 @@ describe('bootstrapProject', () => {
 					edge.toPort[0] === 'tools',
 			),
 		).toBe(true);
-		expect(
-			starter.graph.edges.some(
-				(edge) =>
-					edge.fromNodeId === 'compile' &&
-					edge.toNodeId === 'writer' &&
-					edge.fromPort[0] === 'tools' &&
-					edge.toPort[0] === 'tools',
-			),
-		).toBe(true);
+		// The Helper writes workflows and nodes itself (no Writer Sub-Agent).
+		expect(starter.graph.nodes.map((node) => node.type)).not.toContain(
+			'common-sub-agent',
+		);
 
 		expect(
 			(
