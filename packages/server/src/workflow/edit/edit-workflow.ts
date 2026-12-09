@@ -6,6 +6,7 @@ import type {
 } from '@langflower/shared/types/langflower-workflow.js';
 import { arrangeWorkflow } from '@langflower/shared/workflow/arrange/arrange-workflow.js';
 import type { ArrangeCatalog } from '@langflower/shared/workflow/arrange/arrange-types.js';
+import { getLiveWiredTools } from '../../bridge/get-live-wired-tools.js';
 import type { LangflowerSession } from '../../session/langflower-session.js';
 import {
 	applyEditorArrange,
@@ -213,6 +214,40 @@ const newIdsLine = (edits: readonly PlannedEdit[]): readonly string[] => {
 	return added.length > 0 ? [`New node ids: ${added.join(', ')}`] : [];
 };
 
+/** Tool ids the agent's `tools` input gets from its wires right now. */
+const wiredToolIds = (
+	session: LangflowerSession,
+	agentNodeId: string,
+): ReadonlySet<string> =>
+	new Set(
+		getLiveWiredTools(session, agentNodeId, new Map()).map(
+			(tool) => tool.toolId,
+		),
+	);
+
+/**
+ * The calling agent's tools this edit added or took away. A model tends to
+ * assume its tool list is fixed, so the result names the change.
+ */
+const ownToolsLines = (
+	before: ReadonlySet<string>,
+	after: ReadonlySet<string>,
+): readonly string[] => {
+	const added = [...after].filter((id) => !before.has(id));
+	const removed = [...before].filter((id) => !after.has(id));
+
+	return [
+		...(added.length > 0
+			? [
+					`Your tools now include: ${added.join(', ')}. Call them directly by name on your next step.`,
+				]
+			: []),
+		...(removed.length > 0
+			? [`No longer in your tools: ${removed.join(', ')}.`]
+			: []),
+	];
+};
+
 const changesLayout = (edits: readonly PlannedEdit[]): boolean =>
 	edits.some((edit) => edit.op === 'addNode' || edit.op === 'removeNode');
 
@@ -224,6 +259,7 @@ const changesLayout = (edits: readonly PlannedEdit[]): boolean =>
 export const editWorkflow = async (
 	deps: WorkflowToolDeps,
 	request: { readonly workflow?: unknown; readonly edits?: unknown },
+	callerId?: string,
 ): Promise<WorkflowToolResult> => {
 	// 1. Shape of the batch
 	const parsed = parseWorkflowEdits(request.edits);
@@ -292,7 +328,11 @@ export const editWorkflow = async (
 			: failed(`Nothing changed. ${saved.message}`);
 	}
 
-	// 4b. The open workflow: one edit, the same path as canvas edits
+	// 4b. The open workflow: one edit, the same path as canvas edits. During
+	// a run, compare the caller's tools before and after.
+	const caller = target === 'running' ? callerId : undefined;
+	const toolsBefore =
+		caller === undefined ? undefined : wiredToolIds(deps.session, caller);
 	const applied = applySessionGraphEdit(
 		deps.session,
 		editToReach(workflow.document.graph, plan.graph),
@@ -314,6 +354,12 @@ export const editWorkflow = async (
 			`Changed the open workflow "${name}"${target === 'running' ? ' during its run' : ''}. Not saved; the user saves it.`,
 			...lines,
 			...newIdsLine(plan.edits),
+			...(caller === undefined || toolsBefore === undefined
+				? []
+				: ownToolsLines(
+						toolsBefore,
+						wiredToolIds(deps.session, caller),
+					)),
 		].join('\n'),
 	};
 };

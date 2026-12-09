@@ -75,6 +75,9 @@ What changed in each version of the `langflower` npm package. The
 
 ### Changed
 
+- When an agent wires a tool to itself during a run, the `edit_workflow`
+  result names the new tools (and the ones it lost), so the agent calls them
+  instead of looking for another way.
 - **Starter** has no Writer Sub-Agent any more. The Helper writes workflows
   and custom nodes itself and loads the workflow-writer or node-writer skill
   when it needs one, so it no longer hands the work to an agent with a small

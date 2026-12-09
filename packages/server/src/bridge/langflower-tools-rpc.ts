@@ -234,7 +234,15 @@ export const createLangflowerToolsRpc = (
 						: undefined,
 				);
 			case 'workflow.edit':
-				return change(() => editWorkflow(deps, body));
+				return change(() =>
+					editWorkflow(
+						deps,
+						body,
+						typeof body['callerId'] === 'string'
+							? body['callerId']
+							: undefined,
+					),
+				);
 			case 'workflow.activate': {
 				const plan = await planWorkflowActivation(
 					deps,

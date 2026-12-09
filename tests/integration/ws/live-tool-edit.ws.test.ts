@@ -258,6 +258,9 @@ describe('live tool edits during a run (WS)', () => {
 		expect(log).toContain('during its run');
 		expect(log).toContain('(live now)');
 		expect(log.match(/← live_echo: live-tag/g)).toHaveLength(1);
+		// The result names the caller's tool change, so a model notices it.
+		expect(log).toContain('Your tools now include: live_echo.');
+		expect(log).toContain('No longer in your tools: live_echo.');
 
 		// Other tabs see the same edits, then zoom to fit.
 		expect((await addedNodes)[0]?.type).toBe(TOOL_TYPE);

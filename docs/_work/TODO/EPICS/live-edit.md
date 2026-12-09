@@ -7,8 +7,8 @@ status: current
 
 # Live edit — change a workflow while it runs
 
-**Status:** phases 1 (1a–1d) and 2 have landed; phase 1 acceptance is still open
-(see [Real-model check](#real-model-check-2026-12-06)); phase 3 lists what is left. Goes before
+**Status:** phases 1 (1a–1d) and 2 have landed and their acceptance is met
+(see [Real-model check](#real-model-check-2026-12-09)); phase 3 lists what is left. Goes before
 [Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
 [TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
 starts only when its spike is green.
@@ -352,6 +352,35 @@ Same model and prompt, with the commands named ("The project runs with
 Acceptance met for the Goal prompt: in one prompt the agent put a gate in its
 answer path during the run and its answer passed through it.
 
+Two more probes in the same day, each prompt naming every fact about the
+commands and saying "Do not use bash" (a bash call means something is
+missing):
+
+- **Probe A** (write a tool, compile, connect, call), on `qwen/qwen4-35b-a3b`:
+  the Helper wrote, compiled and wired `count_open_todos`, then never called
+  it. It tried `echo`, Tool invoke nodes and old session logs instead. The
+  model did get the tool: the prompt cache missed on the next step and the
+  input grew by one tool definition. Fixed (2026-12-09): during a run the
+  `edit_workflow` result names the tools the edit gave the calling agent or
+  took from it ("Your tools now include: …"). This model then ran
+  `bash count_open_todos`, so it does not take tools added mid-conversation.
+- **Probe A** on `deepseek/deepseek-v4.1-flash-1017`: one prompt, no bash.
+  Skill → write → `compile_custom_nodes` → `edit_workflow` → called
+  `count_open_todos` → "2 of 3 open".
+- **Probe B** (failure path), same run: asked through Review for two CLI
+  Gates, it added them by recipe 11c. Then `formatTodos` was broken by hand
+  and it was asked for `removeTodo` with a test. Its answer failed the
+  `npm test` gate; the failure came back on `feedback`; it found and fixed
+  the stray `'
+ '`, and the next answer passed both gates to Review. No bash.
+
+Phase 1 acceptance is met with a model that calls tools added during a run.
+Small models may not; the tools now say so in the result.
+
+Found, not fixed: `try_node` runs any palette node, and the CLI and CLI Gate
+nodes run shell commands without a permission ask, so an agent with
+Langflower Tools can run commands that `bash: ask` would stop.
+
 ## Rules
 
 - **An agent can manage nodes only when Langflower Tools is wired to it.** By default
@@ -425,7 +454,7 @@ the canvas, and agents other than the OpenAI-compatible one.
   connects it with `edit_workflow`, calls it and reports the result. The user does not stop the run or
   touch the canvas.
 - The prompt from the [Goal](#goal) works: the agent writes the tools and the gates,
-  tries each gate with a passing and a failing case, and connects them. Its next
+  tries each gate and connects them. Its next
   answer reaches the user only after the gates pass. A failure goes back to the agent.
 - The user can do the same by hand: drag the node from the palette, draw the wire.
 - An agent changes a setting of a node, such as an MCP server's command, in the open

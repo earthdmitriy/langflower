@@ -136,7 +136,9 @@ edit on a scratch `RuntimeEditor` (the canvas checks plus the run rules) and
 returns a reason per failure; `editWorkflow` then writes the file of a workflow
 that is not open, or sends the open one the difference between its graph and
 the checked one as one `applySessionGraphEdit`, with the planner's node and
-wire ids. Nothing changes unless every edit passes. The RPC
+wire ids. Nothing changes unless every edit passes. During a run the result
+also names the tools the edit gave the calling agent or took from it
+(`callerId`, read through `getLiveWiredTools`). The RPC
 broadcasts the open workflow's diff to every tab, then `editor.fit` when nodes
 came or went. `readNode` / `editNode` (`workflow/edit/edit-node.ts`) read and
 change one node as the inspector does: `uiSchema` settings with their resolved

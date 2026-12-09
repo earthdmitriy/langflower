@@ -348,7 +348,7 @@ describe('common-langflower-tools', () => {
 			expect(text).toBe('Nodes:');
 		});
 
-		it('sends the edit batch as is', async () => {
+		it('sends the edit batch as is, with the calling agent', async () => {
 			const request = vi.fn(async () => ({ ok: true, text: 'Saved' }));
 			const edits = [{ op: 'removeNode', node: 'Writer' }];
 
@@ -357,6 +357,7 @@ describe('common-langflower-tools', () => {
 			expect(request).toHaveBeenCalledWith('workflow.edit', {
 				workflow: 'Other',
 				edits,
+				callerId: 'caller',
 			});
 		});
 

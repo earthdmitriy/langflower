@@ -326,7 +326,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			required: ['edits'],
 			additionalProperties: false,
 		},
-		handler: workflowToolHandler('workflow.edit'),
+		handler: workflowToolHandler('workflow.edit', true),
 	},
 	{
 		toolId: 'read_node',
