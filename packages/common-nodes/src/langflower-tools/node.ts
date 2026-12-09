@@ -343,7 +343,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'edit_node',
 		description:
-			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, the node takes new settings and input values from its next step (an agent on its next turn).',
+			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, the node takes new settings and input values from its next step (an agent on its next turn). Setting the command of a CLI or CLI Gate follows your bash permission: deny refuses it, ask asks the user first.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -362,12 +362,12 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			required: ['node'],
 			additionalProperties: false,
 		},
-		handler: workflowToolHandler('node.edit'),
+		handler: workflowToolHandler('node.edit', true),
 	},
 	{
 		toolId: 'try_node',
 		description:
-			'Run a palette node (built-in or compiled custom) once on its own, outside every workflow (also while one runs), with the inputs and settings you give, and get what each output gave or the error. Use it to check a node before you wire it, for example that a gate both passes and fails. Inputs you leave out get their default; an input with no default and no value never arrives, so the node may give nothing. It ends when the outputs go quiet or after timeoutSeconds.',
+			'Run a palette node (built-in or compiled custom) once on its own, outside every workflow (also while one runs), with the inputs and settings you give, and get what each output gave or the error. Use it to check a node before you wire it, for example that a gate both passes and fails. A CLI or CLI Gate runs its command under your bash permission: deny refuses it, ask asks the user first. Inputs you leave out get their default; an input with no default and no value never arrives, so the node may give nothing. It ends when the outputs go quiet or after timeoutSeconds.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -395,7 +395,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			required: ['nodeType'],
 			additionalProperties: false,
 		},
-		handler: workflowToolHandler('node.try'),
+		handler: workflowToolHandler('node.try', true),
 	},
 	{
 		toolId: 'view_harness_settings',

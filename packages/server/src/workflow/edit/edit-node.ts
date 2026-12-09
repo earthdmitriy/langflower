@@ -28,11 +28,15 @@ import {
 	type WorkflowToolResult,
 } from './edit-workflow.js';
 import { checkSettings, checkValue, inlineKind } from './node-fields.js';
+import { commandOf, type ShellGate } from './shell-command-gate.js';
 
 /** The workflow tools, plus the project config the inspector reads options from. */
 export type NodeToolDeps = WorkflowToolDeps & {
 	readonly config: LangflowerConfig;
 };
+
+/** Changing a node also holds a shell command to the agent's `bash` permission. */
+export type EditNodeDeps = NodeToolDeps & { readonly gateShell: ShellGate };
 
 type SettingItem = ReactiveNodeDefinition['uiSchema'][number];
 
@@ -355,7 +359,7 @@ const nextParams = (
  * (`applyEditorUpdateNode`), or the file of a workflow that is not open.
  */
 export const editNode = async (
-	deps: NodeToolDeps,
+	deps: EditNodeDeps,
 	request: {
 		readonly workflow?: unknown;
 		readonly node?: unknown;
@@ -435,6 +439,15 @@ export const editNode = async (
 
 	if (problems.length > 0) {
 		return failed(`Nothing changed.\n${problems.join('\n')}`);
+	}
+
+	const refusal = await deps.gateShell(
+		node.type,
+		commandOf(givenInputs ?? {}),
+	);
+
+	if (refusal !== undefined) {
+		return refusal;
 	}
 
 	const payload: EditorUpdateNodeRequestedPayload = {

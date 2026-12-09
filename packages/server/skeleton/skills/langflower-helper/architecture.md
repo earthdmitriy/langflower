@@ -160,7 +160,8 @@ Project product data for Langflower lives under **`.langflower/`**.
   failure), `read_node` / `edit_node` (one node's label, settings and input
   values, as the inspector shows them), and
   `try_node` (runs one palette node, built-in or custom, once, off the canvas,
-  and reports its outputs).
+  and reports its outputs). A CLI / CLI Gate command set or tried by an agent
+  follows that agent's `bash` permission (deny refuses, ask asks the user).
   An already-wired custom tools pack can be invoked later in the same run
   after compile. Add and wire any new type mid-run with `edit_workflow`; it
   joins the run once a wire connects it to the run.

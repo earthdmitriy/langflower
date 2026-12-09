@@ -30,7 +30,13 @@ process tree and sends the text on `fail`. Steer applies to the current
 pass only. A new `trigger` or Stop also kills the command in flight.
 
 The command runs with the user's rights and no permission ask, like an MCP
-stdio command: the workflow's author sets it.
+stdio command: the workflow's author sets it. When an **agent** sets or tries
+the command through Langflower Tools (`edit_node` `inputs.command`, or
+`try_node`), the agent's own `bash` permission decides: `deny` refuses it,
+`ask` asks the user first (`runner.permission.ask`, showing the command),
+`allow` runs it. Adding the node with `edit_workflow` sets no command, so it
+asks nothing; wiring a value into `command` is refused unless the agent's
+`bash` is `allow` for every command, because the text cannot be asked about. Workflows built by hand are not checked.
 
 ## Inputs
 

@@ -121,7 +121,10 @@ describe('live tool edits during a run (WS)', () => {
 
 	const open = async (
 		turns: readonly unknown[],
-		options: { readonly langflowerTools: boolean },
+		options: {
+			readonly langflowerTools: boolean;
+			readonly bash?: 'ask' | 'deny';
+		},
 	) => {
 		projectDir = await createTempProject();
 		await writeToolPack(projectDir);
@@ -159,7 +162,12 @@ describe('live tool edits during a run (WS)', () => {
 						{ x: 400, y: 0 },
 						{
 							tokenDelayMs: 0,
-							toolPermissions: { read: 'ask' },
+							toolPermissions: {
+								read: 'ask',
+								...(options.bash === undefined
+									? {}
+									: { bash: options.bash }),
+							},
 							maxIterations: 12,
 							scriptedToolTurns: turns,
 						},
@@ -590,6 +598,147 @@ describe('live tool edits during a run (WS)', () => {
 		expect(log).toContain('common-string gave:');
 		expect(log).toContain('built-in tried');
 		expect(changes).toEqual([]);
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('try_node on a CLI node follows the agent bash permission: deny refuses it', async () => {
+		const {
+			ws,
+			toolLogs,
+			projectDir: dir,
+		} = await open(
+			[
+				call('try_node', {
+					nodeType: 'common-cli',
+					inputs: {
+						command: 'echo shell-ran > shell-marker.txt',
+						run: 'go',
+					},
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true, bash: 'deny' },
+		);
+
+		await runToEnd(ws);
+
+		expect(toolLogs.join('\n')).toContain('Permission denied for bash');
+		await expect(
+			fs.access(path.join(dir, 'shell-marker.txt')),
+		).rejects.toThrow();
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it.each([
+		['allow', 'shell-ran', true],
+		['deny', 'The user denied bash', false],
+	] as const)(
+		'try_node on a CLI node asks the user when bash is ask: %s',
+		async (decision, logged, ran) => {
+			const {
+				ws,
+				toolLogs,
+				projectDir: dir,
+			} = await open(
+				[
+					call('try_node', {
+						nodeType: 'common-cli',
+						inputs: {
+							command: 'echo shell-ran > shell-marker.txt',
+							run: 'go',
+						},
+					}),
+					{ text: 'finished' },
+				],
+				{ langflowerTools: true, bash: 'ask' },
+			);
+			const asked: { toolId: string; detail: string }[] = [];
+			ws['runner.permission.ask'].subscribe((ask) => {
+				if (ask.toolId === 'bash') {
+					asked.push(ask);
+					ws['runner.permission.reply'].next({
+						runId: ask.runId,
+						askId: ask.askId,
+						decision,
+					});
+				}
+			});
+
+			await runToEnd(ws);
+
+			expect(asked).toEqual([
+				expect.objectContaining({
+					toolId: 'bash',
+					detail: 'echo shell-ran > shell-marker.txt',
+				}),
+			]);
+			if (!ran) {
+				expect(toolLogs.join('\n')).toContain(logged);
+			}
+			await expect(
+				fs.access(path.join(dir, 'shell-marker.txt')).then(
+					() => true,
+					() => false,
+				),
+			).resolves.toBe(ran);
+			await interruptRunner(ws);
+		},
+		90_000,
+	);
+
+	it('edit_node does not set a CLI command the agent bash permission denies', async () => {
+		const {
+			ws,
+			toolLogs,
+			projectDir: dir,
+		} = await open(
+			[
+				call('edit_workflow', {
+					workflow: 'Other',
+					edits: [{ op: 'addNode', ref: 'sh', type: 'common-cli' }],
+				}),
+				call('edit_node', {
+					workflow: 'Other',
+					node: 'sh',
+					inputs: { command: 'echo no' },
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true, bash: 'deny' },
+		);
+
+		await runToEnd(ws);
+
+		const log = toolLogs.join('\n');
+		expect(log).toContain('Permission denied for bash (echo no)');
+		const other = await fs.readFile(
+			path.join(dir, '.langflower', 'workflows', 'other.json'),
+			'utf8',
+		);
+		expect(other).not.toContain('echo no');
+		await interruptRunner(ws);
+	}, 90_000);
+
+	it('edit_workflow does not wire text into a CLI command when the agent bash is ask', async () => {
+		const { ws, toolLogs } = await open(
+			[
+				call('edit_workflow', {
+					workflow: 'Other',
+					edits: [
+						{ op: 'addNode', ref: 'sh', type: 'common-cli' },
+						{ op: 'addWire', from: 'Note.value', to: 'sh.command' },
+					],
+				}),
+				{ text: 'finished' },
+			],
+			{ langflowerTools: true, bash: 'ask' },
+		);
+
+		await runToEnd(ws);
+
+		const log = toolLogs.join('\n');
+		expect(log).toContain('Set the command with edit_node');
+		expect(log).toContain('Nothing changed.');
 		await interruptRunner(ws);
 	}, 90_000);
 

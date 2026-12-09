@@ -21,6 +21,7 @@ import type { ServerContext } from '../../server-context.js';
 import { buildPersistedNode } from '../apply-editor-mutation.js';
 import type { WorkflowToolResult } from './edit-workflow.js';
 import { checkSettings } from './node-fields.js';
+import { commandOf, type ShellGate } from './shell-command-gate.js';
 
 export type TryNodeDeps = Pick<
 	ServerContext,
@@ -31,6 +32,8 @@ export type TryNodeDeps = Pick<
 > & {
 	/** Quiet time after the first result before the try ends. */
 	readonly settleMs?: number;
+	/** Holds a shell command to the calling agent's `bash` permission. */
+	readonly gateShell: ShellGate;
 };
 
 type PortEvent = {
@@ -190,7 +193,8 @@ const report = (
 };
 
 /**
- * Composer: check the request → build the node's run context → run a private
+ * Composer: check the request → hold a shell command to the caller's `bash`
+ * permission → build the node's run context → run a private
  * instance beside any active run → collect what its outputs give until they
  * go quiet or time runs out. Nothing on the canvas changes.
  */
@@ -226,6 +230,12 @@ export const tryNode = async (
 
 	if (problems.length > 0) {
 		return failed(problems.join('\n'));
+	}
+
+	const refusal = await deps.gateShell(type, commandOf(inputs));
+
+	if (refusal !== undefined) {
+		return refusal;
 	}
 
 	const timeoutSeconds =

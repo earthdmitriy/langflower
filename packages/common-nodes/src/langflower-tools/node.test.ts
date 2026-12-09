@@ -361,7 +361,7 @@ describe('common-langflower-tools', () => {
 			});
 		});
 
-		it('sends a node edit as is', async () => {
+		it('sends a node edit as is, with the calling agent', async () => {
 			const request = vi.fn(async () => ({ ok: true, text: 'Changed' }));
 			const args = {
 				node: 'Writer',
@@ -370,7 +370,10 @@ describe('common-langflower-tools', () => {
 
 			await call('edit_node', args, request);
 
-			expect(request).toHaveBeenCalledWith('node.edit', args);
+			expect(request).toHaveBeenCalledWith('node.edit', {
+				...args,
+				callerId: 'caller',
+			});
 		});
 
 		it('passes the reason of a refusal on', async () => {

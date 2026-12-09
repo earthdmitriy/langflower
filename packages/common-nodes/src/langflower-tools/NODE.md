@@ -75,6 +75,18 @@ and reports every output value and error until the outputs go quiet or the time
 runs out (default 60 s, at most 600). Values of streaming ports such as `progress`
 are reported but do not end the try.
 
+**Shell commands.** `common-cli` and `common-cli-gate` run their `command` with
+no harness ask, so an agent could run shell commands past its `bash`
+permission. `try_node` (`inputs.command`) and `edit_node` (`inputs.command`)
+therefore resolve the calling agent's effective `bash` permission (project
+floor merged with the agent's `toolPermissions`, matched on the command text):
+`deny` refuses with the usual denial text, `ask` emits `runner.permission.ask`
+and waits, `allow` goes on. A node type list lives in
+`@langflower/common-nodes/cli/shell-command-nodes`. `edit_workflow` refuses a new wire into `command` of those types unless every
+`bash` rule of the agent is `allow` (the wired text cannot be checked or asked
+about); the refusal points to `edit_node`. Hand-built workflows and runs are
+unchanged.
+
 `arrange_canvas` (no args) emits `editor.arrange.requested` — same as the
 canvas **Arrange** button. The server lays out every node (no overlaps, loops
 kept together, return nodes in a lane below the main flow, fewer crossings),

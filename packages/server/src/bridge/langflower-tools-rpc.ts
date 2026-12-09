@@ -1,5 +1,9 @@
 import { waitBusEvent } from '@langflower/shared/langflower-ws-waits';
 import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
+import type {
+	RunnerPermissionAskPayload,
+	RunnerPermissionReplyPayload,
+} from '@langflower/shared/types/langflower-config.js';
 import type { WorkflowNodePersisted } from '@langflower/shared/types/langflower-workflow.js';
 import type { LangflowerBusRequest } from '@langflower/common-nodes/run-host-services';
 import { getCommonReactiveNodeCatalog } from '@langflower/common-nodes';
@@ -20,6 +24,10 @@ import {
 	listWorkflows,
 	readWorkflow,
 } from '../workflow/edit/read-workflow.js';
+import {
+	createShellGate,
+	createShellWiringGate,
+} from '../workflow/edit/shell-command-gate.js';
 import { tryNode } from '../workflow/edit/try-node.js';
 import {
 	formatHarnessSettings,
@@ -208,6 +216,20 @@ export const createLangflowerToolsRpc = (
 		];
 	};
 
+	/** A CLI node an agent sets or tries runs under that agent's `bash` permission. */
+	const shellGateDeps = {
+		session,
+		langflowerConfigService: context.langflowerConfigService,
+		emitPermissionAsk: (ask: RunnerPermissionAskPayload) =>
+			bridgeEmit(bridge, 'runner.permission.ask', ask),
+		emitPermissionAccepted: (reply: RunnerPermissionReplyPayload) =>
+			bridgeEmit(bridge, 'runner.permission.accepted', reply),
+	};
+	const callerOf = (body: Readonly<Record<string, unknown>>) =>
+		typeof body['callerId'] === 'string' ? body['callerId'] : undefined;
+	const shellGateFor = (body: Readonly<Record<string, unknown>>) =>
+		createShellGate(shellGateDeps, callerOf(body));
+
 	return async (intent, payload) => {
 		const body = asRecord(payload);
 
@@ -236,11 +258,15 @@ export const createLangflowerToolsRpc = (
 			case 'workflow.edit':
 				return change(() =>
 					editWorkflow(
-						deps,
+						{
+							...deps,
+							gateShellWiring: createShellWiringGate(
+								shellGateDeps,
+								callerOf(body),
+							),
+						},
 						body,
-						typeof body['callerId'] === 'string'
-							? body['callerId']
-							: undefined,
+						callerOf(body),
 					),
 				);
 			case 'workflow.activate': {
@@ -302,7 +328,12 @@ export const createLangflowerToolsRpc = (
 				);
 			case 'node.edit': {
 				const config = await context.langflowerConfigService.read();
-				return change(() => editNode({ ...deps, config }, body));
+				return change(() =>
+					editNode(
+						{ ...deps, config, gateShell: shellGateFor(body) },
+						body,
+					),
+				);
 			}
 			case 'nodeTypes.describe':
 				return describeNodeTypes(
@@ -311,7 +342,10 @@ export const createLangflowerToolsRpc = (
 					body,
 				);
 			case 'node.try':
-				return tryNode(context, body);
+				return tryNode(
+					{ ...context, gateShell: shellGateFor(body) },
+					body,
+				);
 			case 'harness.settings.view':
 				// The tool side formats { ok, text }; a bare string would be
 				// reported as "Unexpected result".

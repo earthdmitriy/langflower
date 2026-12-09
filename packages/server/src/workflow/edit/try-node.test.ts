@@ -70,11 +70,32 @@ describe('tryNode', () => {
 			langflowerConfigService: new LangflowerConfigService(projectDir),
 			customNodeRegistry,
 			settleMs: 20,
+			gateShell: async () => undefined,
 		};
 	});
 
 	afterEach(async () => {
 		await fs.rm(projectDir, { recursive: true, force: true });
+	});
+
+	it('runs nothing when the shell gate refuses the command', async () => {
+		const gated: unknown[] = [];
+		const result = await tryNode(
+			{
+				...deps,
+				gateShell: async (type, command) => {
+					gated.push([type, command]);
+					return { ok: false, text: 'Permission denied for bash' };
+				},
+			},
+			{ nodeType: 'common-cli', inputs: { command: 'echo ran' } },
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			text: 'Permission denied for bash',
+		});
+		expect(gated).toEqual([['common-cli', 'echo ran']]);
 	});
 
 	it('reports the output that passed', async () => {

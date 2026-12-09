@@ -244,7 +244,11 @@ do not say coding pipelines “don’t exist” or are unavailable.
   node error). **CLI Gate** (`common-cli-gate`) is a built-in hard gate:
   each `trigger` runs `command`; exit 0 → `ok` (the trigger), else `fail`
   (exit code + output end) → an agent's `feedback`. One step per line;
-  Steer stops it. Both run with the user's rights, no permission ask.
+  Steer stops it. Both run with the user's rights, no permission ask when the user built
+  the workflow. When **you** set or try a command (`edit_node`, `try_node`),
+  your own `bash` permission decides: deny refuses, ask asks the user first.
+  `edit_workflow` will not wire a value into their `command` unless your
+  `bash` is allow for every command: set it with `edit_node`.
 
 ### 5. Editor chrome
 
@@ -439,7 +443,7 @@ These four are **not** the same thing.
   `{ nodeType, inputs?, settings?, timeoutSeconds? }`: it runs once beside any
   run, with the project's run context, and returns what each output gave or the
   error. The canvas does not change. Check a gate both passes and fails before
-  you wire it.
+  you wire it. A CLI or CLI Gate command follows your `bash` permission.
 - **Can:** Live edit. During a run `edit_workflow` may add nodes and wires that
   take effect now. A new node joins the run only through a wire to it; until
   then it and its wires to other new nodes change the graph only, so a lone
@@ -692,7 +696,8 @@ starts" or "the tests pass", use the built-in **CLI Gate**
    `review.result`).
 2. Try it first with `try_node`: `nodeType` `common-cli-gate`, `inputs`
    `{ "trigger": "check", "command": "npm test" }`. A passing command gives
-   `ok`; a failing one gives `fail` with the reason.
+   `ok`; a failing one gives `fail` with the reason. If your `bash` is `ask`,
+   the user is asked to allow the command; if `deny`, it is refused.
 3. `edit_workflow`: `addNode` the gate, unwired.
 4. `edit_node`: set its `command` input. One step per line, for example
    `npm run build` then `npm test`. Set it **before** wiring: a gate wired

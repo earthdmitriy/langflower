@@ -59,6 +59,10 @@ export default defineConfig({
 				ROOT,
 				'packages/common-nodes/src/ai/features/llm-role-preset.ts',
 			),
+			'@langflower/common-nodes/cli/shell-command-nodes': path.join(
+				ROOT,
+				'packages/common-nodes/src/cli/shell-command-nodes.ts',
+			),
 			'@langflower/common-nodes/run-host-services': path.join(
 				ROOT,
 				'packages/common-nodes/src/run-host/run-host-services.ts',

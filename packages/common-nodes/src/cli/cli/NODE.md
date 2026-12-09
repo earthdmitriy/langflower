@@ -22,7 +22,12 @@ and the end of the output. To branch on a failure, use
 [CLI Gate](../cli-gate/NODE.md).
 
 `command` follows the CLI Gate rules: the system shell (`sh`, or `cmd.exe`
-on Windows), one step per line or chained with `&&`, no permission ask.
+on Windows), one step per line or chained with `&&`, no permission ask. When
+an agent sets or tries the command through Langflower Tools (`edit_node`,
+`try_node`), its own `bash` permission decides: `deny` refuses it, `ask` asks
+the user first. An agent cannot wire a value into `command` with `edit_workflow` unless its
+`bash` is `allow` for every command: the text cannot be checked, so it sets the
+command with `edit_node`. Workflows built by hand are not checked.
 
 ## Inputs
 

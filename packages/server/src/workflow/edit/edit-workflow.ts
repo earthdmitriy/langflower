@@ -23,11 +23,21 @@ import {
 	type PlannedEdit,
 } from './plan-workflow-edits.js';
 import { parseWorkflowEdits } from './workflow-edit.js';
+import {
+	SHELL_COMMAND_INPUT,
+	SHELL_COMMAND_NODE_TYPES,
+} from '@langflower/common-nodes/cli/shell-command-nodes';
+import type { ShellWiringGate } from './shell-command-gate.js';
 
 export type WorkflowToolDeps = {
 	readonly session: LangflowerSession;
 	readonly workflowService: WorkflowService;
 	readonly resolveDefinition: ResolveNodeDefinition;
+};
+
+/** Editing also holds wires into a shell command to the agent's `bash` permission. */
+export type EditWorkflowDeps = WorkflowToolDeps & {
+	readonly gateShellWiring: ShellWiringGate;
 };
 
 /** What a workflow tool tells the agent. */
@@ -257,7 +267,7 @@ const changesLayout = (edits: readonly PlannedEdit[]): boolean =>
  * nodes came or went. Nothing changes unless every edit passes.
  */
 export const editWorkflow = async (
-	deps: WorkflowToolDeps,
+	deps: EditWorkflowDeps,
 	request: { readonly workflow?: unknown; readonly edits?: unknown },
 	callerId?: string,
 ): Promise<WorkflowToolResult> => {
@@ -297,6 +307,29 @@ export const editWorkflow = async (
 
 	if (!plan.ok) {
 		return failed(`Nothing changed.\n${plan.errors.join('\n')}`);
+	}
+
+	const before = new Set(
+		workflow.document.graph.edges.map((edge) => edge.edgeId),
+	);
+	const shellTypes = plan.graph.edges
+		.filter(
+			(edge) =>
+				!before.has(edge.edgeId) &&
+				edge.toPort[0] === SHELL_COMMAND_INPUT,
+		)
+		.flatMap((edge) => {
+			const type = plan.graph.nodes.find(
+				(node) => node.id === edge.toNodeId,
+			)?.type;
+			return type !== undefined && SHELL_COMMAND_NODE_TYPES.includes(type)
+				? [type]
+				: [];
+		});
+	const refusal = await deps.gateShellWiring(shellTypes);
+
+	if (refusal !== undefined) {
+		return refusal;
 	}
 
 	const name = workflow.document.metadata.name;

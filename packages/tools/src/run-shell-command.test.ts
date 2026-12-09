@@ -4,7 +4,9 @@ import { runShellCommand } from './run-shell-command.js';
 const node = (script: string): string =>
 	`node -e "${script.replaceAll('"', '\\"')}"`;
 
-describe('runShellCommand', () => {
+// Each case spawns a real shell and Node; under a full parallel suite on
+// Windows that alone can take longer than the 5 s default.
+describe('runShellCommand', { timeout: 30_000 }, () => {
 	it('resolves the exit code, stdout and stderr, and streams each chunk', async () => {
 		const chunks: string[] = [];
 		const result = await runShellCommand(

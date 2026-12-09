@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LangflowerSession } from '../../session/langflower-session.js';
 import { bindWorkflowToSessionEditor } from '../apply-editor-mutation.js';
 import { WorkflowService } from '../workflow.service.js';
-import { editNode, readNode, type NodeToolDeps } from './edit-node.js';
+import { editNode, readNode, type EditNodeDeps } from './edit-node.js';
 
 const config: LangflowerConfig = {};
 
@@ -54,6 +54,7 @@ const documentOf = (
 				ui: { position: { x: 300, y: 0 } },
 			}),
 			node('crawl', 'common-crawl-tools'),
+			node('shell', 'common-cli'),
 			node('agent', 'common-fake-llm', {
 				ui: { position: { x: 600, y: 0 }, label: 'Agent' },
 			}),
@@ -79,7 +80,7 @@ const documentOf = (
 
 describe('read_node and edit_node', () => {
 	let projectDir: string;
-	let deps: NodeToolDeps;
+	let deps: EditNodeDeps;
 
 	beforeEach(async () => {
 		projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lf-node-edit-'));
@@ -104,6 +105,7 @@ describe('read_node and edit_node', () => {
 			workflowService,
 			resolveDefinition: resolveWorkflowNodeDefinition,
 			config,
+			gateShell: async () => undefined,
 		};
 	});
 
@@ -113,6 +115,41 @@ describe('read_node and edit_node', () => {
 
 	const openNode = (id: string) =>
 		deps.session.activeWorkflow?.graph.nodes.find((item) => item.id === id);
+
+	it('sets a shell command only when the shell gate allows it', async () => {
+		const refuse = await editNode(
+			{
+				...deps,
+				gateShell: async () => ({
+					ok: false,
+					text: 'Permission denied for bash',
+				}),
+			},
+			{ node: 'shell', inputs: { command: 'rm -rf x' } },
+		);
+
+		expect(refuse).toEqual({
+			ok: false,
+			text: 'Permission denied for bash',
+		});
+		expect(openNode('shell')?.inputs).toEqual({});
+
+		const gated: unknown[] = [];
+		const allowed = await editNode(
+			{
+				...deps,
+				gateShell: async (type, command) => {
+					gated.push([type, command]);
+					return undefined;
+				},
+			},
+			{ node: 'shell', inputs: { command: 'git status' } },
+		);
+
+		expect(allowed.ok).toBe(true);
+		expect(gated).toEqual([['common-cli', 'git status']]);
+		expect(openNode('shell')?.inputs['command']).toBe('git status');
+	});
 
 	it('reads settings, the permission table and input values', async () => {
 		const agent = await readNode(deps, { node: 'Agent' });

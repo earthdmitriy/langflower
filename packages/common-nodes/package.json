@@ -18,6 +18,10 @@
 			"types": "./dist/ai/features/llm-role-preset.d.ts",
 			"import": "./dist/ai/features/llm-role-preset.js"
 		},
+		"./cli/shell-command-nodes": {
+			"types": "./dist/cli/shell-command-nodes.d.ts",
+			"import": "./dist/cli/shell-command-nodes.js"
+		},
 		"./run-host-services": {
 			"types": "./dist/run-host/run-host-services.d.ts",
 			"import": "./dist/run-host/run-host-services.js"

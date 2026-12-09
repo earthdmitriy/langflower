@@ -60,7 +60,12 @@ describe('editWorkflow', () => {
 			resolveDefinition,
 		);
 		expect(bound.ok).toBe(true);
-		deps = { session, workflowService, resolveDefinition };
+		deps = {
+			session,
+			workflowService,
+			resolveDefinition,
+			gateShellWiring: async () => undefined,
+		};
 	});
 
 	afterEach(async () => {
@@ -82,6 +87,57 @@ describe('editWorkflow', () => {
 		expect(result.text).toContain('Saved "Other one" (other)');
 		expect((await saved('other'))?.graph.nodes).toHaveLength(2);
 		expect(deps.session.activeWorkflow?.graph.nodes).toHaveLength(1);
+	});
+
+	it('refuses a wire into a shell command when the shell wiring gate says no', async () => {
+		const gated: unknown[] = [];
+		const result = await editWorkflow(
+			{
+				...deps,
+				gateShellWiring: async (types) => {
+					gated.push(types);
+					return {
+						ok: false,
+						text: 'Nothing changed. use edit_node',
+					};
+				},
+			},
+			{
+				edits: [
+					{ op: 'addNode', ref: 'sh', type: 'common-cli' },
+					{ op: 'addWire', from: 'Text.value', to: 'sh.command' },
+				],
+			},
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			text: 'Nothing changed. use edit_node',
+		});
+		expect(gated).toEqual([['common-cli']]);
+		expect(deps.session.activeWorkflow?.graph.nodes).toHaveLength(1);
+	});
+
+	it('does not gate wires into other inputs', async () => {
+		const gated: unknown[] = [];
+		const result = await editWorkflow(
+			{
+				...deps,
+				gateShellWiring: async (types) => {
+					gated.push(types);
+					return undefined;
+				},
+			},
+			{
+				edits: [
+					{ op: 'addNode', ref: 'show', type: 'common-preview' },
+					{ op: 'addWire', from: 'Text.value', to: 'show.input' },
+				],
+			},
+		);
+
+		expect(result.ok).toBe(true);
+		expect(gated).toEqual([[]]);
 	});
 
 	it('changes the open workflow without saving it', async () => {
