@@ -242,7 +242,8 @@ do not say coding pipelines “don’t exist” or are unavailable.
 
 - **Can:** Infinite agent chat uses **Chat Loop** (`common-chat-loop`):
   agent `response` → `result`, `feedback` → agent `feedback`. Send only —
-  no Approve; the run ends on Stop. Do not use Review Gate Approve for that
+  no Approve; the run ends on Stop. A blank reply is ignored and the loop
+  keeps waiting. Do not use Review Gate Approve for that
   loop, and do not use bash for the conversation.
 - **Can:** Chat Input graphs start from the composer **Start** control. Plain
   **Run** stays disabled for those graphs. Prefill or last typed text lives on

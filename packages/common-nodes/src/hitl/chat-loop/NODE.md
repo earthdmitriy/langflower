@@ -19,7 +19,9 @@ status: current
 Mid-run human turn for an infinite agent chat. Wire the agent's `response`
 into `result`; wire `feedback` back into the agent's `feedback`. The
 composer opens when `result` arrives; **Send** emits the reply, including
-any attached files. There is no Approve port — the run ends on **Stop**.
+any attached files. A blank reply (no text, even with files) is ignored and
+the loop keeps waiting, because the agent skips a blank turn. There is no
+Approve port — the run ends on **Stop**.
 
 Cold-start still uses [Chat Input](../chat-input/NODE.md). Do not set
 `chatEntry` on this node.

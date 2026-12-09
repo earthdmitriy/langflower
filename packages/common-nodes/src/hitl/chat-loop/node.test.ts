@@ -63,6 +63,42 @@ describe('common-chat-loop', () => {
 		expect(values).toEqual(['hello back']);
 	});
 
+	it('ignores a blank reply and keeps waiting for one with text', async () => {
+		const loop = chatLoopNode.getInstance();
+		const values: unknown[] = [];
+		const sub = loop.outputs.feedback.subscribe({
+			next: (value) => {
+				values.push(value);
+			},
+		});
+
+		loop.inputs.result.connect(of('agent turn'));
+		loop.inputs.message.connect(of('   '));
+		await Promise.resolve();
+		loop.inputs.message.connect(
+			of({
+				text: '',
+				files: [
+					{
+						fileId: 'f',
+						name: 'a.txt',
+						mimeType: 'text/plain',
+						size: 1,
+					},
+				],
+			}),
+		);
+		await Promise.resolve();
+		expect(values).toEqual([]);
+
+		loop.inputs.message.connect(of('hello back'));
+		await expect(
+			firstValueFrom(loop.outputs.feedback.value$),
+		).resolves.toBe('hello back');
+		sub.unsubscribe();
+		expect(values).toEqual(['hello back']);
+	});
+
 	it('passes an already-formed user turn through feedback', async () => {
 		const loop = chatLoopNode.getInstance();
 		const turn = {

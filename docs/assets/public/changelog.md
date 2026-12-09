@@ -71,6 +71,9 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- A blank reply to a **Chat Loop** (for example one sent through the
+  Langflower MCP) no longer leaves the agent and the loop both waiting: the
+  loop ignores it and waits for a reply with text.
 - A workflow file without a canvas `viewport` no longer breaks its session.
   Before, after Run and Stop every session action failed with "No workflow
   session", and switching to another workflow hung until a restart. Session

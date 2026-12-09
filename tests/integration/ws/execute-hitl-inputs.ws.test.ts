@@ -159,5 +159,47 @@ describe('execute HITL inputs (WS bridge)', () => {
 			const preview = await previewPromise;
 			expect(preview[3].value).toBe('hello back');
 		});
+
+		it('ignores a blank reply and takes the next one with text', async () => {
+			await seedWorkflowFromDisk(
+				client,
+				projectDir,
+				hitlChatLoopWorkflow(),
+			);
+			const texts: unknown[] = [];
+			const sub = client['runner.port'].subscribe((event) => {
+				if (
+					event[0] === 'out' &&
+					event[1] === 'loop-1' &&
+					event[2] === 'text' &&
+					'value' in event[3]
+				) {
+					texts.push(event[3].value);
+				}
+			});
+			const previewPromise = waitForRunnerOutput(client, {
+				nodeId: 'preview-1',
+				portId: 'text',
+				predicate: (value) => value === 'second try',
+			});
+
+			client['runner.start.requested'].next([]);
+			await firstValueFrom(client['runner.started'].pipe(take(1)));
+
+			await sendHitlInput(client, {
+				nodeId: 'loop-1',
+				portId: 'message',
+				payload: '   ',
+			});
+			await sendHitlInput(client, {
+				nodeId: 'loop-1',
+				portId: 'message',
+				payload: 'second try',
+			});
+
+			await previewPromise;
+			sub.unsubscribe();
+			expect(texts).toEqual(['second try']);
+		});
 	});
 });

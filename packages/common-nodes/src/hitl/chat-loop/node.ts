@@ -1,7 +1,8 @@
 import { defineReactiveNode, withLoading } from '@langflower/node-sdk';
 import { statefulObservable } from '@rx-evo/stateful-observable';
-import { map, merge, switchMap, take, tap } from 'rxjs';
+import { filter, map, merge, switchMap, take, tap } from 'rxjs';
 import type { ChatCompletionUserTurn } from '../../ai/features/chat-completion-stream.js';
+import { isBlankTurn } from '../../ai/features/llm-session/run-session-machine.js';
 import { coerceChatUserTurn, replyValue } from '../coerce-user-turn.js';
 import { createGateWait } from '../gate-wait.js';
 
@@ -15,6 +16,7 @@ Pause for the next human message and send it back to the agent.
 
 Wire agent \`response\` → \`result\`, and \`feedback\` → agent \`feedback\`.
 \`text\` is the same reply as a string, for string consumers.
+A blank reply is ignored; the loop waits for one with text.
 The run continues until **Stop** — there is no Approve / finish port.
 `.trim(),
 	uiSchema: [],
@@ -49,8 +51,11 @@ The run continues until **Stop** — there is no Approve / finish port.
 			.pipe(withLoading())
 			.pipeValue(
 				tap((reviewed: string) => wait.markWaiting(reviewed ?? '')),
+				// A blank reply is not an answer: the agent would skip it and both
+				// would wait. The loop keeps waiting for a real one.
 				switchMap(() =>
 					message.value$.pipe(
+						filter((reply) => !isBlankTurn(reply)),
 						take(1),
 						tap(() => wait.markAnswered()),
 						map(replyValue),

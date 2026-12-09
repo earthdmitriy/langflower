@@ -307,6 +307,8 @@ Found:
   of nothing; start `starter` with `runner_hitl_event` to the chat input. See
   [BUG-2026-12-06](../../../bugs/BUG-2026-12-06-start-request-refused-silently.md).
 - The chat loop takes an empty reply; the agent ignores it and both then wait.
+  Fixed (2026-12-09): Chat Loop ignores a blank reply and keeps waiting; see
+  [BUG-2026-12-09b](../../../bugs/BUG-2026-12-09b-chat-loop-blank-reply-deadlock.md).
 - The demo project has no `package.json`, so `npm start` resolves to the
   Langflower monorepo above it. The prompt needs a project with scripts to
   judge "hard gates for the project and its tests".

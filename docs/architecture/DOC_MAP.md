@@ -24,6 +24,7 @@
 | `packages/common-nodes/src/ai/features/llm-session/**`                   | `docs/bugs/BUG-2026-12-04-disconnected-tool-stays-callable.md`                     |
 | `packages/common-nodes/src/ai/features/llm-session/llm-session-shell.ts` | `docs/bugs/BUG-2026-12-09-live-edit-settings-locked.md`                            |
 | `packages/common-nodes/src/embeddings/**`                                | `docs/reference/EMBEDDING.md`                                                      |
+| `packages/common-nodes/src/hitl/chat-loop/**`                            | `docs/bugs/BUG-2026-12-09b-chat-loop-blank-reply-deadlock.md`                      |
 | `packages/langflower-mcp/**`                                             | `docs/reference/LANGFLOWER_MCP.md`                                                 |
 | `packages/langflower-mcp/src/handle-tool-call.ts`                        | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
 | `packages/node-sdk/**`                                                   | `docs/guides/how-to-write-reactive-nodes.md`                                       |

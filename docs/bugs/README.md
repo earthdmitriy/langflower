@@ -175,6 +175,7 @@ Copy for each new bug. The field list also lives in
 | 2026-12-09 | [a long Hint note spills out of its node](BUG-2026-12-09-hint-note-overflows-node.md)                                      | ui           | layout                           | yes      |
 | 2026-12-09 | [Unlock live edit left node settings l...](BUG-2026-12-09-live-edit-settings-locked.md)                                    | common-nodes | lifecycle                        | yes      |
 | 2026-12-09 | [the session of a workflow without a v...](BUG-2026-12-09a-session-of-viewportless-workflow-unreadable.md)                 | server       | boundary-parsing                 | yes      |
+| 2026-12-09 | [a blank Chat Loop reply leaves the ag...](BUG-2026-12-09b-chat-loop-blank-reply-deadlock.md)                              | common-nodes | lifecycle                        | yes      |
 
 ## By flaw
 
@@ -674,6 +675,7 @@ Copy for each new bug. The field list also lives in
 - 2026-12-05 A branch added during a run drops its...
 - 2026-12-08 workflow call hangs when an agent pau...
 - 2026-12-09 Unlock live edit left node settings l...
+- 2026-12-09 a blank Chat Loop reply leaves the ag...
 
 ### state-ownership
 
