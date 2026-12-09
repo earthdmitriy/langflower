@@ -132,34 +132,73 @@ const NODE_PROPERTY = {
 	description: 'The node: its id, or its label when no other node has it.',
 };
 
-const EDIT_ITEM_SCHEMA = {
+/** A node end of a wire: `"node.port"`, the node by id, ref or label. */
+const WIRE_END = (side: 'an output' | 'an input') => ({
+	type: 'string',
+	description: `"node.port", the port being ${side} of that node.`,
+});
+
+/** An edit with only its own fields, so a model cannot mix the ops' fields. */
+const editOf = (
+	op: string,
+	description: string,
+	properties: Readonly<Record<string, unknown>>,
+	required: readonly string[],
+) => ({
 	type: 'object',
-	description: [
-		'One edit. Fields by op:',
-		'- addNode: ref (the new node id: letters, digits, - and _), type, label?, position? { x, y }',
-		'- removeNode: node',
-		'- addWire / removeWire: from "node.port" (an output), to "node.port" (an input)',
-		'A node is its id (a ref you gave is its id) or its label.',
-	].join('\n'),
-	properties: {
-		op: {
-			type: 'string',
-			enum: ['addNode', 'removeNode', 'addWire', 'removeWire'],
-		},
-		ref: { type: 'string' },
-		type: { type: 'string' },
-		node: { type: 'string' },
-		label: { type: 'string' },
-		position: {
-			type: 'object',
-			properties: { x: { type: 'number' }, y: { type: 'number' } },
-			required: ['x', 'y'],
-		},
-		from: { type: 'string' },
-		to: { type: 'string' },
-	},
-	required: ['op'],
+	description,
+	properties: { op: { type: 'string', enum: [op] }, ...properties },
+	required: ['op', ...required],
 	additionalProperties: false,
+});
+
+/**
+ * One schema per op (`anyOf`): a flat object with every op's fields let a
+ * model send `addWire` with `type` or `removeNode` with `to` (live-edit
+ * real-model check, 2026-12-06). The server still checks every edit.
+ */
+const EDIT_ITEM_SCHEMA = {
+	description:
+		'One edit. A node is its id (a ref you gave is its id) or its label.',
+	anyOf: [
+		editOf(
+			'addNode',
+			'Add a node. ref is its new id: letters, digits, - and _.',
+			{
+				ref: { type: 'string' },
+				type: { type: 'string' },
+				label: { type: 'string' },
+				position: {
+					type: 'object',
+					properties: {
+						x: { type: 'number' },
+						y: { type: 'number' },
+					},
+					required: ['x', 'y'],
+					additionalProperties: false,
+				},
+			},
+			['ref', 'type'],
+		),
+		editOf(
+			'removeNode',
+			'Remove a node and its wires.',
+			{ node: NODE_PROPERTY },
+			['node'],
+		),
+		editOf(
+			'addWire',
+			'Wire an output to an input.',
+			{ from: WIRE_END('an output'), to: WIRE_END('an input') },
+			['from', 'to'],
+		),
+		editOf(
+			'removeWire',
+			'Remove the wire between an output and an input.',
+			{ from: WIRE_END('an output'), to: WIRE_END('an input') },
+			['from', 'to'],
+		),
+	],
 };
 
 const LANGFLOWER_BUS_TOOL_CONFIGS = [

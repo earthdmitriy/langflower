@@ -74,6 +74,8 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- Agents editing a workflow get one set of fields per kind of edit, so they
+  no longer send a wire edit with a node's fields and repeat a refused batch.
 - A gate written with the node-writer skill no longer skips every later turn
   after one **Skip**: the skill now ends each gate turn on its first verdict.
 - A blank reply to a **Chat Loop** (for example one sent through the

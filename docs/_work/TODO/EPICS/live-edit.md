@@ -297,6 +297,8 @@ Found:
 - `edit_workflow` items are one flat schema with every field of every `op`, so
   the model mixed fields (`addWire` with `type`, `removeNode` with `to`) and sent
   the same refused batch seven times although each error named the fix.
+  Fixed (2026-12-09): each `op` has its own closed schema (`anyOf`), so an
+  edit offers only its own fields.
 - Writer ran `tsc` through `bash` instead of `compile_custom_nodes`; the
   node-writer skill called the pack `tsconfig` "the `tsc --noEmit` gate". Fixed
   in the skill, with the stale "other new types wait until the run is stopped"

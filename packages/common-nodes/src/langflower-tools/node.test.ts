@@ -215,6 +215,64 @@ describe('common-langflower-tools', () => {
 			).toMatchObject({ additionalProperties: false });
 		});
 
+		it('gives edit_workflow one closed schema per op, so ops cannot share fields', async () => {
+			const instance = langflowerToolsNode.getInstance();
+			const tools = (await firstValueFrom(
+				instance.outputs.tools.value$,
+			)) as readonly ToolHandle[];
+			const schema = tools.find((tool) => tool.toolId === 'edit_workflow')
+				?.inputSchema as {
+				readonly properties: {
+					readonly edits: {
+						readonly items: {
+							readonly anyOf: readonly {
+								readonly properties: Readonly<
+									Record<string, { readonly enum?: unknown }>
+								>;
+								readonly required: readonly string[];
+								readonly additionalProperties: boolean;
+							}[];
+						};
+					};
+				};
+			};
+
+			const branches = schema.properties.edits.items.anyOf.map(
+				(branch) => ({
+					op: branch.properties['op']?.enum,
+					fields: Object.keys(branch.properties),
+					required: branch.required,
+					closed: branch.additionalProperties === false,
+				}),
+			);
+			expect(branches).toEqual([
+				{
+					op: ['addNode'],
+					fields: ['op', 'ref', 'type', 'label', 'position'],
+					required: ['op', 'ref', 'type'],
+					closed: true,
+				},
+				{
+					op: ['removeNode'],
+					fields: ['op', 'node'],
+					required: ['op', 'node'],
+					closed: true,
+				},
+				{
+					op: ['addWire'],
+					fields: ['op', 'from', 'to'],
+					required: ['op', 'from', 'to'],
+					closed: true,
+				},
+				{
+					op: ['removeWire'],
+					fields: ['op', 'from', 'to'],
+					required: ['op', 'from', 'to'],
+					closed: true,
+				},
+			]);
+		});
+
 		it('requests editor.arrange.requested and reports moved nodes', async () => {
 			const request = vi.fn(async () => [{ id: 'a' }, { id: 'b' }]);
 
