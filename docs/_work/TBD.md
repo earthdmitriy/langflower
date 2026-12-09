@@ -274,8 +274,26 @@ placeholders
 
 ### TBD-011 — Live editing of a running workflow
 
-**Now tracked by** the [Live edit](TODO/EPICS/live-edit.md) epic. This entry keeps
-the reasons why editing the running part is hard (its phase 3).
+Phases 1 and 2 landed as epic 58 — Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`): agents and the user
+add nodes and wires during a run, a new tool reaches an agent on its next
+step, and a gate can join an agent's answer path. This entry keeps what is
+left (its phase 3) and why it is hard.
+
+**Left from epic 58** (each its own decision):
+
+- `combine` and `zip` inputs: rewiring them in a run is refused (agent
+  `tools` is read live and not affected). The meaning of a new wire per mode
+  is in [Dynamic pipelines, option G](TODO/EPICS/dynamic-pipelines.md).
+- Router lanes and muted nodes: wires through them stay locked.
+- Removing the nodes the run started with: refused until the run stops.
+- A joining node's older wires to nodes outside the run stay unwired.
+- Open questions: Fake, Review, Critique and Sub-Agent get the same tool and
+  gate checks? Does a tool connected during the run follow the project
+  permissions from its first call? What happens to an added node when the run
+  stops and on the next start, and how does the canvas show it? Should
+  `describe_node_types` mark gates (`trigger` / `ok` / `fail`)? Where should
+  `edit_workflow` share checks with workflow load (load repairs quietly, the
+  tool refuses with a reason)?
 
 **Horizon:** multi-quarter · **Area:** runtime / product / UI
 
@@ -364,7 +382,7 @@ wire to the run, and then starts that cluster with a tool of its own (for
 example `start_cluster({ node })`). The cluster runs once, its results show on
 the canvas, and the agent's own run and conversation go on.
 
-**Why hard:** Since [Live edit](TODO/EPICS/live-edit.md) phase 2 a node added
+**Why hard:** Since Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`) phase 2 a node added
 during a run joins it only through a wire to the run, so such a cluster stays
 outside and never runs (decided 2026-12-06). The runner has one active run:
 `startNode` throws while it is `running`. Either the active run takes the
@@ -379,7 +397,7 @@ permissions must cover it.
 run", and what Stop does to the cluster. `try_node` (1c) already covers one
 custom node beside a run; this is for a whole cluster of any nodes.
 
-**Related:** [Live edit](TODO/EPICS/live-edit.md) § Phase 2 ·
+**Related:** Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`) § Phase 2 ·
 [runtime spec § Live edits](../../packages/runtime/spec.md#live-edits) ·
 [TBD-004](#tbd-004--true-concurrent-loop--swarm-wall-clock-parallelism) ·
 [TBD-011](#tbd-011--live-editing-of-a-running-workflow)
@@ -408,7 +426,7 @@ answer reaches the parent agent when it is between turns.
 **Related:** [FOREMAN.md](../reference/FOREMAN.md) ·
 [Foreman NODE.md](../../packages/common-nodes/src/ai/nodes/foreman/NODE.md) ·
 [Dynamic agent swarm](TODO/EPICS/dynamic-agent-swarm.md) ·
-[Live edit](TODO/EPICS/live-edit.md) · [ADR-016](../adr/README.md)
+Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`) · [ADR-016](../adr/README.md)
 
 ---
 

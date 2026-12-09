@@ -7,14 +7,14 @@ status: current
 
 # Epics — use-case readiness queue (active)
 
-**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–57** are
+**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–58** are
 archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md).
 The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
-Unscheduled: [Live edit](live-edit.md) (next; phases 1 and 2 landed,
-acceptance and phase 3 open),
-[Workflow builder](workflow-builder.md) (after it; research first),
+Unscheduled: [Workflow builder](workflow-builder.md) (next; builds on
+landed 58 — Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`);
+research first),
 [External harness CLI](external-harness-cli.md),
 [Eval kit](eval-kit.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:

@@ -7,7 +7,7 @@ status: current
 
 # Workflow builder
 
-**Status:** unscheduled draft. Comes after phase 1 of [Live edit](live-edit.md),
+**Status:** unscheduled draft. Comes after phase 1 of Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`),
 then [research](#research-phase-required-first). No epic number; the remaining
 implementation waits for the research answers. Exception (operator, 2026-12-07):
 the three technical blockers — `activate_workflow`, the workflow list refresh,
@@ -34,10 +34,10 @@ and load-repair feedback to the agent — are implemented and gate-verified
 - Workflows are edited through a **tool with built-in checks**, not by writing JSON
   with file tools. That tool is `edit_workflow`, with `read_workflow`,
   `list_workflows` and `describe_node_types`, built in phase 1b of
-  [Live edit](live-edit.md#phase-1--edit-workflows-tools-and-gates-during-a-run). It
+  Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`). It
   works on any workflow, open or not, and covers nodes, wires and settings.
 - It may write custom nodes. It tests them in the same conversation, which needs
-  [Live edit](live-edit.md).
+  Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`).
 
 ## What already ships
 
@@ -126,7 +126,7 @@ rebuild/restart; the tool is in production `common-nodes`, not a custom pack.
 
 ### R2. What does the editing tool look like?
 
-**Answered** by [Live edit](live-edit.md) 1b: small edits in one batch, applied all or
+**Answered** by Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`) 1b: small edits in one batch, applied all or
 nothing, each failure returned with its reason. R1 decides only whether templates are
 needed on top (`{ create: name }` from a template name).
 
@@ -227,7 +227,7 @@ and a new use-case. Opening a workflow from an agent and the workflow list
 refresh shipped 2026-12-07 (see above).
 
 **Out:** the editing tools and the node catalog, and editing a running graph (all
-[Live edit](live-edit.md)), starting the new workflow without the
+Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`)), starting the new workflow without the
 user, agents created at run time ([Dynamic agent swarm](dynamic-agent-swarm.md)),
 and comparing several built workflows ([Eval kit](eval-kit.md)).
 

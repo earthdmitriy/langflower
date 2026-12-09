@@ -5,13 +5,15 @@ covers: []
 status: current
 ---
 
-# Live edit — change a workflow while it runs
+# 58 — Live edit — change a workflow while it runs
 
-**Status:** phases 1 (1a–1d) and 2 have landed and their acceptance is met
-(see [Real-model check](#real-model-check-2026-12-09)); phase 3 lists what is left. Goes before
-[Workflow builder](workflow-builder.md), which uses its editing tools. Takes over
-[TBD-011](../../TBD.md#tbd-011--live-editing-of-a-running-workflow): phase 3
-starts only when its spike is green.
+**Status:** **landed** 2026-12-09 — phases 1 (1a–1d) and 2, acceptance met
+(see [Real-model check](#real-model-check-2026-12-09)). Phase 3 and the open
+questions moved back to
+[TBD-011](../../../_work/TBD.md#tbd-011--live-editing-of-a-running-workflow);
+it starts only when its spike is green. The
+[Workflow builder](../../../_work/TODO/EPICS/workflow-builder.md) builds on
+these editing tools.
 
 ## Problem statement
 
@@ -151,7 +153,7 @@ Landed (2026-12-05) as above, with these differences:
   this: in practice only `starter` is watched while an agent edits it.
 - An agent may edit a workflow that is not open. That is intended: it prepares a
   workflow, describes it, and asks the user whether to activate it (see
-  [Workflow builder § R3](workflow-builder.md#r3-how-does-the-switch-happen)).
+  [Workflow builder § R3](../../../_work/TODO/EPICS/workflow-builder.md#r3-how-does-the-switch-happen)).
 
 **1c. Try any custom node**
 
@@ -213,7 +215,7 @@ beside the agent's loop with the user, which stays intact:
   at once. A value node → gate → previews branch with no wire to the run ran
   once when added until phase 2; since then it stays outside the run (decided
   2026-12-06). Starting such a cluster on request is
-  [TBD-013](../../TBD.md#tbd-013--agent-starts-a-cluster-it-built-in-the-running-workflow).
+  [TBD-013](../../../_work/TBD.md#tbd-013--agent-starts-a-cluster-it-built-in-the-running-workflow).
 - **Loop handle.** `task` → gate → `taskResult` and the handle's `tool` → agent
   `tools`, in one edit since phase 2. The agent runs the gate by calling the
   tool and gets its result.
@@ -277,13 +279,13 @@ decision:
 - **`combine` and `zip` inputs.** Rewiring them in a run is refused. Agent
   `tools` is `combine` but read live, so it is not affected. The meaning of a
   new wire for each mode is worked out in
-  [Dynamic pipelines, option G](dynamic-pipelines.md).
+  [Dynamic pipelines, option G](../../../_work/TODO/EPICS/dynamic-pipelines.md).
 - **Router lanes and muted nodes.** Wires through them stay locked.
 - **Removing the nodes the run started with.** Refused until the run stops.
 - **A joining node's older wires.** A wire from a node that joins the run to a
   node neither in the run nor added during it stays in the graph, unwired.
 - **Starting a cluster an agent built beside the run.** Not a live edit:
-  [TBD-013](../../TBD.md#tbd-013--agent-starts-a-cluster-it-built-in-the-running-workflow).
+  [TBD-013](../../../_work/TBD.md#tbd-013--agent-starts-a-cluster-it-built-in-the-running-workflow).
 
 ### Real-model check (2026-12-06)
 
@@ -377,9 +379,9 @@ missing):
 Phase 1 acceptance is met with a model that calls tools added during a run.
 Small models may not; the tools now say so in the result.
 
-Found, not fixed: `try_node` runs any palette node, and the CLI and CLI Gate
-nodes run shell commands without a permission ask, so an agent with
-Langflower Tools can run commands that `bash: ask` would stop.
+Found and fixed (2026-12-09): `try_node` runs any palette node, and the CLI
+and CLI Gate nodes run shell commands without a permission ask. A command an
+agent sets or tries on them now follows that agent's `bash` permission.
 
 ## Rules
 
@@ -440,10 +442,10 @@ the canvas, and agents other than the OpenAI-compatible one.
 
 ## Out of scope
 
-- Switching the workflow during a run. The [Workflow builder](workflow-builder.md)
+- Switching the workflow during a run. The [Workflow builder](../../../_work/TODO/EPICS/workflow-builder.md)
   has its own way to do it.
 - Agents that create other agents
-  ([Dynamic agent swarm](dynamic-agent-swarm.md)).
+  ([Dynamic agent swarm](../../../_work/TODO/EPICS/dynamic-agent-swarm.md)).
 - Undo.
 
 ## Acceptance
@@ -482,7 +484,7 @@ the canvas, and agents other than the OpenAI-compatible one.
   sessions stay in the session list.
 - Arranging the whole canvas moves the user's own layout. Arrange only the new nodes
   and their neighbours if that turns out to annoy.
-- The queued [Wiring helper](../wiring-helper.md) locks wiring in the UI during a run;
+- The queued [Wiring helper](../../../_work/TODO/wiring-helper.md) locks wiring in the UI during a run;
   it must follow **Unlock live edit**.
 
 ## Verify

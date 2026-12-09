@@ -11,7 +11,7 @@ status: current
 human gates in called workflows" (operator, 2026-12-09) instead of
 `exposeHitl`. Research R1–R6 is answered below; see the
 [phases](#phases-provisional-after-research). Runs beside
-[Live edit](../../../_work/TODO/EPICS/live-edit.md) and [Workflow builder](../../../_work/TODO/EPICS/workflow-builder.md); it is
+[Live edit](58-live-edit.md) and [Workflow builder](../../../_work/TODO/EPICS/workflow-builder.md); it is
 not on their critical path.
 
 ## Why now
