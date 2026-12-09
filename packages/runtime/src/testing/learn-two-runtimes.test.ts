@@ -11,7 +11,7 @@ import { wireEdge } from './workflows/workflow-events.js';
 /**
  * Learning tests for the Workflow call epic (R1): can one process hold two
  * runtimes that run at the same time? They pin current behaviour, not a
- * design. See docs/_work/TODO/EPICS/57-workflow-call.md.
+ * design. See docs/_archive/DONE/EPICS/57-workflow-call.md.
  */
 
 /** `src` → `delay` → `finish`, with the same node ids in every runtime. */

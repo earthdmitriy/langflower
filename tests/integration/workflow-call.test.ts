@@ -13,6 +13,7 @@ import {
 } from './helpers/temp-project.js';
 import { toolLogText } from './helpers/tool-log-text.js';
 import {
+	agentChatLoop,
 	agentParent,
 	agentReviewFinish,
 	agentToFinish,
@@ -320,17 +321,14 @@ describe('workflow call node (tool face)', () => {
 		);
 		await writeWorkflowDocument(
 			projectDir,
-			agentParent('gate-parent', 'call-review', [
-				{ task: 'Do the child task' },
-				{ call: 'call-1', reply: 'review.nope' },
-				{ call: 'call-1', reply: 'review.approve' },
-			]),
+			agentParent('gate-parent', 'call-review'),
 		);
 		await writeWorkflowDocument(
 			projectDir,
 			agentParent('ask-parent', 'call-ask', [
 				{ task: 'Do the child task' },
-				{ call: 'call-1', reply: 'agent', text: 'notes.md' },
+				{ call: 'call-1', node: 'agent', answer: 'notes.md' },
+				{ call: 'call-1', node: 'agent', answer: 'again' },
 			]),
 		);
 		await writeWorkflowDocument(
@@ -363,40 +361,34 @@ describe('workflow call node (tool face)', () => {
 		);
 	}, 30_000);
 
-	it('holds the call at an inner gate until the agent replies', async () => {
+	it('approves a review gate inside and returns the Finish value', async () => {
 		const outcome = await call('gate-parent');
 
 		expect(outcome.status).toBe('finished');
-		const [held, wrong, approved] = await toolResults(
-			'gate-parent',
-			String(outcome.sessionLabel),
-		);
-		expect(held).toContain(
-			'Workflow call-review (call "call-1"): The run waits for a decision.',
-		);
-		expect(held).toContain('asks about:\ndraft answer');
-		expect(held).toContain('- reply "review.approve": Approve (no text)');
-		expect(held).toContain(
-			'- reply "review.requestChanges": Request changes (put it in text)',
-		);
-		expect(wrong).toContain(
-			'review.nope is not a reply input of this workflow.',
-		);
-		expect(approved).toBe('draft answer');
-		expect(await sessionFiles('call-review')).toHaveLength(1);
+		expect(
+			await toolResults('gate-parent', String(outcome.sessionLabel)),
+		).toEqual([
+			'draft answer\n\nReview gate Review was approved automatically (a called workflow has no person for it).',
+		]);
 	}, 40_000);
 
 	it('passes an inner ask_user to the agent and its answer back', async () => {
 		const outcome = await call('ask-parent');
 
 		expect(outcome.status).toBe('finished');
-		const [held, finished] = await toolResults(
+		const [held, finished, late] = await toolResults(
 			'ask-parent',
 			String(outcome.sessionLabel),
 		);
 		expect(held).toContain('Agent agent asks: Which file?');
-		expect(held).toContain('- reply "agent" with the answer in text');
+		expect(held).toContain(
+			'- { "call": "call-1", "node": "agent", "answer": "<your answer>" }',
+		);
 		expect(finished).toBe('child used the answer');
+		// The call ended, so it can no longer be continued.
+		expect(late).toBe(
+			'Error: no call "call-1" waits for an answer. Waiting: (none).',
+		);
 		const [childSession] = await sessionFiles('call-ask');
 		expect(
 			await toolResults(
@@ -458,7 +450,12 @@ describe('workflow call node (wire face)', () => {
 		);
 		await writeWorkflowDocument(
 			projectDir,
-			wireParent('gate-parent', 'call-review', 'error'),
+			wireParent('gate-parent', 'call-review', 'result'),
+		);
+		await writeWorkflowDocument(projectDir, agentChatLoop());
+		await writeWorkflowDocument(
+			projectDir,
+			wireParent('chat-parent', 'call-chat', 'error'),
 		);
 		await writeWorkflowDocument(
 			projectDir,
@@ -488,12 +485,19 @@ describe('workflow call node (wire face)', () => {
 		});
 	}, 30_000);
 
-	it('puts a gate inside on `error`', async () => {
+	it('approves a review gate inside and puts the Finish value on `result`', async () => {
 		const outcome = await call('gate-parent');
 
 		expect(outcome.status).toBe('finished');
-		expect(outcome.result).toMatch(
-			/^Error: workflow call-review stopped at Review, which needs a person\. Session \d{4}-\d{2}-\d{2} #1 is kept; open it to continue\.$/,
+		expect(outcome.result).toBe('draft answer');
+	}, 30_000);
+
+	it('fails a call whose gate has no Approve, on `error`', async () => {
+		const outcome = await call('chat-parent');
+
+		expect(outcome.status).toBe('finished');
+		expect(outcome.result).toBe(
+			'Error: workflow call-chat failed: Chat Loop needs a person to reply, and a called workflow has none. Only gates with an Approve button are approved for it.',
 		);
 	}, 30_000);
 

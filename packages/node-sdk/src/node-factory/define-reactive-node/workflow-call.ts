@@ -59,6 +59,8 @@ export type WorkflowCallOutcome = {
 	readonly gates?: readonly WaitingReviewGate[];
 	/** `ask_user` questions waiting for the caller (`needs-input`, held). */
 	readonly questions?: readonly WaitingQuestion[];
+	/** Labels of the review gates approved for a called workflow. */
+	readonly approved?: readonly string[];
 	/** `ask_user` questions the call answered for the agent. */
 	readonly asks?: readonly string[];
 	readonly denied?: readonly WorkflowCallDenial[];
@@ -73,20 +75,11 @@ export type WorkflowCallStarted = {
 	readonly sessionLabel?: string;
 };
 
-/** The caller's decision for a held call: a gate reply or an answer. */
-export type WorkflowCallReply =
-	| {
-			readonly kind: 'gate';
-			readonly nodeId: string;
-			readonly portId: string;
-			/** Textarea text; a button reply has none. */
-			readonly text?: string;
-	  }
-	| {
-			readonly kind: 'answer';
-			readonly nodeId: string;
-			readonly text: string;
-	  };
+/** The caller's answer to the question an inner agent waits on. */
+export type WorkflowCallReply = {
+	readonly nodeId: string;
+	readonly text: string;
+};
 
 /**
  * A call that waits for its caller: the inner run stays open in memory
@@ -94,8 +87,8 @@ export type WorkflowCallReply =
  */
 export type HeldWorkflowCall = {
 	/**
-	 * Push the decision and wait again. A reply that does not match a
-	 * waiting gate or question leaves the call held (`needs-input`).
+	 * Answer and wait again. An answer to a node with no question waiting
+	 * leaves the call held (`needs-input`).
 	 */
 	readonly reply: (
 		reply: WorkflowCallReply,
@@ -109,7 +102,8 @@ export type HeldWorkflowCall = {
  * Run one saved workflow of the project with `task` in its Chat Input and
  * wait for its first Finish value (`workflowCall` capability). The host
  * keeps the call chain: a call into a workflow already in the chain, or
- * deeper than three, is refused.
+ * deeper than three, is refused. Inner review gates are approved (no person
+ * is there for them); a gate with no Approve button fails the call.
  */
 export type CapabilityWorkflowCall = (request: {
 	readonly workflowId: string;
@@ -120,10 +114,9 @@ export type CapabilityWorkflowCall = (request: {
 	readonly signal?: AbortSignal;
 	readonly onStarted?: (started: WorkflowCallStarted) => void;
 	/**
-	 * The caller decides at inner gates and `ask_user`: a call that waits for
-	 * one is held open and handed here before it returns `needs-input`.
-	 * Without it, `ask_user` is answered for the agent and a waiting gate
-	 * ends the call.
+	 * The caller answers inner `ask_user`: a call that waits for one is held
+	 * open and handed here before it returns `needs-input`. Without it,
+	 * `ask_user` is answered for the agent.
 	 */
 	readonly onHold?: (held: HeldWorkflowCall) => void;
 }) => Promise<WorkflowCallOutcome>;

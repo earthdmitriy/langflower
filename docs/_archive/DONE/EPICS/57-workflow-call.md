@@ -7,11 +7,11 @@ status: current
 
 # 57 — Workflow call: run a workflow from the CLI, from a tool, or as a node
 
-**Status:** in progress. Phases 1–3 (engine + CLI, tool face, wire face)
-and 4a (the parent agent decides inside) landed 2026-12-08; phase 4b
-(`exposeHitl: true`, the person decides in the caller's composer) is next. Research R1–R6 is
-answered below; see the [phases](#phases-provisional-after-research). Runs beside
-[Live edit](live-edit.md) and [Workflow builder](workflow-builder.md); it is
+**Status:** landed 2026-12-09. Phases 1–4 shipped; phase 4 became "no
+human gates in called workflows" (operator, 2026-12-09) instead of
+`exposeHitl`. Research R1–R6 is answered below; see the
+[phases](#phases-provisional-after-research). Runs beside
+[Live edit](../../../_work/TODO/EPICS/live-edit.md) and [Workflow builder](../../../_work/TODO/EPICS/workflow-builder.md); it is
 not on their critical path.
 
 ## Why now
@@ -507,21 +507,25 @@ is also one node with a tool face and wire ports.
    `error` until `exposeHitl` (phase 4). **Workflow call, wire face** on the
    same node: input `task`, outputs
    `result`, `finish`, `error`.
-4. **`exposeHitl`** (R3).
-    - **4a. The parent agent decides (`false`). Done 2026-12-08** (same
-      NODE.md). Shipped differently: there is no `exposeHitl` setting yet,
-      since `false` is the only mode; the setting comes with 4b. The
-      capability takes `onHold`; a call that goes quiet at a review gate or
-      an inner `ask_user` is held in memory and handed to the node. The agent
-      continues it with `{ call, reply, text? }`, where `call` is a node-local
-      id (`call-1`, …), not the session id, so it also works with
-      `keepSession` off; `reply` is `<node>.<port>` for a gate and `<node>`
-      for a question. A reply that matches nothing keeps the call held. Held
-      calls stop when the parent run ends. The wire face and the CLI are
-      unchanged (gate on `error` / exit `2`; `ask_user` answered for the
-      agent).
-    - **4b. The person decides (`true`).** Inner gates and asks show in the
-      caller's composer (also what a wire call needs to pass a gate).
+4. **Inner HITL. Done 2026-12-09** (same NODE.md). The `exposeHitl`
+   setting from R3 was dropped:
+    - **4a. The parent agent answers.** The capability takes `onHold`; a
+      tool-face call that goes quiet at an inner `ask_user` is held in
+      memory and handed to the node. The agent continues it with
+      `{ call, node, answer }`, where `call` is a node-local id (`call-1`,
+      …), not the session id, so it also works with `keepSession` off. An
+      answer to a node with no question keeps the call held. Held calls stop
+      when the parent run ends. A first cut also held calls at inner review
+      gates for the agent to decide; 4b replaced that.
+    - **4b. No human gates in called workflows** (operator, 2026-12-09,
+      replacing `exposeHitl: true`). A called workflow has no person, so the
+      Workflow call node (both faces) approves each waiting review gate with
+      its Approve button (`approveGates` on the request; labels in the
+      outcome's `approved`, a note in the tool result). A gate with no
+      Approve button (Chat Loop) fails the call. Inner gates and asks are
+      never shown in the caller's composer. `langflower run` is unchanged:
+      a gate exits `2`. The workflow-writer and helper skills say to put
+      must-hold checks of a callable workflow into hard or AI verdict gates.
 
 ## Out of scope
 

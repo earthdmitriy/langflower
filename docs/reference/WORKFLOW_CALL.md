@@ -123,14 +123,16 @@ raw Finish value on `result`, the Finish that fired on `finish`, and the
 
 - **No timeout.** Stop on the caller aborts the call (`stopped`).
 - **No allow list.** Every permission `ask` inside is denied.
-- **Tool face: the agent decides inside.** A call that goes quiet at a
-  review gate or an inner `ask_user` is held in memory (`onHold` on the
-  capability); the tool result lists the call id and the exact replies, and
-  the agent continues with `{ call, reply, text? }`. Held calls stop when the
-  parent run ends.
-- **Wire face: gates end the call.** A waiting review gate puts
-  `Error: workflow <id> stopped at <gate>, which needs a person. Session <label> is kept; open it to continue.`
-  on `error`; inner `ask_user` is answered for the agent, as in the CLI.
+- **No human gates inside.** A called workflow has no person for its review
+  gates: a waiting gate is approved with its Approve button
+  (`approveGates` on the request) and listed in the outcome's `approved`. A
+  gate with no Approve button (Chat Loop) fails the call. The CLI does not
+  do this: there a gate exits `2`.
+- **Tool face: the agent answers `ask_user` inside.** A call that goes quiet
+  at an inner `ask_user` is held in memory (`onHold` on the capability); the
+  tool result lists the call id and each question, and the agent continues
+  with `{ call, node, answer }`. Held calls stop when the parent run ends.
+- **Wire face:** inner `ask_user` is answered for the agent, as in the CLI.
 - **One call at a time** per node, over both faces; calls queue.
 - **Tool result text.** The Finish value, or one `Error:` line. Usage goes on
   the node's `progress` output, not in the result.

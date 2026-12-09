@@ -26,15 +26,16 @@ What changed in each version of the `langflower` npm package. The
 - **Workflow call node**: let an agent call another saved workflow as a tool.
   Set the node's workflow, name and description, and wire its `tool` into the
   agent's `tools`. The agent's task goes into the workflow's Chat Input, and
-  what reaches its Finish node comes back as the tool result. When the called
-  workflow stops at a review gate or one of its agents calls `ask_user`, the
-  calling agent gets the question and the possible replies and decides with a
+  what reaches its Finish node comes back as the tool result. Review gates in
+  the called workflow are approved automatically, since no person watches
+  it; a Chat Loop there fails the call. When one of its agents calls
+  `ask_user`, the calling agent gets the question and answers it with a
   second call (it can ask you first); Stop on the agent stops the called
   workflow too. The node's `progress` output shows each
   call's status, time and token usage. The node also works on a wire: each
   value on its `task` input is one call, the Finish value comes out on
-  `result`, the name of the Finish that fired on `finish`, and a failure or
-  a waiting review gate on `error`.
+  `result`, the name of the Finish that fired on `finish`, and a failure on
+  `error`.
 - **Live edit**: give an agent new tools while it works. Press the lock button on
   the canvas during a run, add a tool node and connect it. The agent can use it on
   its next step. Disconnecting a tool takes it away. With live edit on you can

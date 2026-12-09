@@ -45,39 +45,38 @@ other workflow, the same one `langflower run` runs
 
 | Port       | Type          | Notes                                                                                                                |
 | ---------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `tool`     | `tool-handle` | One `ToolHandle`, `longRunning`. Arguments: `task` starts a call; `call` + `reply` (+ `text`) continue a held one.   |
+| `tool`     | `tool-handle` | One `ToolHandle`, `longRunning`. Arguments: `task` starts a call; `call` + `node` + `answer` continue a held one.    |
 | `progress` | string        | Feed role `progress`: one line when a call starts (with its session label), one when it ends (status, time, tokens). |
 | `result`   | any           | Wire face: the Finish value of a call that finished, with its type kept (feed role `result`).                        |
 | `finish`   | string        | Wire face: which Finish fired, its label (else its node id). Route on it when the workflow has several.              |
-| `error`    | string        | Wire face: the `Error:` line of a call that did not finish (gate, failure, refusal, stop, no `workflowId`).          |
+| `error`    | string        | Wire face: the `Error:` line of a call that did not finish (failure, gate with no Approve, refusal, stop, no id).    |
 
 ## Runtime rules
 
 - **What the workflow needs.** Exactly one Chat Input and at least one Finish.
   Otherwise the call returns `Error: …` naming the problem.
 - **What the parent reads.** The Finish value as text. A failure, a refusal
-  or a stop is one `Error:` line. Tools denied inside are appended as notes.
-  Token usage is **not** in the result (it is on `progress`): it is cost for
-  the person, not context for the agent.
-- **Tool face: the parent agent decides inside.** When the inner run goes
-  quiet at a review gate or an inner agent's `ask_user`, the call is **held**:
-  the inner run stays open in memory and the tool result names the call
-  (`call-1`, …), each waiting gate with its question, and each question. Every
-  item lists the exact `reply`: `<node>.<port>` for a gate (a button takes no
-  text, a textarea takes `text`), `<node>` for a question (the answer in
-  `text`). The agent continues with `{ "call": "call-1", "reply": "…",
-"text": "…" }` and gets the next result: the Finish value, or the call held
-  again. A reply that matches nothing keeps the call held and says why. The
-  agent may call its own `ask_user` first, so a person can weigh in. Held
-  calls the agent never continues are stopped when the parent run ends.
-  Steer / bypass controls on hard gates do not count: those gates end by
-  themselves.
-- **Wire face: a gate ends the call.** No agent is on the wire to decide, so
-  a waiting review gate puts
-  `Error: workflow <id> stopped at <gate>, which needs a person. Session <label> is kept; open it to continue.`
-  on `error` (with `keepSession` off: it cannot be continued). Inner
-  `ask_user` is answered with "No person is available in this run. Decide
-  yourself and state what you assumed."
+  or a stop is one `Error:` line. Gates approved and tools denied inside are
+  appended as notes. Token usage is **not** in the result (it is on
+  `progress`): it is cost for the person, not context for the agent.
+- **No human gates inside: review gates are approved.** A called workflow
+  has no person to decide at its review gates, so when the inner run goes
+  quiet at one, the call presses the gate's Approve button and goes on. The
+  tool result notes it (`Review gate <label> was approved automatically`).
+  A gate with no Approve button, such as Chat Loop, needs a person to type
+  a reply, so it fails the call. Steer / bypass controls on hard gates do
+  not count: those gates end by themselves. Put the checks that must hold
+  into the called workflow (tests, a review agent), not a person.
+- **Tool face: the parent agent answers `ask_user` inside.** When an inner
+  agent calls `ask_user`, the call is **held**: the inner run stays open in
+  memory and the tool result names the call (`call-1`, …) and each question
+  with the exact arguments to answer it. The agent continues with
+  `{ "call": "call-1", "node": "<asking node>", "answer": "…" }` and gets the
+  next result: the Finish value, or the call held again. The agent may call
+  its own `ask_user` first, so a person can weigh in. Held calls the agent
+  never continues are stopped when the parent run ends.
+- **Wire face: no one to ask.** Inner `ask_user` is answered with "No person
+  is available in this run. Decide yourself and state what you assumed."
 - **No person inside.** Inner permission `ask` is denied. Langflower Tools
   are not available inside. An inner agent that pauses for Steer or Resume
   (out of retries) fails the call: no one can steer or resume it.
@@ -86,8 +85,8 @@ other workflow, the same one `langflower run` runs
 - **Wire failures are routed.** A wire call that does not finish emits only
   on `error`; one that finishes emits on `result` and `finish`. Asks and
   denials inside are not reported on the wire (they are in the session).
-- **No timeout.** A call ends with a Finish value, a held decision, a gate
-  (wire), a failure, or Stop.
+- **No timeout.** A call ends with a Finish value, a held question (tool),
+  a failure, or Stop.
   Stop on the caller interrupts the inner run, which keeps what it wrote.
 - **Calls inside calls.** The called workflow may hold its own Workflow call.
   A call into a workflow already in the chain (`a → b → a`) or deeper than
@@ -109,6 +108,6 @@ Workflow call.error  ──► Preview
 
 ## Not supported yet
 
-Showing inner gates and asks to the person in the caller's composer
-(`exposeHitl: true`), passing files of a `user-turn`, and continuing a kept
-session from the parent in a later run. See epic 57 (`docs/_work/TODO/EPICS/57-workflow-call.md`).
+Passing files of a `user-turn`, and continuing a kept session from the
+parent in a later run. Inner gates and asks are never shown to the person in
+the caller's composer (operator decision, 2026-12-08). See epic 57 (`docs/_archive/DONE/EPICS/57-workflow-call.md`).

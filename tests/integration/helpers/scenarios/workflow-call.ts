@@ -1,6 +1,7 @@
 import type { WorkflowSavePayload } from '@langflower/shared/types/langflower-workflow.js';
 import {
 	chatInputNode,
+	chatLoopNode,
 	delayNode,
 	edge,
 	fakeLlmNode,
@@ -68,6 +69,33 @@ export const agentReviewFinish = (): WorkflowSavePayload =>
 			edge('e-review', 'agent', 'response', 'review', 'result'),
 			edge('e-feedback', 'review', 'feedback', 'agent', 'feedback'),
 			edge('e-done', 'review', 'response', 'done', 'value'),
+		],
+	);
+
+/** Chat Input → agent ⇄ Chat Loop → Finish: a gate with no Approve. */
+export const agentChatLoop = (): WorkflowSavePayload =>
+	savePayload(
+		'call-chat',
+		scenarioMetadata('call-chat'),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			fakeLlmNode(
+				'agent',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					scriptedToolTurns: [{ text: 'hello' }],
+				},
+			),
+			chatLoopNode('chat', { x: 560, y: 0 }),
+			finishNode('done', { x: 840, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
+			edge('e-chat', 'agent', 'response', 'chat', 'result'),
+			edge('e-feedback', 'chat', 'feedback', 'agent', 'feedback'),
+			edge('e-done', 'chat', 'text', 'done', 'value'),
 		],
 	);
 

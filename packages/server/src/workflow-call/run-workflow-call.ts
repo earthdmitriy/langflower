@@ -88,10 +88,16 @@ export type WorkflowCallRequest = {
 	/** The run started; its session, when it keeps one. */
 	readonly onStarted?: (started: WorkflowCallStarted) => void;
 	/**
-	 * The caller decides at gates and `ask_user`: a run that waits for one
-	 * stays open and is handed here (see {@link HeldWorkflowCall}).
+	 * The caller answers inner `ask_user`: a run that waits for one stays
+	 * open and is handed here (see {@link HeldWorkflowCall}).
 	 */
 	readonly onHold?: (held: HeldWorkflowCall) => void;
+	/**
+	 * A called workflow has no person for its review gates: approve each
+	 * waiting gate with its button and go on. A gate with no button (Chat
+	 * Loop) fails the call. Off: a waiting gate ends the call (`needs-input`).
+	 */
+	readonly approveGates?: boolean;
 	/** Progress lines (asks, denials); the CLI writes them to stderr. */
 	readonly onProgress?: (line: string) => void;
 	/** Also report each settled output value (`node.port`) as progress. */
@@ -343,6 +349,7 @@ export const callWorkflow = async (
 	);
 	const nodeStates = new Map<string, unknown>();
 	const asks: string[] = [];
+	const approved: string[] = [];
 	const denied: WorkflowCallDenial[] = [];
 	// `ask_user` questions waiting for a caller that holds the call, by ask id.
 	const pendingAsks = new Map<string, RunnerAskUserAskPayload>();
@@ -521,7 +528,36 @@ export const callWorkflow = async (
 			question: ask.question,
 		}));
 
-	type Ended = 'done' | 'needs-input' | 'suspended' | 'timeout' | 'stopped';
+	type Ended =
+		| 'done'
+		| 'needs-input'
+		| 'blocked'
+		| 'suspended'
+		| 'timeout'
+		| 'stopped';
+
+	/** Push a waiting gate's button, the way the composer would. */
+	const approve = (gate: WaitingReviewGate, portId: string): void => {
+		approved.push(gate.label);
+		progressLine(`approved: ${gate.label}`);
+		const payload = replyPayload(context, workflow, {
+			nodeId: gate.nodeId,
+			portId,
+		});
+		if (!payload.ok) {
+			firstError ??= payload.message;
+			return;
+		}
+		void starter.push(
+			{
+				nodeId: gate.nodeId as NodeId,
+				portId,
+				payload: payload.payload,
+			},
+			() => undefined,
+		);
+	};
+	let blockedGate: string | undefined;
 
 	/** Wait until the run ends, or goes quiet at a gate or a question. */
 	const waitForRun = async (signal: AbortSignal | undefined) => {
@@ -552,6 +588,27 @@ export const callWorkflow = async (
 					return;
 				}
 				gates = waitingGates();
+				if (request.approveGates === true && gates.length > 0) {
+					const buttons = gates.map((gate) => ({
+						gate,
+						portId: gate.replies.find(
+							(reply) => reply.kind === 'button',
+						)?.portId,
+					}));
+					const blocked = buttons.find(
+						(entry) => entry.portId === undefined,
+					);
+					if (blocked !== undefined) {
+						blockedGate = blocked.gate.label;
+						resolve('blocked');
+						return;
+					}
+					lastEventAt = Date.now();
+					for (const entry of buttons) {
+						approve(entry.gate, String(entry.portId));
+					}
+					return;
+				}
 				if (gates.length > 0 || pendingAsks.size > 0) {
 					resolve('needs-input');
 				}
@@ -573,6 +630,7 @@ export const callWorkflow = async (
 			...(sessionId !== undefined ? { sessionId } : {}),
 			...(sessionLabel !== undefined ? { sessionLabel } : {}),
 			...(asks.length > 0 ? { asks } : {}),
+			...(approved.length > 0 ? { approved } : {}),
 			...(denied.length > 0 ? { denied } : {}),
 			usage: usageOf(nodeStates),
 			elapsedMs: elapsed(),
@@ -588,7 +646,7 @@ export const callWorkflow = async (
 		if (ended === 'needs-input') {
 			const waits =
 				request.onHold !== undefined
-					? 'The run waits for a decision.'
+					? 'The run waits for an answer.'
 					: sessionId === undefined
 						? 'The run waits at a review gate. It ran without a session, so it cannot be continued.'
 						: 'The run waits at a review gate.';
@@ -597,6 +655,13 @@ export const callWorkflow = async (
 				result: note ?? waits,
 				gates,
 				...(questions.length > 0 ? { questions } : {}),
+				...shared,
+			};
+		}
+		if (ended === 'blocked') {
+			return {
+				status: 'failed',
+				result: `${String(blockedGate)} needs a person to reply, and a called workflow has none. Only gates with an Approve button are approved for it.`,
 				...shared,
 			};
 		}
@@ -636,55 +701,26 @@ export const callWorkflow = async (
 		await close();
 	};
 
-	/** Answer a waiting question, or push a reply into a waiting gate. */
-	const pushReply = async (
+	/** Answer the question an inner agent waits on. */
+	const answer = (
 		reply: WorkflowCallReply,
-	): Promise<{ readonly ok: true } | Refusal> => {
-		if (reply.kind === 'answer') {
-			const ask = [...pendingAsks.values()].find(
-				(item) => item.nodeId === reply.nodeId,
-			);
-			if (ask === undefined) {
-				return {
-					ok: false,
-					message: `${reply.nodeId} has no question waiting.`,
-				};
-			}
-			pendingAsks.delete(ask.askId);
-			session.askUserAsks.reply({
-				runId: ask.runId,
-				askId: ask.askId,
-				text: reply.text,
-			});
-			return { ok: true };
-		}
-		if (!waitingGates().some((gate) => gate.nodeId === reply.nodeId)) {
+	): { readonly ok: true } | Refusal => {
+		const ask = [...pendingAsks.values()].find(
+			(item) => item.nodeId === reply.nodeId,
+		);
+		if (ask === undefined) {
 			return {
 				ok: false,
-				message: `${reply.nodeId} is not a gate that waits.`,
+				message: `${reply.nodeId} has no question waiting.`,
 			};
 		}
-		const payload = replyPayload(context, workflow, reply);
-		if (!payload.ok) {
-			return payload;
-		}
-		const pushedReply = await starter.push(
-			{
-				nodeId: reply.nodeId as NodeId,
-				portId: reply.portId,
-				payload: payload.payload,
-			},
-			() => undefined,
-		);
-		return pushedReply !== undefined && !pushedReply.ok
-			? {
-					ok: false,
-					message:
-						'message' in pushedReply
-							? pushedReply.message
-							: 'The runner refused.',
-				}
-			: { ok: true };
+		pendingAsks.delete(ask.askId);
+		session.askUserAsks.reply({
+			runId: ask.runId,
+			askId: ask.askId,
+			text: reply.text,
+		});
+		return { ok: true };
 	};
 
 	const held: HeldWorkflowCall = {
@@ -693,13 +729,9 @@ export const callWorkflow = async (
 				return refused('This call has ended; start a new one.');
 			}
 			startedAt = Date.now();
-			const pushedReply = await pushReply(reply);
-			if (!pushedReply.ok) {
-				return outcomeOf(
-					'needs-input',
-					waitingGates(),
-					pushedReply.message,
-				);
+			const answered = answer(reply);
+			if (!answered.ok) {
+				return outcomeOf('needs-input', [], answered.message);
 			}
 			lastEventAt = Date.now();
 			const next = await waitForRun(signal);
@@ -725,9 +757,10 @@ export const callWorkflow = async (
 /**
  * The `workflowCall` capability for nodes of a run of `chain`'s last
  * workflow: each call runs in this process with the caller's context, and
- * nested calls carry the chain. Inner permission asks are denied, because
- * the caller cannot show them yet; `ask_user` goes to the caller when it
- * holds the call (`onHold`), else it is answered for the agent.
+ * nested calls carry the chain. Inner review gates are approved (a called
+ * workflow has no person for them) and permission asks are denied;
+ * `ask_user` goes to the caller when it holds the call (`onHold`), else it
+ * is answered for the agent.
  */
 export const workflowCallCapability =
 	(
@@ -747,6 +780,7 @@ export const workflowCallCapability =
 				? { onStarted: call.onStarted }
 				: {}),
 			...(call.onHold !== undefined ? { onHold: call.onHold } : {}),
+			approveGates: true,
 		});
 
 /** `langflower run`: a fresh context for the project, then one call. */

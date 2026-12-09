@@ -250,6 +250,7 @@ Map the user's words to nodes before you draw anything:
 | "tests / typecheck / build must pass" (no opinion)                | a **hard gate** custom node (`lf-review-gate` or `my-review-gate` if compiled — check with `describe_node_types`)   |
 | "… is the result" / the run ends                                  | `common-finish`. **Every graph has one**, also a chat-loop graph (`chat-loop.text` → Finish)                        |
 | "go back to whoever wrote the code / to planning"                 | the gate's `feedback` → that agent's `feedback`                                                                     |
+| "run / reuse the saved workflow X" (a step or a tool)             | `common-workflow-call` (`workflowId`): `tool` → an agent's `tools`, or a wire into `task`; `result` / `error` out   |
 
 Wire `common-langflower-tools` only into agents that must edit workflows or
 compile nodes. A product agent (planner, coder, reviewer) does not get it.
@@ -284,6 +285,20 @@ A graph may have both. **“No review gate” does not mean “no chat loop.”*
 Chat Input workflow that is supposed to stay conversational still needs
 `common-chat-loop` (agent `response` → `result`, `feedback` → agent `feedback`)
 even when every HITL review gate was removed on purpose.
+
+### Called workflows have no human gates
+
+A workflow run by `common-workflow-call` has no person watching it:
+
+- its **human review gates are approved automatically** (the call presses
+  Approve and goes on), so they check nothing there;
+- a **Chat loop** inside fails the call (no one can type a reply);
+- an agent's `ask_user` goes to the calling agent (tool face) or is answered
+  "no person" (wire face).
+
+So in a workflow meant to be called, put the checks that must hold into
+**hard gates** or **AI verdict gates**, and keep human review gates and chat
+loops in the outer workflow the person runs.
 
 ## Honesty (do not invent)
 
