@@ -80,17 +80,18 @@ OpenCode analog in parentheses. Target: server-side, project-root sandbox.
 `ctx.files` (path fence, relative-only, **no** permission ask). Remaining rows
 are still planned agent-style harness palette dual-surface.
 
-| Node        | Type                 | P   | OpenCode      | Status   | Description                                  |
-| ----------- | -------------------- | --- | ------------- | -------- | -------------------------------------------- |
-| Read File   | `common-read-file`   | P0  | `read`        | **done** | Text — `ctx.files` + `update` re-read        |
-| Write File  | `common-write-file`  | P1  | `write`       | **done** | Text — `ctx.files` overwrite                 |
-| Append File | `common-append-file` | P1  | —             | **done** | Text — append + delimiter                    |
-| List Files  | `common-list-files`  | P0  | `list`        | planned  | Directory entries                            |
-| Glob        | `common-glob`        | P0  | `glob`        | planned  | Pattern → paths; **respects `.gitignore`**   |
-| Grep        | `common-grep`        | P0  | `grep`        | planned  | Regex search → matches                       |
-| Web Fetch   | `common-web-fetch`   | P0  | `webfetch`    | planned  | HTTP GET → body, status                      |
-| Edit File   | `common-edit-file`   | P1  | `apply_patch` | planned  | Exact replace or unified diff                |
-| Bash        | `common-bash`        | P1  | `bash`        | planned  | Shell command + timeout (default-deny nudge) |
+| Node        | Type                 | P   | OpenCode      | Status   | Description                                                                   |
+| ----------- | -------------------- | --- | ------------- | -------- | ----------------------------------------------------------------------------- |
+| Read File   | `common-read-file`   | P0  | `read`        | **done** | Text — `ctx.files` + `update` re-read                                         |
+| Write File  | `common-write-file`  | P1  | `write`       | **done** | Text — `ctx.files` overwrite                                                  |
+| Append File | `common-append-file` | P1  | —             | **done** | Text — append + delimiter                                                     |
+| List Files  | `common-list-files`  | P0  | `list`        | planned  | Directory entries                                                             |
+| Glob        | `common-glob`        | P0  | `glob`        | planned  | Pattern → paths; **respects `.gitignore`**                                    |
+| Grep        | `common-grep`        | P0  | `grep`        | planned  | Regex search → matches                                                        |
+| Web Fetch   | `common-web-fetch`   | P0  | `webfetch`    | planned  | HTTP GET → body, status                                                       |
+| Edit File   | `common-edit-file`   | P1  | `apply_patch` | planned  | Exact replace or unified diff                                                 |
+| CLI         | `common-cli`         | P1  | `bash`        | **done** | CLI — `command` → stdout on `output`; failure = node error; no permission ask |
+| CLI Gate    | `common-cli-gate`    | P1  | —             | **done** | CLI — hard gate: exit 0 → `ok` (trigger), else `fail`; Steer; `progress`      |
 
 Server module: `packages/server/src/harness/` — **not present** (epic 01).
 

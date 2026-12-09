@@ -21,6 +21,7 @@ Built-in workflow nodes for Langflower. **Runtime registry:**
 | [`primitives/`](./primitives/)             | String, String (multiline), Number, Boolean                                                                               |
 | [`flow/`](./flow/)                         | Router, Merge, Delay, Checkpoint, Loop, Repeat, Loop handle (call/return boundary, [NODE.md](./flow/loop-handle/NODE.md)) |
 | [`text/`](./text/)                         | Concat, Split (paced), Read/Write/Append File                                                                             |
+| [`cli/`](./cli/)                           | CLI, CLI Gate (shell command; shared runner in `command-events.ts`)                                                       |
 | [`logic/`](./logic/)                       | Compare, Assert, If, Gate, Switch (Router/Merge live in `flow/`)                                                          |
 | [`memory/`](./memory/)                     | Memory tools pack only                                                                                                    |
 | [`embeddings/`](./embeddings/)             | Embed provider + embed text                                                                                               |

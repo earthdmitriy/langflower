@@ -49,6 +49,7 @@ const CATEGORY_ORDER: readonly string[] = [
 	'Logic',
 	'Flow',
 	'Text',
+	'CLI',
 	'Output',
 	'HITL',
 	'Harness',

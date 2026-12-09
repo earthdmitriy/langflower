@@ -74,6 +74,8 @@ use case stays Partial because a capability is still missing. Text-only LLM
 - **Logic** — Router + Merge + Assert / IF / Switch / Compare / Gate
   **shipped** (hard harness).
 - **Flow** — Delay + Checkpoint + Loop + Repeat **shipped**.
+- **CLI** — CLI (command → stdout) + CLI Gate (hard gate on the exit code)
+  **shipped**.
 - **Text** — Concat + Split (paced) + Read/Write/Append File **shipped**;
   Template, one-shot Split (`parts[]`), Replace, … planned/stub.
 - **Primitives** — String, String (multiline), Number, Boolean **shipped**;
@@ -307,6 +309,7 @@ sections of this file — treat `catalog.ts` + this table as the palette SoT.
 | **Primitives** | String, String (multiline), Number, Boolean, Set Fields, JSON Parse/Stringify |
 | **Flow**       | Router only (primary)                                                         |
 | **Text**       | Concat, Split (paced), Read/Write/Append File; Template, Split, Replace…      |
+| **CLI**        | CLI, CLI Gate                                                                 |
 | **Output**     | Preview, Hint, Tool inspect, Run Output                                       |
 | **HITL**       | Review Gate, Chat Loop, Chat Input                                            |
 | **Advanced**   | `paletteSecondary: true` — Logic (all), Flow except Router, Crawl graph I/O   |

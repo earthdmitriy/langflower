@@ -120,6 +120,8 @@ Starter; docs-gen replaces this block later.
 | `packages/common-nodes/src/ai/nodes/openai-llm/NODE.md`         | OpenAI-compatible LLM                                    |
 | `packages/common-nodes/src/ai/nodes/review/NODE.md`             | Review                                                   |
 | `packages/common-nodes/src/ai/nodes/sub-agent/NODE.md`          | Sub-Agent                                                |
+| `packages/common-nodes/src/cli/cli-gate/NODE.md`                | CLI Gate                                                 |
+| `packages/common-nodes/src/cli/cli/NODE.md`                     | CLI                                                      |
 | `packages/common-nodes/src/crawl/crawl-tools/NODE.md`           | Crawl Tools                                              |
 | `packages/common-nodes/src/crawl/crawl/NODE.md`                 | Crawl                                                    |
 | `packages/common-nodes/src/crawl/extract-links/NODE.md`         | Extract Links                                            |

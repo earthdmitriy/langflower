@@ -3,6 +3,8 @@ import { fakeLlmNode } from './ai/nodes/fake-llm/node.js';
 import { openAiLlmNode } from './ai/nodes/openai-llm/node.js';
 import { mcpHttpNode } from './mcp/mcp-http/node.js';
 import { mcpStdioNode } from './mcp/mcp-stdio/node.js';
+import { cliNode } from './cli/cli/node.js';
+import { cliGateNode } from './cli/cli-gate/node.js';
 import { chatInputNode } from './hitl/chat-input/node.js';
 import { chatLoopNode } from './hitl/chat-loop/node.js';
 import { reviewNode } from './ai/nodes/review/node.js';
@@ -78,6 +80,8 @@ const COMMON_REACTIVE_NODES = [
 	openAiLlmNode,
 	mcpStdioNode,
 	mcpHttpNode,
+	cliNode,
+	cliGateNode,
 	reviewNode,
 	critiqueNode,
 	subAgentNode,

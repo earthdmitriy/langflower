@@ -237,6 +237,12 @@ do not say coding pipelines “don’t exist” or are unavailable.
   Concat, Read/Write/Append File, and **Split (paced)** (`common-split-paced`)
   — one non-empty chunk per `trigger` (first ASAP; `finish` after the last;
   CSV / logs line-by-line). Not the planned one-shot Split (`parts[]`).
+- **Can:** Palette **CLI**: **CLI** (`common-cli`) runs a shell `command`
+  from the project folder and sends stdout on `output` (a failure is the
+  node error). **CLI Gate** (`common-cli-gate`) is a built-in hard gate:
+  each `trigger` runs `command`; exit 0 → `ok` (the trigger), else `fail`
+  (exit code + output end) → an agent's `feedback`. One step per line;
+  Steer stops it. Both run with the user's rights, no permission ask.
 
 ### 5. Editor chrome
 

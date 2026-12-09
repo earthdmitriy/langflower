@@ -57,6 +57,7 @@ this package — import `@langflower/tools/build-mcp-handle` (etc.) inside nodes
 | `src/output/`                             | Run output surfaced in the work log (Preview, Tool inspect, Finish) plus Hint annotation                                                                 |
 | `src/primitives/`                         | Scalar literals and JSON field helpers                                                                                                                   |
 | `src/logic/`                              | Branching, comparison, routing                                                                                                                           |
+| `src/cli/`                                | CLI + CLI Gate: shell command via `@langflower/tools/run-shell-command`; shared stream in `command-events.ts`                                            |
 | `src/text/`                               | String templating and manipulation                                                                                                                       |
 | `src/memory/`                             | `memory-tools` pack via `defineReactiveNode` (`tools` + `plan` feed)                                                                                     |
 | `src/langflower-tools/`                   | Langflower Tools (compile, arrange, connect / disconnect tools; local `emitRegistrationTools` peeks this node EC)                                        |

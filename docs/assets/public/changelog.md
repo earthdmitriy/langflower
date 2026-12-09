@@ -14,6 +14,9 @@ What changed in each version of the `langflower` npm package. The
 
 ### Added
 
+- **CLI** and **CLI Gate** nodes run shell commands from the project folder.
+  CLI sends the output on; CLI Gate is a ready hard gate: it passes on exit 0
+  and sends the failure back to the agent. Write one command per line.
 - **Run a workflow from the command line**: `langflower run <workflow> --input
 "<task>"` runs a saved workflow without the UI and prints what reaches its
   Finish node. A run that stops at a review gate exits with code `2` and lists

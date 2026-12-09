@@ -44,6 +44,10 @@
 			"types": "./dist/domain/run-bfs-crawl.d.ts",
 			"import": "./dist/domain/run-bfs-crawl.js"
 		},
+		"./run-shell-command": {
+			"types": "./dist/run-shell-command.d.ts",
+			"import": "./dist/run-shell-command.js"
+		},
 		"./mcp-stdio-client": {
 			"types": "./dist/mcp/mcp-stdio-client.d.ts",
 			"import": "./dist/mcp/mcp-stdio-client.js"

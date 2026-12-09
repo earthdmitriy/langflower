@@ -247,7 +247,8 @@ Map the user's words to nodes before you draw anything:
 | "I keep chatting / talk to it until I stop"                       | `common-chat-loop` (agent `response` → `result`, `feedback` → agent `feedback`, `text` → Finish). Not a review gate |
 | "a second model checks / argues with / attacks / red-teams …"     | `common-critique` (`assignment` + `packet`; `feedback` → author's `feedback`, `response` → next stage)              |
 | "another model reviews the result against the task"               | `common-review` (`task` + `result`)                                                                                 |
-| "tests / typecheck / build must pass" (no opinion)                | a **hard gate** custom node (`lf-review-gate` or `my-review-gate` if compiled — check with `describe_node_types`)   |
+| "tests / typecheck / build must pass" (no opinion)                | `common-cli-gate` with the commands in `command` (one step per line): `ok` → next stage, `fail` → agent `feedback`  |
+| "run a command / script and use its output"                       | `common-cli` (`command`; out `output` = stdout, runs on Start and on each `run`)                                    |
 | "… is the result" / the run ends                                  | `common-finish`. **Every graph has one**, also a chat-loop graph (`chat-loop.text` → Finish)                        |
 | "go back to whoever wrote the code / to planning"                 | the gate's `feedback` → that agent's `feedback`                                                                     |
 | "run / reuse the saved workflow X" (a step or a tool)             | `common-workflow-call` (`workflowId`): `tool` → an agent's `tools`, or a wire into `task`; `result` / `error` out   |
@@ -265,12 +266,12 @@ Users say “gate” loosely. Map the word to a node class **before** drafting. 
 the user said only “review gate” / “gate”, **ask which kind they mean** — do not
 guess from context alone.
 
-| Term                           | Who decides                     | Node(s)                                             | Role                                                                                                                                                                              |
-| ------------------------------ | ------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Hard gate**                  | Machine only — no human, no LLM | custom `defineReactiveNode` (seed `review-gate.ts`) | Verdict from tools (format / build / test exit codes). Fail → `fail` text back to the agent; pass → `ok` continues the graph.                                                     |
-| **AI verdict gate** (LLM gate) | An LLM                          | `common-review`, `common-critique`                  | Model accepts (`response`) or sends revision notes (`feedback`). **Not** a human approval.                                                                                        |
-| **Human review gate (HITL)**   | A person                        | `common-hitl-review-gate`                           | **Decides whether the flow advances to the next step**: Approve → `response` continues; Request changes → `feedback` back into the agent. A phase checkpoint, not a conversation. |
-| **Chat loop**                  | A person, continuously          | `common-chat-loop`                                  | **Endless multi-turn conversation** with the agent: Send → agent `feedback` → new turn. **No Approve / no “go to next step” verdict.** The run ends on Stop.                      |
+| Term                           | Who decides                     | Node(s)                                           | Role                                                                                                                                                                              |
+| ------------------------------ | ------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hard gate**                  | Machine only — no human, no LLM | `common-cli-gate` (custom: seed `review-gate.ts`) | Verdict from tools (format / build / test exit codes). Fail → `fail` text back to the agent; pass → `ok` continues the graph.                                                     |
+| **AI verdict gate** (LLM gate) | An LLM                          | `common-review`, `common-critique`                | Model accepts (`response`) or sends revision notes (`feedback`). **Not** a human approval.                                                                                        |
+| **Human review gate (HITL)**   | A person                        | `common-hitl-review-gate`                         | **Decides whether the flow advances to the next step**: Approve → `response` continues; Request changes → `feedback` back into the agent. A phase checkpoint, not a conversation. |
+| **Chat loop**                  | A person, continuously          | `common-chat-loop`                                | **Endless multi-turn conversation** with the agent: Send → agent `feedback` → new turn. **No Approve / no “go to next step” verdict.** The run ends on Stop.                      |
 
 ### Chat loop ≠ human review gate
 
@@ -368,6 +369,8 @@ Schema: `.langflower/schemas/workflow.schema.json`. Samples:
 | `common-critique`                       | in `assignment`, `packet`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                                                                                                   |
 | `common-foreman`                        | in `systemPrompt`, `tools`, `steerControl`, `foreman` inventory; out **`foreman`** (handle wire → target agents' `foreman` input), `reasoning`, `draftResponse`, `response`                                                                                                                                                                                               |
 | `common-sub-agent`                      | out **`subagent-registration`** (one specialist handle) → parent `tools`; in `systemPrompt`, `tools`                                                                                                                                                                                                                                                                      |
+| `common-cli-gate`                       | in **`trigger`** (dynamic) + **`command`** (multiline; one step per line, or `&&`); hidden HITL `steer`; out **`ok`** (passthrough of `trigger` on exit 0), **`fail`** (exit code + output end, or the Steer text), **`progress`** (work log only — do not wire to an agent)                                                                                              |
+| `common-cli`                            | in **`command`** (multiline) + **`run`** (dynamic, optional re-run); out **`output`** (stdout on exit 0; a failure is the node error), **`progress`**                                                                                                                                                                                                                     |
 | `common-finish`                         | in `value`                                                                                                                                                                                                                                                                                                                                                                |
 | `common-string`                         | in/out `value`                                                                                                                                                                                                                                                                                                                                                            |
 | `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper / Writer already wired). Not ambient. Also gives `arrange_canvas`, the workflow tools (`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node`), `try_node`, and `activate_workflow`.                  |
@@ -418,6 +421,10 @@ A path-choice output (`feedback`, or accept `response`) has one consumer.
 - Copy `.langflower/workflows/agents-dialog.json` (the canonical critique soft loop that ships in the skeleton). The same rule is in `docs/product/features/node-library.md` §5.2.
 
 ## Custom QA / review gates
+
+Use `common-cli-gate` when the verdict is a command's exit code. Write a
+custom gate only when it needs more: filtering the failure text, a Skip
+button, or steps that must not fail the gate.
 
 Custom exclusive-branch nodes (`defineReactiveNode`, seed `review-gate.ts`):
 

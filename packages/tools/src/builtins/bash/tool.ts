@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
 import { resolveProjectPath } from '../../path-sandbox.js';
+import { runShellCommand } from '../../run-shell-command.js';
 import { asString } from '../args.js';
 import { fenceOptions } from '../fence.js';
 import type { BuiltinTool, HandlerContext } from '../types.js';
@@ -25,40 +25,21 @@ const invoke = async (
 	const cwdArg = asString(args, 'cwd') ?? '.';
 	const cwd = resolveProjectPath(ctx.projectRoot, cwdArg, fenceOptions(ctx));
 
-	return await new Promise((resolve, reject) => {
-		const child = spawn(command, {
-			cwd,
-			shell: true,
-			windowsHide: true,
-			...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
-		});
-		let stdout = '';
-		let stderr = '';
-
-		child.stdout?.on('data', (chunk: Buffer | string) => {
-			stdout += String(chunk);
-			if (stdout.length > MAX_BASH_OUTPUT) {
-				stdout = stdout.slice(0, MAX_BASH_OUTPUT);
-			}
-		});
-		child.stderr?.on('data', (chunk: Buffer | string) => {
-			stderr += String(chunk);
-			if (stderr.length > MAX_BASH_OUTPUT) {
-				stderr = stderr.slice(0, MAX_BASH_OUTPUT);
-			}
-		});
-		child.on('error', (error) => {
-			reject(error);
-		});
-		child.on('close', (code) => {
-			const combined = [
-				`exit ${code ?? 'null'}`,
-				stdout.length > 0 ? `stdout:\n${stdout}` : 'stdout: (empty)',
-				stderr.length > 0 ? `stderr:\n${stderr}` : 'stderr: (empty)',
-			].join('\n');
-			resolve(combined);
-		});
+	const result = await runShellCommand(command, {
+		cwd,
+		maxOutputChars: MAX_BASH_OUTPUT,
+		...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
 	});
+
+	return [
+		`exit ${result.exitCode ?? 'null'}`,
+		result.stdout.length > 0
+			? `stdout:\n${result.stdout}`
+			: 'stdout: (empty)',
+		result.stderr.length > 0
+			? `stderr:\n${result.stderr}`
+			: 'stderr: (empty)',
+	].join('\n');
 };
 
 /**

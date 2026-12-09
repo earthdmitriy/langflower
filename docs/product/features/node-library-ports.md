@@ -131,6 +131,32 @@ paths rejected.
 | ------ | ------ | -------------------------- |
 | `path` | string | Relative path after append |
 
+### 8.6d CLI — `common-cli`
+
+| In        | Type    | Required | Notes                                                     |
+| --------- | ------- | -------- | --------------------------------------------------------- |
+| `command` | string  | yes      | Inline multiline; one step per line, or chained with `&&` |
+| `run`     | dynamic | no       | Each value runs the command again (it also runs on Start) |
+
+| Out        | Type   | Notes                                                  |
+| ---------- | ------ | ------------------------------------------------------ |
+| `output`   | string | Standard output on exit 0; any other exit = node error |
+| `progress` | string | Live output for the work log                           |
+
+### 8.6e CLI Gate — `common-cli-gate`
+
+| In        | Type    | Required | Notes                                                     |
+| --------- | ------- | -------- | --------------------------------------------------------- |
+| `trigger` | dynamic | yes      | Each value runs the command                               |
+| `command` | string  | yes      | Inline multiline; one step per line, or chained with `&&` |
+| `steer`   | string  | —        | Hidden HITL textarea: kills the command, text on `fail`   |
+
+| Out        | Type                  | Notes                                       |
+| ---------- | --------------------- | ------------------------------------------- |
+| `ok`       | passthrough `trigger` | On exit 0                                   |
+| `fail`     | string                | Exit code + end of the output, or the Steer |
+| `progress` | string                | Live output for the work log                |
+
 ### 8.7 List Files — `common-list-files`
 
 | In     | Type   | Required                  |
