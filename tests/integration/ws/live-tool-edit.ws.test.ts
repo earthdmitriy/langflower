@@ -564,11 +564,14 @@ describe('live tool edits during a run (WS)', () => {
 		await interruptRunner(ws);
 	}, 90_000);
 
-	it('an agent tries a custom node beside its run without changing the canvas', async () => {
+	it('an agent tries a custom and a built-in node beside its run without changing the canvas', async () => {
 		const { ws, toolLogs } = await open(
 			[
 				call('try_node', { nodeType: TOOL_TYPE }),
-				call('try_node', { nodeType: 'common-string' }),
+				call('try_node', {
+					nodeType: 'common-string',
+					inputs: { value: 'built-in tried' },
+				}),
 				{ text: 'finished' },
 			],
 			{ langflowerTools: true },
@@ -581,7 +584,8 @@ describe('live tool edits during a run (WS)', () => {
 		const log = toolLogs.join('\n');
 		expect(log).toContain(`${TOOL_TYPE} gave:`);
 		expect(log).toContain('tools: live_echo');
-		expect(log).toContain('try_node runs custom nodes.');
+		expect(log).toContain('common-string gave:');
+		expect(log).toContain('built-in tried');
 		expect(changes).toEqual([]);
 		await interruptRunner(ws);
 	}, 90_000);

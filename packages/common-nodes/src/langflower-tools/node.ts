@@ -367,14 +367,14 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'try_node',
 		description:
-			'Run a compiled custom node once on its own, outside every workflow (also while one runs), with the inputs and settings you give, and get what each output gave or the error. Use it to check a node before you wire it, for example that a gate both passes and fails. Inputs you leave out get their default; an input with no default and no value never arrives, so the node may give nothing. It ends when the outputs go quiet or after timeoutSeconds.',
+			'Run a palette node (built-in or compiled custom) once on its own, outside every workflow (also while one runs), with the inputs and settings you give, and get what each output gave or the error. Use it to check a node before you wire it, for example that a gate both passes and fails. Inputs you leave out get their default; an input with no default and no value never arrives, so the node may give nothing. It ends when the outputs go quiet or after timeoutSeconds.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				nodeType: {
 					type: 'string',
 					description:
-						'Custom node type, as compile_custom_nodes lists it.',
+						'Node type, as describe_node_types or compile_custom_nodes lists it.',
 				},
 				inputs: {
 					type: 'object',

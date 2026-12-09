@@ -164,7 +164,8 @@ Landed (2026-12-05) as above, with these differences:
 Landed (2026-12-05) as `try_node({ nodeType, inputs?, settings?, timeoutSeconds? })`.
 A private instance beside any run answers open question 5: no second runtime is
 needed. It gets the node's real run context. Permission asks have no one to answer
-them, so the project's rules apply as they are. It runs custom nodes only. It ends
+them, so the project's rules apply as they are. It runs custom nodes only at
+first; since 2026-12-09 any palette node, so an agent can try CLI Gate. It ends
 when the outputs go quiet (streaming `progress` does not count) or at the timeout.
 
 **1d. Hard gates**
@@ -197,6 +198,13 @@ can drop any node, draw and remove wires, rename nodes and change input values
 during a run. The canvas puts a removed wire back and lets the server's
 broadcast remove it, so a wire the run refuses stays. Removing nodes came with
 phase 2.
+
+Changed (2026-12-09): the helper skill (§11c) teaches the gate in the agent's
+answer path after all, with the built-in CLI Gate: `response` → gate
+`trigger`, `ok` → the node that took the answer, `fail` → the agent's
+`feedback`. A gate is not a tool: an agent that only needs to run a command
+uses `bash`. Inserting a node after an agent's own `response` during a run is
+proven in `live-tool-edit.ws.test.ts`. The earlier decision, for reference:
 
 Decided (2026-12-05): cutting the agent's `response` is not needed. A gate goes
 beside the agent's loop with the user, which stays intact:

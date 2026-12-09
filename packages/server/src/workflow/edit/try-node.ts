@@ -200,16 +200,18 @@ export const tryNode = async (
 ): Promise<WorkflowToolResult> => {
 	// 1. Which node, with which settings and inputs
 	const type = request['nodeType'];
-	const custom = deps.customNodeRegistry.list();
-	const definition = custom.find((item) => item.type === type);
+	const settings = isRecord(request['settings']) ? request['settings'] : {};
+	const definition =
+		typeof type === 'string'
+			? deps.resolveDefinition({ type, params: settings })
+			: undefined;
 
 	if (typeof type !== 'string' || definition === undefined) {
 		return failed(
-			`try_node runs custom nodes. Custom node types: ${list(custom.map((item) => item.type))}.`,
+			`try_node: unknown node type ${JSON.stringify(type)}. It runs any palette node; describe_node_types lists them. Custom node types: ${list(deps.customNodeRegistry.list().map((item) => item.type))}.`,
 		);
 	}
 
-	const settings = isRecord(request['settings']) ? request['settings'] : {};
 	const inputs = isRecord(request['inputs']) ? request['inputs'] : {};
 	const inputNames = portIds(definition.inputsConfigs);
 	const problems = [

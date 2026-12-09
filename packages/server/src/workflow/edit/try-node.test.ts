@@ -121,9 +121,35 @@ describe('tryNode', () => {
 		});
 	});
 
+	it('runs a built-in node: CLI Gate passes and fails', async () => {
+		const node = (script: string) => `node -e "${script}"`;
+
+		const passed = await tryNode(deps, {
+			nodeType: 'common-cli-gate',
+			inputs: {
+				trigger: 'answer',
+				command: node("console.log('tests ok')"),
+			},
+		});
+		expect(passed.ok).toBe(true);
+		expect(passed.text).toContain('- ok: answer');
+		expect(passed.text).toContain('tests ok');
+
+		const failedRun = await tryNode(deps, {
+			nodeType: 'common-cli-gate',
+			inputs: {
+				trigger: 'answer',
+				command: node("console.error('1 failed'); process.exit(1)"),
+			},
+		});
+		expect(failedRun.text).toContain('- fail: Command failed (exit 1).');
+		expect(failedRun.text).toContain('1 failed');
+		expect(failedRun.text).not.toContain('- ok:');
+	}, 30_000);
+
 	it('refuses unknown types, inputs and settings with the reason', async () => {
-		expect((await tryNode(deps, { nodeType: 'common-string' })).text).toBe(
-			'try_node runs custom nodes. Custom node types: test-gate.',
+		expect((await tryNode(deps, { nodeType: 'no-such-node' })).text).toBe(
+			'try_node: unknown node type "no-such-node". It runs any palette node; describe_node_types lists them. Custom node types: test-gate.',
 		);
 		expect(
 			(

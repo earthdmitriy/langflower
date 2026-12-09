@@ -432,7 +432,8 @@ These four are **not** the same thing.
   changes only what it is given, such as an agent's model, role preset, tool
   permissions (`{ "tool": "allow" }`) or system prompt, or an MCP `command`.
   A wired input takes no value.
-- **Can:** Try a compiled custom node on its own with **`try_node`**
+- **Can:** Try any palette node, built-in (such as CLI Gate) or compiled
+  custom, on its own with **`try_node`**
   `{ nodeType, inputs?, settings?, timeoutSeconds? }`: it runs once beside any
   run, with the project's run context, and returns what each output gave or the
   error. The canvas does not change. Check a gate both passes and fails before
@@ -440,13 +441,10 @@ These four are **not** the same thing.
 - **Can:** Live edit. During a run `edit_workflow` may add nodes and wires that
   take effect now. A new node joins the run only through a wire to it; until
   then it and its wires to other new nodes change the graph only, so a lone
-  value node → gate branch never runs. A gate goes beside the agent's loop
-  with the user, which stays as it is: an existing output → the gate →
-  previews, or a Loop handle: `task` → gate → `taskResult` and the handle's
-  `tool` → agent `tools`, in one edit, so the agent runs the gate by calling
-  the tool. A new wire gets its source's
-  current value at once, so a gate wired from an existing output checks what
-  is already there. It may also wire or unwire agent `tools` (callable from the
+  value node → gate branch never runs. A hard gate goes into an agent's
+  answer path, in front of the node that took the answer (11c). A new wire
+  gets its source's current value at once, so a gate wired from an existing
+  output checks what is already there. It may also wire or unwire agent `tools` (callable from the
   agent's next step), and remove nodes added during the run. `edit_node` works
   during a run too: a label or an input value takes effect now (the node gets
   the new value as its next one, so set a new value node's value, then wire
@@ -653,7 +651,8 @@ these steps are tool calls. A checklist in your reply does not replace them.
    (copy hello-embed), then compile again.
 3. **Already on the canvas** → live now, no Stop. **New tools pack** →
    call `edit_workflow` with `addNode` (its node type) and `addWire` from its
-   `tools` to your `tools`. **Other new type** → add it after Stop.
+   `tools` to your `tools`. **Any other new type** → add and wire it the same
+   way, also during the run; a gate follows 11c. Do not stop the run for it.
 4. Test the tool: call its `toolId` now, in **this run**, and report the result.
 
 Do **not** treat Custom → Update as the only reload path on starter.
@@ -675,6 +674,33 @@ Return optional `state` from `defineReactiveNode` `bind`
 
 In-memory closures still survive Stop / done on the same loaded graph.
 They die on rematerialize or process exit if there is no hook.
+
+### 11c. Recipe — put a hard gate in front of your answer
+
+A hard gate checks every answer before it goes on: `ok` passes the answer
+on, `fail` sends the reason back to you as feedback. For "the project
+starts" or "the tests pass", use the built-in **CLI Gate**
+(`common-cli-gate`), not a new custom node. To run a command yourself, use
+`bash`. These steps are tool calls; do them in this run, without Stop.
+
+1. Find your answer path with `read_workflow`: the wire from your
+   `response` to the next node (on starter, `helper.response` →
+   `review.result`).
+2. Try it first with `try_node`: `nodeType` `common-cli-gate`, `inputs`
+   `{ "trigger": "check", "command": "npm test" }`. A passing command gives
+   `ok`; a failing one gives `fail` with the reason.
+3. `edit_workflow`: `addNode` the gate, unwired.
+4. `edit_node`: set its `command` input. One step per line, for example
+   `npm run build` then `npm test`. Set it **before** wiring: a gate wired
+   with an empty command fails.
+5. `edit_workflow`, in one batch: `removeWire` your `response` → the next
+   node; `addWire` your `response` → gate `trigger`, gate `ok` → that next
+   node, gate `fail` → your `feedback`. Leave the other `feedback` wires.
+6. The gate checks your last answer at once. From now on every answer you
+   give reaches the next node only when the command passes; a failure comes
+   back on `feedback` with the exit code and the end of the output. Fix it
+   and answer again. A second gate goes between the first gate's `ok` and
+   the next node.
 
 ### 12. Status vocabulary
 

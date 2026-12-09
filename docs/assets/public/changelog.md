@@ -68,9 +68,17 @@ What changed in each version of the `langflower` npm package. The
   agent's limit (`maxToolResultChars`), the agent gets the start of it and a
   note with the path of a file under `.langflower/temp/` that holds all of it,
   so it can read the rest. New projects ignore `.langflower/temp/` in git.
-- An agent with **Langflower Tools** can try a custom node on its own
-  (`try_node`): it runs the node once with inputs it chooses and sees what came
-  out, for example to check that a gate both passes and fails before using it.
+- An agent with **Langflower Tools** can try a node on its own (`try_node`),
+  built-in or custom: it runs the node once with inputs it chooses and sees
+  what came out, for example to check that a gate both passes and fails before
+  using it.
+
+### Changed
+
+- Asked for hard gates, the starter helper puts a **CLI Gate** in front of
+  its own answer during the run: the answer goes on only when the command
+  passes, and a failure comes back to it. It no longer stops the run to add a
+  new node.
 
 ### Fixed
 
