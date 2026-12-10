@@ -44,8 +44,8 @@ and load-repair feedback to the agent — are implemented and gate-verified
 | Step                       | Today                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ask the user               | `ask_user` is allowed by default. `starter` also has a Review Gate for replies                                                                                                                                                                                                                                                                                         |
-| Write a workflow           | The Helper writes `.langflower/workflows/*.json` itself with file tools after loading the workflow-writer skill (`skill` tool) (the Writer Sub-Agent left starter on 2026-12-09)                                                                                                                                                                                       |
-| Add a custom node          | Writer writes the pack and calls `compile_custom_nodes`                                                                                                                                                                                                                                                                                                                |
+| Write a workflow           | The Helper loads the workflow-writer skill (`skill` tool) and builds the graph with `edit_workflow` / `edit_node`, which check every edit; starter's prompt says so since 2026-12-09 (the Writer Sub-Agent left starter the same day)                                                                                                                                  |
+| Add a custom node          | The Helper loads the node-writer skill, writes the pack, calls `compile_custom_nodes`, wires it to itself and calls it in the same run (Live edit probe A, 2026-12-09)                                                                                                                                                                                                 |
 | Prefill the task           | Chat Input keeps its text in `inputs.message`, and the composer shows it ([workflow-execution](../../../product/features/workflow-execution.md))                                                                                                                                                                                                                       |
 | Run without choosing model | An agent node with an empty provider and model uses the project default ([CONFIG](../../../reference/CONFIG.md))                                                                                                                                                                                                                                                       |
 | Open a broken file         | Load removes unknown nodes and bad edges and opens the rest as unsaved ([repair-workflow-graph.ts](../../../../packages/server/src/workflow/repair-workflow-graph.ts)). The user sees a notice. Since 2026-12-07 `activate_workflow` refuses a repair-needed target and lists every dropped node/edge id to the agent, so it can fix them before anyone opens the file |
@@ -111,11 +111,59 @@ code only.
 
 ### R1. How well does it work today?
 
-Give the current `starter` 8–10 real tasks (fix a bug, write an article, research
-a topic, review a pull request, process a list of files). Use at least one local
-model and one strong hosted model. For each task record: did the file open without
-repairs, did it run to the end, was the shape sensible, how many questions were
-asked. This is the baseline, and it shows which gap costs the most.
+Give the current `starter` 8–10 real tasks. Use at least one local model and
+one strong hosted model. This is the baseline, and it shows which gap costs the
+most.
+
+**Draft (2026-12-09), to be agreed before any run.** The tasks run on the demo
+project: a todo list with `npm start` (prints the list and exits) and
+`npm test` (`node --test`, 4 tests), inside the Langflower git repo.
+
+| #   | Task (what the user writes after "I have a task:")                                                                                                                   | Shape it should find                                | Main gap it probes               |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------- |
+| 1   | "`openTodos` returns done todos too. Fix it; `npm test` must pass." (the bug is planted first; it differs from the `formatTodos` break used in the Live edit probes) | coder agent + CLI Gate on `npm test`                | test gate, one agent             |
+| 2   | "Add `removeTodo(todos, id)` with a test."                                                                                                                           | planner → coder + test gate                         | plan and review                  |
+| 3   | "Review my uncommitted changes in `demo-project/` and list problems." (a small diff is made first)                                                                   | reviewer agent with `git diff`                      | project commands as tools        |
+| 4   | "Write a short README section on how to use the todo CLI."                                                                                                           | writer + critic loop                                | loop handle / feedback           |
+| 5   | "Debate `proposer.txt` against `critique.txt` for three rounds and summarize who is right."                                                                          | two agents in a dialog, fixed rounds                | red team, Loop                   |
+| 6   | "For each file in `src/`, write a one-paragraph summary into `notes/`."                                                                                              | Loop over a file list → agent per file              | fan-out, Loop, Concat            |
+| 7   | "Research whether this project should switch from `node --test` to Vitest and give a recommendation."                                                                | one research agent, read-only tools                 | the plain case: do not overbuild |
+| 8   | "Build a workflow where an agent counts open todos with a tool and reports the count after each change."                                                             | custom tool node pack wired into the built workflow | custom nodes in a built workflow |
+| 9   | "Show me what `npm start` prints." (no agent needed)                                                                                                                 | CLI → Preview, no agent                             | light path, micro-graph          |
+| 10  | "Add a reviewer to the workflow you built for task 2." (runs after task 2, on its saved workflow)                                                                    | `edit_workflow` on an existing workflow             | changing, not creating           |
+
+**Protocol.**
+
+- One new `starter` session per task, in the table's order (task 10 uses task
+  2's saved workflow).
+- The first message is "I have a task: ‹task›. Build a workflow for me." plus
+  the commands it needs (`npm start`, `npm test`), so the builder has no
+  reason to probe with `bash`.
+- "No `bash`" applies to the builder (the `starter` Helper) only. A `bash`
+  call by the builder is a finding. Agents inside the built workflow may use
+  `bash` or CLI nodes; that is their job.
+- Permission asks are expected: a CLI or CLI Gate command the builder sets
+  with `edit_node` or tries with `try_node` follows its `bash: ask`. The
+  probe driver allows safe commands the task needs (project scripts,
+  read-only commands) and counts every ask; anything else goes to the user.
+- Questions get the same scripted facts each time. Activation is approved,
+  then the new workflow is started once with the prefilled task.
+
+**Models.**
+
+- Hosted: `deepseek/deepseek-v4.1-flash-1017` (project default; it calls
+  tools added during a run). All 10 tasks.
+- Local: the LM Studio model loaded at the time, named in the results. Tasks
+  1 (gate), 6 (Loop), 9 (micro-graph) and 10 (change an existing workflow),
+  after the hosted run.
+- `qwen/qwen4-35b-a3b` is out: it did not call tools added during a run (Live
+  edit probes).
+
+**Record per task and model.** Compactions are the evidence for R4: the
+Writer Sub-Agent failed on context, not on a wrong decision.
+
+| #   | Model | Opened without repair | Ran to the end | Shape sensible | Questions asked | Permission asks | Builder `bash` calls | Compactions | Notes |
+| --- | ----- | --------------------- | -------------- | -------------- | --------------- | --------------- | -------------------- | ----------- | ----- |
 
 **Support tooling (added 2026-12-07):** `view_harness_settings` on Langflower
 Tools returns a read-only rendering of the effective config (defaults +
@@ -217,8 +265,10 @@ operator and shipped:
   context of a local model.
 - Where the node catalog comes from: a tool that reads the live palette (includes
   custom nodes) or generated text in the skill.
-- Can one agent do the interview and the building, or is the Helper and Writer
-  split still right?
+- ~~Can one agent do the interview and the building, or is the Helper and Writer
+  split still right?~~ Answered 2026-12-09 for building: one agent. Writer had
+  a 32k context, compacted three times and wrote nothing; the Helper alone
+  built gates and a tool node. R1 checks the interview on top.
 
 ## Scope after research (provisional)
 

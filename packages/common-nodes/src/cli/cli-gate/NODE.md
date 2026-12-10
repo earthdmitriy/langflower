@@ -36,7 +36,10 @@ the command through Langflower Tools (`edit_node` `inputs.command`, or
 `ask` asks the user first (`runner.permission.ask`, showing the command),
 `allow` runs it. Adding the node with `edit_workflow` sets no command, so it
 asks nothing; wiring a value into `command` is refused unless the agent's
-`bash` is `allow` for every command, because the text cannot be asked about. Workflows built by hand are not checked.
+`bash` is `allow` for every command, because the text cannot be asked about. Workflows built by hand are not checked. This check shows a cooperating
+agent's commands to the user; it is not a security boundary, because an agent
+with Langflower Tools has the highest privilege
+([ADR-048](../../../../../docs/adr/048-langflower-tools-is-the-highest-privilege.md)).
 
 ## Inputs
 

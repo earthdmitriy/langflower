@@ -22,6 +22,13 @@ Tools: `compile_custom_nodes`, `arrange_canvas`, `list_workflows`,
 user's consent: an agent without this node cannot change any workflow. There is
 no other permission.
 
+**Highest privilege** ([ADR-048](../../../../docs/adr/048-langflower-tools-is-the-highest-privilege.md)).
+An agent wired to this node can do what the user can do in the project: change
+workflows and any agent's permissions (its own included), write and run custom
+node code, start MCP servers and run shell commands. Wire it only to an agent
+you trust as much as yourself. On that agent, `toolPermissions` such as
+`bash: ask` show its commands to the user; they are not a security boundary.
+
 The workflow tools are direct server calls (`workflow.list`, `workflow.read`,
 `nodeTypes.describe`, `workflow.edit`, `node.read`, `node.edit`,
 `workflow.activate` on the Langflower Tools RPC); they answer

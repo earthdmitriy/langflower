@@ -51,3 +51,4 @@
 | [ADR-045](045-loop-handle-is-a-call-return-boundary-on-the-canvas.md)                  | ADR: Loop handle is a call/return boundary on the canvas                   | current    | docs    |            |
 | [ADR-046](046-context-handover-is-a-loop-level-control-tool.md)                        | ADR: Context handover is a loop-level control tool                         | current    | docs    |            |
 | [ADR-047](047-routes-and-transfers-are-loop-handles-not-configurable-agent-outputs.md) | ADR: Routes and transfers are loop handles, not configurable agent outputs | current    | docs    |            |
+| [ADR-048](048-langflower-tools-is-the-highest-privilege.md)                            | Langflower Tools is the highest privilege in the harness                   | current    | docs    |            |

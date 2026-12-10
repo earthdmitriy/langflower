@@ -356,6 +356,11 @@ UI sidebar: `packages/ui/src/app/features/palette/` — Level 1 by
   No hidden role overlay at runtime.
 - Deny without ask returns a tool error that cites policy.
 - UI approval when policy is `ask` — HITL composer Allow/Deny.
+- An agent wired to **Langflower Tools** has the highest privilege in the
+  harness: it can change any agent's permissions (its own included), write and
+  run custom node code, and run commands. Its `toolPermissions` give
+  visibility, not a boundary
+  ([ADR-048](../../adr/048-langflower-tools-is-the-highest-privilege.md)).
 
 ### 10.4 Glob / Grep
 

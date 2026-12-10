@@ -25,6 +25,7 @@
 | `packages/common-nodes/src/ai/features/llm-session/llm-session-shell.ts` | `docs/bugs/BUG-2026-12-09-live-edit-settings-locked.md`                            |
 | `packages/common-nodes/src/embeddings/**`                                | `docs/reference/EMBEDDING.md`                                                      |
 | `packages/common-nodes/src/hitl/chat-loop/**`                            | `docs/bugs/BUG-2026-12-09b-chat-loop-blank-reply-deadlock.md`                      |
+| `packages/common-nodes/src/langflower-tools/**`                          | `docs/adr/048-langflower-tools-is-the-highest-privilege.md`                        |
 | `packages/langflower-mcp/**`                                             | `docs/reference/LANGFLOWER_MCP.md`                                                 |
 | `packages/langflower-mcp/src/handle-tool-call.ts`                        | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
 | `packages/node-sdk/**`                                                   | `docs/guides/how-to-write-reactive-nodes.md`                                       |
@@ -42,6 +43,7 @@
 | `packages/server/src/workflow-sessions/**`                               | `docs/reference/SESSIONS.md`                                                       |
 | `packages/server/src/workflow-sessions/workflow-session-store.ts`        | `docs/bugs/BUG-2026-12-09a-session-of-viewportless-workflow-unreadable.md`         |
 | `packages/server/src/workflow/apply-editor-mutation.ts`                  | `docs/bugs/BUG-2026-12-09-live-edit-settings-locked.md`                            |
+| `packages/server/src/workflow/edit/shell-command-gate.ts`                | `docs/adr/048-langflower-tools-is-the-highest-privilege.md`                        |
 | `packages/server/src/workflow/workflow-document.ts`                      | `docs/bugs/BUG-2026-12-09a-session-of-viewportless-workflow-unreadable.md`         |
 | `packages/shared/src/langflower-config/**`                               | `docs/reference/CONFIG.md`                                                         |
 | `packages/ui/src/**`                                                     | `docs/architecture/ui/NG_DIAGRAM.md`                                               |

@@ -78,6 +78,12 @@ What changed in each version of the `langflower` npm package. The
 
 ### Changed
 
+- The docs now say plainly that wiring **Langflower Tools** to an agent is the
+  highest privilege: that agent can change any agent's permissions and run
+  custom node code, so its `bash: ask` shows you its commands but does not
+  protect you. Wire it only to agents you trust (ADR-048).
+- **Starter** builds and changes workflows with `edit_workflow` and
+  `edit_node`, which check every edit, instead of writing workflow JSON files.
 - When an agent wires a tool to itself during a run, the `edit_workflow`
   result names the new tools (and the ones it lost), so the agent calls them
   instead of looking for another way.

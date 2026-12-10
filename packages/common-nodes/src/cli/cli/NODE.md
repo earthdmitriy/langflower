@@ -27,7 +27,10 @@ an agent sets or tries the command through Langflower Tools (`edit_node`,
 `try_node`), its own `bash` permission decides: `deny` refuses it, `ask` asks
 the user first. An agent cannot wire a value into `command` with `edit_workflow` unless its
 `bash` is `allow` for every command: the text cannot be checked, so it sets the
-command with `edit_node`. Workflows built by hand are not checked.
+command with `edit_node`. Workflows built by hand are not checked. This check shows a cooperating
+agent's commands to the user; it is not a security boundary, because an agent
+with Langflower Tools has the highest privilege
+([ADR-048](../../../../../docs/adr/048-langflower-tools-is-the-highest-privilege.md)).
 
 ## Inputs
 

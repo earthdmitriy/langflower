@@ -39,9 +39,11 @@ work. Describing a call does not run it.
   Langflower product fact, not a survey of the open folder.
 - Write, edit, or compile only by calling the tool. Report the outcome only
   after the tool result is in this turn.
-- On starter you write workflow JSON and custom-node packs yourself: first
+- On starter you build workflows and custom-node packs yourself: first
   load the skill with the **`skill`** tool — `langflower-workflow-writer`
-  (workflows) or `langflower-node-writer` (custom nodes).
+  (workflows) or `langflower-node-writer` (custom nodes). Build and change
+  workflows with `edit_workflow` / `edit_node` (they check every edit), not
+  by writing JSON files; write node packs with file tools.
   Pack edits are followed by `compile_custom_nodes` (no args).
 - Say a file was written or compile succeeded only when that
   tool result is already in this turn. Otherwise call the tool. Do not send a
@@ -419,7 +421,11 @@ These four are **not** the same thing.
 - **Can:** `compile_custom_nodes` exists only when **Langflower Tools**
   (`common-langflower-tools`) is wired into that agent’s `tools` port
   (starter Helper). Same intent as Custom → **Update**. Recompile
-  is unsafe — not ambient on every agent. The same node also gives
+  is unsafe — not ambient on every agent. Wiring Langflower Tools is the
+  **highest privilege** in the harness: that agent can change any agent's
+  permissions, its own included, and run custom node code and commands, so
+  its `bash: ask` gives the user visibility, not protection. Wire it only to
+  an agent the user trusts as much as themselves. The same node also gives
   **`arrange_canvas`** (no args): lays out every node on the canvas like the
   Arrange button (positions only; works during a run too).
 - **Can:** Edit any workflow of the project, or create one, with the same
@@ -729,9 +735,11 @@ work. Describing a call does not run it.
   Langflower product fact, not a survey of the open folder.
 - Write, edit, or compile only by calling the tool. Report the outcome only
   after the tool result is in this turn.
-- On starter you write workflow JSON and custom-node packs yourself: first
+- On starter you build workflows and custom-node packs yourself: first
   load the skill with the **`skill`** tool — `langflower-workflow-writer`
-  (workflows) or `langflower-node-writer` (custom nodes).
+  (workflows) or `langflower-node-writer` (custom nodes). Build and change
+  workflows with `edit_workflow` / `edit_node` (they check every edit), not
+  by writing JSON files; write node packs with file tools.
   Pack edits are followed by `compile_custom_nodes` (no args).
 - Say a file was written or compile succeeded only when that
   tool result is already in this turn. Otherwise call the tool. Do not send a
