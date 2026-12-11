@@ -10,6 +10,12 @@
 				"./demo-project"
 			],
 			"port": 4010
+		},
+		{
+			"name": "langflower-root",
+			"runtimeExecutable": "node",
+			"runtimeArgs": ["packages/cli/bin/langflower.js", "start", "."],
+			"port": 4010
 		}
 	]
 }

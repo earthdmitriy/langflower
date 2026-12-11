@@ -236,6 +236,66 @@ did write a file, `read_workflow` must list it; "No workflow …" after a
 write means your file is not valid JSON or not at
 `.langflower/workflows/<id>.json` — fix it before you report.
 
+**When every authoring path is closed.** Inside a called (headless) workflow
+the Langflower tools answer "not available in a headless workflow call", and
+file tools refuse `.langflower/workflows/` as protected ("Path is protected").
+Then **no workflow can be created from here**: stop retrying, delete any
+scratch files, and end with an honest failure summary — "nothing was created",
+the exact refusal texts, and the graph you _would_ build labeled as a proposal
+only. Never claim the file "is written but unvalidated", and never tell the
+user to open or switch to a workflow that `read_workflow` has not listed in
+this run. A refused write is not a partial success. Your closing advice must
+not recommend a path that was refused in this run (do not offer "write the
+JSON directly" after a "Path is protected" refusal).
+
+**Probe authoring before surveying.** On the light path, make the
+`edit_workflow { workflow: { create: … }, edits: […] }` call early — one cheap
+call reveals whether authoring is possible at all (for example the headless
+blocker) before you spend context reading samples, NODE.md files and config.
+
+**When a bash policy blocks a CLI launch.** `edit_node` stores a CLI or CLI
+Gate `command` and does not run it, even when `bash` is `deny`. Trying that
+command (`try_node`) is the launch: `deny` refuses it. `ask` asks the person,
+unless the agent that called you is reviewed by a Foreman: then that Foreman
+answers. `allow` with a Foreman waits for that Foreman. A wire into `command`
+carries text that cannot be checked, so it needs every `bash` rule to be
+`allow`. Do not edit `permission` in `langflower.jsonc` and do not loosen
+your own `toolPermissions` to get a launch through. Store the command, finish
+the graph, and if the launch is refused say so plainly.
+
+**Permission-table edits under `bash: ask` are refused — once is enough.**
+Any `edit_node` whose `settings` include `rolePreset` or `toolPermissions`
+counts as a no-text launch; unless **every** `bash` rule you have is `allow`,
+it returns `{ ok: false }` "This launch has no command text to check…". This
+is final for the run: retrying with fewer fields, different values, or a
+direct file patch changes nothing (the workflow file is protected too). Keep
+the node's default settings, put the role and constraints into its
+`systemPrompt` instead, record the refusal in the Design hint and the summary
+("settings pending — tighten in the Inspector"), and move on. Other settings
+(`maxFeedbackTurns`, `include*`, …) are **not** gated — set them in a separate
+call without `rolePreset`/`toolPermissions`.
+
+**Never bundle a prompt with a permission setting.** Because the whole call
+is refused when `rolePreset`/`toolPermissions` ride along, an `inputs` +
+`settings` combo loses the prompt too. Set `systemPrompt` (and every other
+input) in its own `edit_node` call with **only `inputs`**; after any
+`{ ok: false }`, re-check with `read_node` what actually landed before
+claiming it did.
+
+**You build the workflow; you do not do its task.** When the brief says
+"build a workflow that fixes X", the fix belongs to the agent **inside** the
+built workflow. Do not edit the project's source files yourself, and do not
+run its test suite to "verify the bug" — reading the files is enough. If you
+already fixed the bug, restore the file to its original state before
+finishing, or the built workflow has nothing left to do and its gate passes
+without exercising the loop.
+
+**`arrange_canvas` acts on the open workflow only.** It cannot tidy a workflow
+you just created by file id. When you author a workflow that is not open
+(especially inside a called run), do not call it — you would rearrange the
+caller's live canvas and mark it unsaved. Non-open workflows are arranged
+when written; positions in `addNode` are enough.
+
 ## From the request to nodes
 
 Map the user's words to nodes before you draw anything:

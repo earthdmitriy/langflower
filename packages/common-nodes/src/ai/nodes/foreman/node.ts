@@ -102,6 +102,44 @@ const positiveNumber = (value: unknown, fallback: number): number => {
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+/** One model reply. Anything other than a leading "allow" refuses the command. */
+const reviewShellCommand = async (
+	factory: CreateChatCompletionStream,
+	providerId: string,
+	model: string,
+	command: string,
+): Promise<'allow' | 'deny'> => {
+	if (providerId.trim().length === 0 || model.trim().length === 0) {
+		return 'deny';
+	}
+
+	try {
+		const stream = await factory({
+			providerId,
+			model,
+			messages: [
+				{
+					role: 'system',
+					content:
+						'You review one shell command. Reply with exactly allow or deny.',
+				},
+				{ role: 'user', content: command },
+			],
+		});
+		let text = '';
+
+		for await (const chunk of stream) {
+			if (chunk.kind === 'done') {
+				text = chunk.text;
+			}
+		}
+
+		return /^\s*allow\b/i.test(text) ? 'allow' : 'deny';
+	} catch {
+		return 'deny';
+	}
+};
+
 /**
  * Starting permissions of a new Foreman: it can look, not change. The author
  * can open any of them in the inspector, as on any agent.
@@ -415,6 +453,20 @@ Typical uses:
 					{ controlTools: true },
 				);
 				const { handover } = base;
+				const reviewHost = ec as typeof ec & {
+					readonly registerCommandReview?: (
+						review: (command: string) => Promise<'allow' | 'deny'>,
+					) => void;
+				};
+
+				reviewHost.registerCommandReview?.((command) =>
+					reviewShellCommand(
+						ec.chat,
+						base.providerId,
+						base.model,
+						command,
+					),
+				);
 
 				return {
 					...withForeman(

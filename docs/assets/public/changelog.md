@@ -17,9 +17,15 @@ What changed in each version of the `langflower` npm package. The
 - **CLI** and **CLI Gate** nodes run shell commands from the project folder.
   CLI sends the output on; CLI Gate is a ready hard gate: it passes on exit 0
   and sends the failure back to the agent. Write one command per line. When an
-  agent sets or tries the command (`edit_node`, `try_node`), its `bash`
-  permission decides: deny refuses it, ask asks you first. An agent cannot wire
-  a value into `command` unless its `bash` is allow.
+  agent tries the command (`try_node`) or wires a value into `command`, its
+  `bash` permission decides. Storing the command with `edit_node` does not run
+  it. `deny` refuses a launch. `ask` asks you, unless the agent that called
+  this one has its commands reviewed by a Foreman: then that Foreman answers,
+  including when this agent's bash is `ask`. `allow` with a Foreman wired to
+  that agent asks the Foreman, and the feed names who answered in a sentence.
+  An agent cannot
+  wire a value into `command` unless every `bash` rule is allow. A `deny` agent
+  cannot call another workflow.
 - **Run a workflow from the command line**: `langflower run <workflow> --input
 "<task>"` runs a saved workflow without the UI and prints what reaches its
   Finish node. A run that stops at a review gate exits with code `2` and lists
@@ -98,6 +104,14 @@ What changed in each version of the `langflower` npm package. The
 
 ### Fixed
 
+- An `edit_node` that sets `rolePreset` or `toolPermissions` and is refused
+  because bash is not allow for every command now names those settings, and
+  names any other fields in that call that were left unchanged. The edit
+  still does not land.
+- An agent that has already answered no longer starts its opening turn again
+  when a wired tool handle refreshes (for example after `edit_node` on a
+  Workflow call). The answer stays out, and the agent waits for `feedback`.
+  A Foreman accepting that answer does not start the turn either.
 - Agents editing a workflow get one set of fields per kind of edit, so they
   no longer send a wire edit with a node's fields and repeat a refused batch.
 - A gate written with the node-writer skill no longer skips every later turn
@@ -116,10 +130,15 @@ What changed in each version of the `langflower` npm package. The
   models always do. A node added with `edit_workflow` takes its `ref` as its
   id, so the agent can name it the same way later instead of copying a long
   generated id.
-- **A called workflow no longer hangs when its agent gives up.** When an agent
-  inside `langflower run` or a Workflow call node runs out of retries and
-  pauses for Steer or Resume, the call now fails with that message: no one is
-  there to resume it.
+- **A called workflow no longer hangs when its agent gives up or stalls.**
+  When an agent inside a Workflow call runs out of retries and pauses for
+  Steer or Resume, the tool result tells the parent to call again with a new
+  task (a fresh session). It does not ask the parent to Steer. The same
+  happens after 3 minutes of silence, or 3 minutes of recovery retries with
+  no completed tool, response, or Finish. Output truncation that cannot
+  compact history (`Cannot compact history:`) suspends on the first failure
+  instead of generating again. `langflower run` still uses `--timeout` and
+  does not use this watchdog.
 - Two Langflower processes starting a session of the same workflow at the
   same moment no longer write the same `YYYY-MM-DD #N` session file; the
   second one takes the next number.

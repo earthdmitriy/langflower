@@ -43,13 +43,13 @@ other workflow, the same one `langflower run` runs
 
 ## Outputs
 
-| Port       | Type          | Notes                                                                                                                |
-| ---------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `tool`     | `tool-handle` | One `ToolHandle`, `longRunning`. Arguments: `task` starts a call; `call` + `node` + `answer` continue a held one.    |
-| `progress` | string        | Feed role `progress`: one line when a call starts (with its session label), one when it ends (status, time, tokens). |
-| `result`   | any           | Wire face: the Finish value of a call that finished, with its type kept (feed role `result`).                        |
-| `finish`   | string        | Wire face: which Finish fired, its label (else its node id). Route on it when the workflow has several.              |
-| `error`    | string        | Wire face: the `Error:` line of a call that did not finish (failure, gate with no Approve, refusal, stop, no id).    |
+| Port       | Type          | Notes                                                                                                                                              |
+| ---------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tool`     | `tool-handle` | One `ToolHandle`, `longRunning`. Arguments: `task` starts a call; `call` + `node` + `answer` continue a held one.                                  |
+| `progress` | string        | Feed role `progress`: a line when a call starts (with its session label), each inner recovery notice, and one when it ends (status, time, tokens). |
+| `result`   | any           | Wire face: the Finish value of a call that finished, with its type kept (feed role `result`).                                                      |
+| `finish`   | string        | Wire face: which Finish fired, its label (else its node id). Route on it when the workflow has several.                                            |
+| `error`    | string        | Wire face: the `Error:` line of a call that did not finish (failure, gate with no Approve, refusal, stop, no id).                                  |
 
 ## Runtime rules
 
@@ -77,17 +77,38 @@ other workflow, the same one `langflower run` runs
   never continues are stopped when the parent run ends.
 - **Wire face: no one to ask.** Inner `ask_user` is answered with "No person
   is available in this run. Decide yourself and state what you assumed."
-- **No person inside.** Inner permission `ask` is denied. Langflower Tools
-  are not available inside. An inner agent that pauses for Steer or Resume
-  (out of retries) fails the call: no one can steer or resume it.
+- **No person for a pause.** An inner agent that pauses for Steer or Resume
+  (out of retries) fails the call. The tool result drops the Steer sentence
+  and tells the parent to call again with a new task: a fresh session, not
+  a resume. A Foreman's pause does not end the call.
+- **Stall.** The node gives the call back after 3 minutes with no runner
+  events, or after 3 minutes of recovery retries with no completed tool,
+  response, or Finish. Streaming tokens reset the silence clock, so a long
+  first generation is not cut. The result is `Error: workflow <id> stalled:
+…` and the same restart sentence. The child run is cancelled; its session
+  file stays and is not continued.
+- **Permission asks.** The tool result does not return them. When the
+  direct caller is `ask LLM`, that caller's Foreman answers the child's
+  text command, including a child whose bash is `ask`, and no card opens.
+  Otherwise `ask` waits for the person. `deny` on the caller refuses the
+  call. `langflower run` denies an `ask` that `--allow` does not name,
+  and `--allow` does not skip a Foreman. Who answers is
+  [PERMISSION](../../../../../docs/reference/PERMISSION.md).
+- **Langflower Tools inside.** The called workflow's own wire is the bus.
+  A parent does not copy its wire onto a child, and does not strip a wire
+  the called graph already has. The tools edit the called workflow, not
+  the caller's canvas.
+  [PERMISSION](../../../../../docs/reference/PERMISSION.md).
 - **One call at a time.** Calls from both faces queue in call order, like
   Loop handle.
 - **Wire failures are routed.** A wire call that does not finish emits only
   on `error`; one that finishes emits on `result` and `finish`. Asks and
   denials inside are not reported on the wire (they are in the session).
-- **No timeout.** A call ends with a Finish value, a held question (tool),
-  a failure, or Stop.
-  Stop on the caller interrupts the inner run, which keeps what it wrote.
+- **No wall-clock cap while the call is making progress.** A call ends with
+  a Finish value, a held question (tool), a failure, a stall, or Stop.
+  The node stalls after 3 minutes of silence, or 3 minutes of recovery
+  retries with no completed tool, response, or Finish. Stop on the caller
+  interrupts the inner run, which keeps what it wrote.
 - **Calls inside calls.** The called workflow may hold its own Workflow call.
   A call into a workflow already in the chain (`a → b → a`) or deeper than
   three calls is refused when it is made, not when it is wired.
@@ -109,5 +130,8 @@ Workflow call.error  ──► Preview
 ## Not supported yet
 
 Passing files of a `user-turn`, and continuing a kept session from the
-parent in a later run. Inner gates and asks are never shown to the person in
-the caller's composer (operator decision, 2026-12-08). See epic 57 (`docs/_archive/DONE/EPICS/57-workflow-call.md`).
+parent in a later run. Review gates inside are not shown to the person
+(they are approved). A permission `ask` from the child is shown to the
+person, unless the caller is `ask LLM`: then that caller's Foreman
+answers, and the feed records the verdict instead of a card. See
+[PERMISSION](../../../../../docs/reference/PERMISSION.md).

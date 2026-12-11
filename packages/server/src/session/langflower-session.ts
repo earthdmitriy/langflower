@@ -41,6 +41,11 @@ export class LangflowerSession {
 	readonly runtime = new RuntimeFacade({ log: true });
 	/** Feed permission.ask pause/resume for the internal tool loop. */
 	readonly permissionAsks = new PendingPermissionAsks();
+	/** Foreman command reviews for this run, keyed by the Foreman node id. */
+	readonly commandReviews = new Map<
+		string,
+		(command: string) => Promise<'allow' | 'deny'>
+	>();
 	/** Feed ask_user pause/resume for the internal tool loop. */
 	readonly askUserAsks = new PendingAskUserAsks();
 
@@ -101,6 +106,13 @@ export class LangflowerSession {
 	private workflowSessionAutosave: { markDirty(): void } | undefined;
 
 	constructor() {
+		this.permissionAsks.reviewCommand = (nodeId, command) => {
+			const review = this.commandReviews.get(nodeId);
+
+			return review === undefined
+				? Promise.resolve('deny')
+				: review(command);
+		};
 		this.subscriptions.add(
 			this.runtime.runner.status$.subscribe((status) => {
 				if (status !== 'running') {
@@ -120,6 +132,14 @@ export class LangflowerSession {
 				this.runnerStatus = status;
 			}),
 		);
+	}
+
+	/** The Foreman on `nodeId` reviews command text for this run. */
+	registerCommandReview(
+		nodeId: string,
+		review: (command: string) => Promise<'allow' | 'deny'>,
+	): void {
+		this.commandReviews.set(nodeId, review);
 	}
 
 	/** Replace what the next run holds (releases the previous one, if any). */

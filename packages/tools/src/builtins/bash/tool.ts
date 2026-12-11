@@ -10,12 +10,6 @@ const invoke = async (
 	ctx: HandlerContext,
 	args: Readonly<Record<string, unknown>>,
 ): Promise<string> => {
-	if (!ctx.bashEnabled) {
-		throw new Error(
-			'bash is disabled (default-deny). Enable bash on the project harness to run shell commands.',
-		);
-	}
-
 	const command = asString(args, 'command');
 
 	if (command === undefined || command.trim().length === 0) {

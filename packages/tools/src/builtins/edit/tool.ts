@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
-import { formatNotFound, resolveProjectPath } from '../../path-sandbox.js';
+import { formatNotFound, resolveWritablePath } from '../../path-sandbox.js';
 import { asString } from '../args.js';
-import { fenceOptions } from '../fence.js';
+import { writeFenceOptions } from '../fence.js';
 import type { BuiltinTool, HandlerContext } from '../types.js';
 
 const invoke = async (
@@ -26,10 +26,10 @@ const invoke = async (
 		throw new Error('edit «oldString» must not be empty.');
 	}
 
-	const absolute = resolveProjectPath(
+	const absolute = resolveWritablePath(
 		ctx.projectRoot,
 		userPath,
-		fenceOptions(ctx),
+		writeFenceOptions(ctx),
 	);
 	let content: string;
 

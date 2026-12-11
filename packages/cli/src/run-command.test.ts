@@ -51,6 +51,7 @@ describe('langflower run flags', () => {
 			failed: 1,
 			'needs-input': 2,
 			timeout: 3,
+			stalled: 1,
 			refused: 4,
 			stopped: 130,
 		});

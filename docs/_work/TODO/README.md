@@ -10,13 +10,13 @@ status: current
 Queued implementation plans. **Completed** plans live under
 [`docs/_archive/DONE/`](../../_archive/DONE/README.md).
 
-| Area                    | Location                                                            |
-| ----------------------- | ------------------------------------------------------------------- |
-| **Active epics**        | [TODO/EPICS](EPICS/README.md) (57 queued; **00–56** landed)         |
-| **Tasks**               | [TODO/TASKS](TASKS/README.md) (none queued)                         |
-| Epics 00–56 (landed)    | [DONE/EPICS](../../_archive/DONE/EPICS/README.md)                   |
-| LLM phases 1–6 (landed) | [DONE/LLM-NODES](../../_archive/DONE/LLM-NODES/llm-nodes-README.md) |
-| Canvas UI (landed)      | [DONE/UI](../../_archive/DONE/UI/README.md)                         |
+| Area                    | Location                                                               |
+| ----------------------- | ---------------------------------------------------------------------- |
+| **Active epics**        | [TODO/EPICS](EPICS/README.md) (numbered queue empty; **00–60** landed) |
+| **Tasks**               | [TODO/TASKS](TASKS/README.md) (3 queued)                               |
+| Epics 00–60 (landed)    | [DONE/EPICS](../../_archive/DONE/EPICS/README.md)                      |
+| LLM phases 1–6 (landed) | [DONE/LLM-NODES](../../_archive/DONE/LLM-NODES/llm-nodes-README.md)    |
+| Canvas UI (landed)      | [DONE/UI](../../_archive/DONE/UI/README.md)                            |
 
 ## Rules
 
@@ -46,8 +46,10 @@ Landed epics that match the first row: workflow sessions (49), global KV
 secrets (45), the Slint launcher (46), self-describing feed frames (47),
 declared node capabilities (48).
 
-Tasks that match the second row: none queued. A landed example was the
-empty-provider port text, which now points at Settings.
+Tasks that match the second row: the CLI-command landing split (a bash-denied
+builder may store a command, not launch it), harness shell/file-tool defects,
+and LLM usage records for compaction and cut-off streams. A landed example was
+the empty-provider port text, which now points at Settings.
 
 A code-regression Critical finding follows the same test. A new slice becomes
 an epic. One behavior on a shipped mechanism becomes a task.

@@ -28,6 +28,8 @@ import type {
 	RunnerPermissionAskPayload,
 } from '@langflower/shared/types/langflower-config.js';
 import type { WorkflowLoadedPayload } from '@langflower/shared/types/langflower-workflow.js';
+import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
+import type { DirectCaller } from '@langflower/tools/permission';
 import { Subscription } from 'rxjs';
 import { hasLangflowerProject } from '../bootstrap/project-bootstrap.service.js';
 import {
@@ -36,9 +38,11 @@ import {
 } from '../bridge/bind-llm-context.js';
 import { buildContextSeeds } from '../bridge/build-execution-context.js';
 import { getLiveWiredTools } from '../bridge/get-live-wired-tools.js';
+import { compileAndSwapPacks } from '../palette/compile-and-swap-packs.js';
 import { warmCustomPalette } from '../palette/warm-custom-palette.js';
 import { createServerContext, type ServerContext } from '../server-context.js';
 import { LangflowerSession } from '../session/langflower-session.js';
+import { applyEditorArrange } from '../workflow/apply-editor-mutation.js';
 import { activateWorkflowInSession } from '../workflow/activate-workflow-in-session.js';
 import { waitingReviewGates } from '../workflow-sessions/parked-recovery.js';
 import { createSessionRunStarter } from '../workflow-sessions/session-run-starter.js';
@@ -46,11 +50,44 @@ import { attachSessionRunRecorder } from '../workflow-sessions/session-run-recor
 import { selectWorkflowSession } from '../workflow-sessions/workflow-session-actions.js';
 import { isNonStreamingPortEvent } from '../workflow-sessions/workflow-session-run.js';
 import { WorkflowSessionStore } from '../workflow-sessions/workflow-session-store.js';
+import { directCallerOf } from '../workflow/edit/shell-command-gate.js';
+import { createWorkflowToolsRequest } from '../workflow-tools/tools-request.js';
+import type { WorkflowToolsSurface } from '../workflow-tools/tools-surface.js';
+import type { CallPermissionChannel } from './permission-channel.js';
 
 const CHAT_INPUT_TYPE = 'common-chat-input';
 const FINISH_TYPE = 'common-finish';
 const CHAT_INPUT_PORT_ID = 'message';
 const FINISH_VALUE_PORT_ID = 'value';
+const RESPONSE_PORT_ID = 'response';
+const TOOL_LOG_PORT_ID = 'toolLog';
+
+/** A workflow-call node gives a stalled child back after three minutes. */
+const WORKFLOW_CALL_STALL_MS = 180_000;
+
+const isDoneToolLog = (value: unknown): boolean =>
+	typeof value === 'object' &&
+	value !== null &&
+	'status' in value &&
+	(value as { readonly status: unknown }).status === 'done';
+
+/** A step the stall streak treats as real work, not a recovery retry. */
+const isUsefulCallProgress = (
+	event: Parameters<typeof isPortValueTelemetry>[0],
+	finishLabels: ReadonlyMap<string, string>,
+): boolean => {
+	if (!isPortValueTelemetry(event) || event[0] !== 'out') {
+		return false;
+	}
+	const port = String(event[2]);
+	if (port === RESPONSE_PORT_ID) {
+		return true;
+	}
+	if (port === TOOL_LOG_PORT_ID) {
+		return isDoneToolLog(event[3].value);
+	}
+	return port === FINISH_VALUE_PORT_ID && finishLabels.has(String(event[1]));
+};
 
 /** What `ask_user` hears in a run that has no person to ask. */
 export const NO_PERSON_ANSWER =
@@ -74,8 +111,42 @@ export type WorkflowCallRequest = {
 	readonly keepSession: boolean;
 	/** Tools whose permission `ask` is allowed; every other ask is denied. */
 	readonly allowTools: readonly string[];
+	/**
+	 * Ignored. The called workflow's own Langflower Tools wire is the bus.
+	 * A parent does not copy its wire onto the child.
+	 */
+	readonly langflowerTools?: boolean;
+	/** Direct caller. A deny policy refuses the call. */
+	readonly caller?: DirectCaller;
+	/**
+	 * Reviews a command for a Foreman that lives on the caller, not in this
+	 * called workflow.
+	 */
+	readonly reviewCommand?: (
+		nodeId: string,
+		command: string,
+	) => Promise<'allow' | 'deny'>;
+	/**
+	 * Ask the person at the caller's composer for a permission `ask` inside.
+	 * Only a run started from the editor has one; without it an ask is denied,
+	 * as before.
+	 */
+	readonly permissionChannel?: CallPermissionChannel;
+	/**
+	 * A called workflow compiled packs: its own session swapped already, the
+	 * outer one has to follow, or the canvas shows stale custom nodes.
+	 */
+	readonly refreshAfterInnerCompile?: (
+		palette: CustomPaletteSnapshotPayload,
+	) => void;
 	/** `Infinity` for no limit (a workflow-call node). */
 	readonly timeoutMs: number;
+	/**
+	 * Give the caller back the run when it goes silent this long, or when a
+	 * recovery-retry streak lasts this long with no completed tool, response,
+	 * or Finish. Unset: no stall watchdog (`langflower run` keeps `--timeout`).
+	 */
+	readonly stallMs?: number;
 	/** How long the run must be silent before a waiting gate counts. */
 	readonly quietMs?: number;
 	/**
@@ -242,6 +313,44 @@ const replyPayload = (
 };
 
 /**
+ * The Langflower Tools surface of a CALLED workflow's run. Two rules hold it
+ * apart from the caller's editor: the open document is written to the called
+ * workflow's own file (nobody is at its canvas), and no `editor.*` frame is
+ * ever emitted — the caller's canvas belongs to the caller. Compiling swaps
+ * the packs of this inner session. `activate_workflow` is refused: an outer
+ * editor would have to switch, and this run's caller is the thing it would
+ * stop.
+ */
+const innerToolsSurface = (
+	session: LangflowerSession,
+	context: ServerContext,
+	channel: CallPermissionChannel | undefined,
+	onCompiled: ((palette: CustomPaletteSnapshotPayload) => void) | undefined,
+): WorkflowToolsSurface => ({
+	openTarget: 'file',
+	compilePacks: async (force) => {
+		const { snapshot } = await compileAndSwapPacks(session, context, {
+			force,
+		});
+		// The caller's canvas keeps its own custom instances: re-swap them
+		// from the same snapshot, without compiling again.
+		onCompiled?.(snapshot);
+		return snapshot;
+	},
+	arrangeCanvas: () =>
+		Promise.resolve(applyEditorArrange(session, context.resolveDefinition)),
+	// No canvas watches this run, so nothing to broadcast.
+	openChanged: () => undefined,
+	catalogChanged: () => Promise.resolve(),
+	emitPermissionAsk: (ask) => {
+		channel?.emitAsk(ask);
+	},
+	emitPermissionAccepted: (reply) => {
+		channel?.emitAccepted(reply);
+	},
+});
+
+/**
  * Run one workflow headless in this process and wait for it: the task goes
  * into its Chat Input, and the first Finish value is the result. A run that
  * goes quiet at a review gate returns `needs-input` with the gates; with a
@@ -268,6 +377,12 @@ export const callWorkflow = async (
 		return refused(plan.message);
 	}
 
+	if (request.caller?.policy === 'deny') {
+		return refused(
+			'Your bash permission is deny, so this call is refused.',
+		);
+	}
+
 	if (context.customPaletteService.getSnapshot().status === 'not_compiled') {
 		await warmCustomPalette(context, process.stderr);
 	}
@@ -279,6 +394,18 @@ export const callWorkflow = async (
 	}
 
 	const session = new LangflowerSession();
+	const parentReview = request.reviewCommand;
+	session.permissionAsks.reviewCommand = (nodeId, command) => {
+		const local = session.commandReviews.get(nodeId);
+
+		if (local !== undefined) {
+			return local(command);
+		}
+
+		return parentReview !== undefined
+			? parentReview(nodeId, command)
+			: Promise.resolve('deny');
+	};
 	const store = new WorkflowSessionStore(context.projectDir);
 	const recorder = attachSessionRunRecorder({
 		session,
@@ -286,8 +413,12 @@ export const callWorkflow = async (
 		resolveDefinition: context.resolveDefinition,
 	});
 	const subscription = new Subscription();
+	const unsubscribePermissions = request.permissionChannel?.relay.subscribe(
+		(reply) => session.permissionAsks.reply(reply),
+	);
 	const close = async (): Promise<void> => {
 		subscription.unsubscribe();
+		unsubscribePermissions?.();
 		await recorder.close();
 		session.dispose();
 	};
@@ -359,11 +490,22 @@ export const callWorkflow = async (
 	// can give either in a call, so it ends the call. A Foreman's pause does
 	// not: the Foreman lets the agent go on.
 	let suspended: string | undefined;
+	let stallReason: string | undefined;
+	let retryStreakStartedAt: number | undefined;
+	let requestStall: (reason: string) => void = () => undefined;
 	let lastEventAt = Date.now();
 	let settle: (() => void) | undefined;
 	const settled = new Promise<void>((resolve) => {
 		settle = resolve;
 	});
+
+	const noteStall = (reason: string): void => {
+		if (stallReason !== undefined) {
+			return;
+		}
+		stallReason = reason;
+		requestStall(reason);
+	};
 
 	subscription.add(
 		session.runtime.runner.nodeState$.subscribe((event) => {
@@ -396,15 +538,37 @@ export const callWorkflow = async (
 					value: event[3].value,
 				};
 			}
+			if (isUsefulCallProgress(event, finishLabels)) {
+				retryStreakStartedAt = undefined;
+			}
 			if (
-				suspended === undefined &&
 				isPortValueTelemetry(event) &&
 				event[0] === 'out' &&
-				isLlmRecoveryNotice(event[3].value) &&
-				event[3].value.code === 'suspended' &&
-				event[3].value.pausedBy === undefined
+				String(event[2]) === 'recovery' &&
+				isLlmRecoveryNotice(event[3].value)
 			) {
-				suspended = `${String(event[1])}: ${event[3].value.text}`;
+				const notice = event[3].value;
+				const line = `${String(event[1])}: ${notice.text}`;
+				progressLine(line);
+				if (
+					suspended === undefined &&
+					notice.code === 'suspended' &&
+					notice.pausedBy === undefined
+				) {
+					suspended = line;
+				}
+				if (
+					notice.code === 'retry' &&
+					request.stallMs !== undefined &&
+					notice.pausedBy === undefined
+				) {
+					const now = Date.now();
+					if (retryStreakStartedAt === undefined) {
+						retryStreakStartedAt = now;
+					} else if (now - retryStreakStartedAt >= request.stallMs) {
+						noteStall(line);
+					}
+				}
 			}
 			if (firstError === undefined && isPortErrorTelemetry(event)) {
 				firstError = `${String(event[1])}.${event[2]}: ${errorText(event[3].error)}`;
@@ -416,6 +580,24 @@ export const callWorkflow = async (
 	);
 
 	const emitPermissionAsk = (payload: RunnerPermissionAskPayload): void => {
+		if (payload.answerer?.kind === 'foreman') {
+			progressLine(
+				`ask: ${payload.toolId} — ${payload.summary} (Foreman ${payload.answerer.nodeId})`,
+			);
+			request.permissionChannel?.emitAsk(payload);
+			return;
+		}
+
+		// With a caller's composer to ask (a run started from the editor), the
+		// person decides, exactly as for the caller's own agents.
+		if (request.permissionChannel !== undefined) {
+			progressLine(
+				`ask: ${payload.toolId} — ${payload.summary} (waits for the person)`,
+			);
+			request.permissionChannel.emitAsk(payload);
+			return;
+		}
+
 		const decision = request.allowTools.includes(payload.toolId)
 			? 'allow'
 			: 'deny';
@@ -454,6 +636,18 @@ export const callWorkflow = async (
 		});
 	};
 	const lastPacks = new Map<string, unknown>();
+	// The called workflow's own Langflower Tools wire is the bus. It edits
+	// the called workflow and its file, never the caller's canvas.
+	const requestLangflowerBus = createWorkflowToolsRequest({
+		session,
+		context,
+		surface: innerToolsSurface(
+			session,
+			context,
+			request.permissionChannel,
+			request.refreshAfterInnerCompile,
+		),
+	});
 	const starter = createSessionRunStarter({
 		session,
 		context,
@@ -470,20 +664,43 @@ export const callWorkflow = async (
 				emitAskUserAsk,
 				() => undefined,
 				{
-					requestLangflowerBus: () =>
-						Promise.reject(
-							new Error(
-								'Langflower tools are not available in a headless workflow call.',
-							),
-						),
+					requestLangflowerBus,
+					...(request.caller !== undefined
+						? { launchCaller: request.caller }
+						: {}),
 					getLiveWiredTools: (agentNodeId) =>
 						getLiveWiredTools(session, agentNodeId, lastPacks),
 					readSessionUpload: readBoundSessionUpload(session, store),
 					stageSessionUpload: stageBoundSessionUpload(session, store),
-					callWorkflow: workflowCallCapability(context, [
-						...(request.chain ?? []),
-						request.workflowId,
-					]),
+					// A nested call carries the ask route up to the outer composer.
+					callWorkflow: workflowCallCapability(
+						context,
+						[...(request.chain ?? []), request.workflowId],
+						request.permissionChannel,
+						request.refreshAfterInnerCompile,
+						{
+							callerFrom: (nodeId) =>
+								directCallerOf(
+									{
+										session,
+										langflowerConfigService:
+											context.langflowerConfigService,
+										emitPermissionAsk,
+										emitPermissionAccepted: () => undefined,
+									},
+									nodeId,
+								),
+							reviewCommand: async (nodeId, command) => {
+								const decision =
+									await session.permissionAsks.reviewCommand?.(
+										nodeId,
+										command,
+									);
+
+								return decision === 'allow' ? 'allow' : 'deny';
+							},
+						},
+					),
 				},
 			),
 	});
@@ -533,6 +750,7 @@ export const callWorkflow = async (
 		| 'needs-input'
 		| 'blocked'
 		| 'suspended'
+		| 'stalled'
 		| 'timeout'
 		| 'stopped';
 
@@ -568,6 +786,12 @@ export const callWorkflow = async (
 			void settled.then(() => {
 				resolve('done');
 			});
+			requestStall = () => {
+				resolve('stalled');
+			};
+			if (stallReason !== undefined) {
+				resolve('stalled');
+			}
 			abort.listener = () => {
 				resolve('stopped');
 			};
@@ -578,6 +802,15 @@ export const callWorkflow = async (
 			timer = setInterval(() => {
 				if (elapsed() >= request.timeoutMs) {
 					resolve('timeout');
+					return;
+				}
+				if (
+					request.stallMs !== undefined &&
+					Date.now() - lastEventAt >= request.stallMs
+				) {
+					noteStall('No progress from the called workflow.');
+					progressLine('No progress from the called workflow.');
+					resolve('stalled');
 					return;
 				}
 				if (Date.now() - lastEventAt < quietMs) {
@@ -679,6 +912,13 @@ export const callWorkflow = async (
 				...shared,
 			};
 		}
+		if (ended === 'stalled') {
+			return {
+				status: 'stalled',
+				result: stallReason ?? 'The called workflow made no progress.',
+				...shared,
+			};
+		}
 		return {
 			status: 'failed',
 			result:
@@ -762,19 +1002,53 @@ export const callWorkflow = async (
  * `ask_user` goes to the caller when it holds the call (`onHold`), else it
  * is answered for the agent.
  */
+export type WorkflowCallHost = {
+	readonly callerFrom?: (nodeId: string) => Promise<DirectCaller | undefined>;
+	readonly reviewCommand?: (
+		nodeId: string,
+		command: string,
+	) => Promise<'allow' | 'deny'>;
+};
+
 export const workflowCallCapability =
 	(
 		context: ServerContext,
 		chain: readonly string[],
+		channel?: CallPermissionChannel,
+		refreshAfterInnerCompile?: (
+			palette: CustomPaletteSnapshotPayload,
+		) => void,
+		host?: WorkflowCallHost,
 	): CapabilityWorkflowCall =>
-	(call) =>
-		callWorkflow(context, {
+	async (call) => {
+		const caller =
+			call.callerNodeId !== undefined && host?.callerFrom !== undefined
+				? await host.callerFrom(call.callerNodeId)
+				: undefined;
+
+		return callWorkflow(context, {
 			workflowId: call.workflowId,
 			input: { kind: 'task', text: call.task },
 			keepSession: call.keepSession,
 			allowTools: [],
+			...(channel === undefined
+				? {}
+				: {
+						permissionChannel: channel,
+						...(refreshAfterInnerCompile !== undefined
+							? { refreshAfterInnerCompile }
+							: {}),
+					}),
 			timeoutMs: Infinity,
+			stallMs: WORKFLOW_CALL_STALL_MS,
+			...(call.onProgress !== undefined
+				? { onProgress: call.onProgress }
+				: {}),
 			chain,
+			...(caller !== undefined ? { caller } : {}),
+			...(host?.reviewCommand !== undefined
+				? { reviewCommand: host.reviewCommand }
+				: {}),
 			...(call.signal !== undefined ? { signal: call.signal } : {}),
 			...(call.onStarted !== undefined
 				? { onStarted: call.onStarted }
@@ -782,6 +1056,7 @@ export const workflowCallCapability =
 			...(call.onHold !== undefined ? { onHold: call.onHold } : {}),
 			approveGates: true,
 		});
+	};
 
 /** `langflower run`: a fresh context for the project, then one call. */
 export const runWorkflowCall = async (

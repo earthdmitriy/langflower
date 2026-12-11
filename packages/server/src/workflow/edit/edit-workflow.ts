@@ -33,6 +33,12 @@ export type WorkflowToolDeps = {
 	readonly session: LangflowerSession;
 	readonly workflowService: WorkflowService;
 	readonly resolveDefinition: ResolveNodeDefinition;
+	/**
+	 * Where `workflow: "current"` edits land. Omitted (the editor) leaves the
+	 * open document unsaved for the user. `file` (a called workflow, whose run
+	 * has no person at the canvas) saves the open workflow's file at once.
+	 */
+	readonly openTarget?: 'canvas' | 'file';
 };
 
 /** Editing also holds wires into a shell command to the agent's `bash` permission. */
@@ -265,6 +271,10 @@ const changesLayout = (edits: readonly PlannedEdit[]): boolean =>
  * Composer: check the batch shape → find the workflow → check every edit on a
  * scratch copy → apply all of them (file or open workflow) → arrange when
  * nodes came or went. Nothing changes unless every edit passes.
+ *
+ * The open workflow goes through the canvas path (live edit during a run). A
+ * called workflow's run has no person to press Save, so with `openTarget:
+ * 'file'` the same edit is also written to the workflow file at once.
  */
 export const editWorkflow = async (
 	deps: EditWorkflowDeps,
@@ -378,6 +388,41 @@ export const editWorkflow = async (
 
 	if (changesLayout(plan.edits)) {
 		applyEditorArrange(deps.session, deps.resolveDefinition);
+	}
+
+	// A called workflow (or any run with no person at the canvas): the open
+	// document is this run's own graph, so write it to its file at once.
+	if (deps.openTarget === 'file') {
+		const active = deps.session.activeWorkflow;
+		const saved =
+			active === null
+				? { ok: false as const, message: 'No open workflow.' }
+				: await deps.workflowService.save({
+						...active,
+						metadata: {
+							...active.metadata,
+							updatedAt: new Date().toISOString(),
+						},
+					});
+
+		return saved.ok
+			? {
+					ok: true,
+					openChanged: true,
+					fileChanged: true,
+					text: [
+						`Changed "${name}"${target === 'running' ? ' during its run' : ''} and saved its file (no one is at the canvas to save it).`,
+						...lines,
+						...newIdsLine(plan.edits),
+						...(caller === undefined || toolsBefore === undefined
+							? []
+							: ownToolsLines(
+									toolsBefore,
+									wiredToolIds(deps.session, caller),
+								)),
+					].join('\n'),
+				}
+			: failed(`Nothing changed. ${saved.message}`);
 	}
 
 	return {

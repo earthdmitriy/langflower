@@ -72,7 +72,11 @@ with text for the agent, prefixed `{ ok: false }` on failure.
   labels, input values and settings change now; the node is not rebuilt. An
   input is connected to the new value; changed settings reach the node as a
   new run context, which it uses from its next step (an agent on its next
-  turn, keeping its conversation).
+  turn, keeping its conversation). Setting `rolePreset` or `toolPermissions`
+  is a permission-table edit. When bash is not allow for every command, that
+  call is refused: the refusal names those settings, and nothing else in the
+  call is applied. Other settings and inputs go in a separate `edit_node`
+  that omits them.
 
 `try_node({ nodeType, inputs?, settings?, timeoutSeconds? })` (`node.try`) runs
 one compiled **custom** node once, off the canvas and beside any run. The server

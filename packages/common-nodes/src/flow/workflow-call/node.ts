@@ -27,12 +27,32 @@ const DEFAULT_NAME = 'Workflow call';
 const NO_WORKFLOW_TEXT = 'Error: Workflow call has no workflowId set.';
 const EMPTY_TASK_TEXT =
 	'Error: Workflow call needs a task, or a call to continue with a reply.';
+const CALL_RESTART_SENTENCE =
+	'The call was stopped. Call again with a new task to start a fresh session; this session is not resumed.';
+const withoutSteerPause = (text: string): string =>
+	text
+		.replace(
+			/(?:Retry budget exhausted; )?paused for Steer or Resume\.?/gi,
+			'',
+		)
+		.replace(/\s{2,}/g, ' ')
+		.replace(/\s+\./g, '.')
+		.trim();
+
+const isSteerPause = (text: string): boolean =>
+	/paused for Steer or Resume/i.test(text);
 
 /** What one call needs from the node's settings. */
 type CallTarget = {
 	readonly workflowId: string;
 	readonly keepSession: boolean;
 	readonly callWorkflow: CapabilityWorkflowCall;
+	/** The agent that invoked a tool-face call. A wire has none. */
+	readonly callerNodeId?: string;
+	/**
+	 * Unused. The called workflow's own wire is its Langflower Tools bus.
+	 */
+	readonly langflowerTools: boolean;
 };
 
 /** How a wire call ended: an outcome, or why it never started. */
@@ -117,6 +137,10 @@ const workflowCallToolText = (
 	];
 	const withNotes = (text: string): string =>
 		notes.length === 0 ? text : `${text}\n\n${notes.join('\n')}`;
+	const stopped = (kind: 'failed' | 'stalled', reason: string): string => {
+		const detail = reason.endsWith('.') ? reason : `${reason}.`;
+		return `Error: workflow ${workflowId} ${kind}: ${detail} ${CALL_RESTART_SENTENCE}`;
+	};
 
 	switch (outcome.status) {
 		case 'finished':
@@ -129,7 +153,15 @@ const workflowCallToolText = (
 			return `Error: workflow ${workflowId} was stopped before it finished.`;
 		case 'refused':
 			return `Error: ${outcome.result}`;
+		case 'stalled':
+			return stopped('stalled', outcome.result);
 		case 'failed':
+			if (isSteerPause(outcome.result)) {
+				return stopped('failed', withoutSteerPause(outcome.result));
+			}
+			return withNotes(
+				`Error: workflow ${workflowId} failed: ${outcome.result}`,
+			);
 		case 'timeout':
 			return withNotes(
 				`Error: workflow ${workflowId} failed: ${outcome.result}`,
@@ -175,7 +207,7 @@ export const workflowCallNode = defineReactiveNode({
 	description: `
 Call another saved workflow. Wire **tool** into an agent's **tools**, or send a **task** on the wire. The task goes into the workflow's Chat Input; its first Finish value is returned (**result**). Review gates inside are approved automatically. Through **tool**, the calling agent answers an ask_user inside.
 `.trim(),
-	requires: ['workflowCall'] as const,
+	requires: ['workflowCall', 'liveTools'] as const,
 	// Own work-log card: the first frame closes the caller's visit.
 	feedVisitBoundary: true,
 	uiSchema: [] as const,
@@ -266,11 +298,17 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 					workflowId: target.workflowId,
 					task: taskText,
 					keepSession: target.keepSession,
+					...(target.callerNodeId !== undefined
+						? { callerNodeId: target.callerNodeId }
+						: {}),
 					signal,
 					onStarted: (started) => {
 						lines$.next(
 							`${target.workflowId}: started${started.sessionLabel !== undefined ? ` · session ${started.sessionLabel}` : ''}`,
 						);
+					},
+					onProgress: (line) => {
+						lines$.next(line);
 					},
 					...(onHold !== undefined ? { onHold } : {}),
 				});
@@ -375,6 +413,7 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 					}
 
 					let heldCall: HeldWorkflowCall | undefined;
+					const callerNodeId = toolCtx.nodeId ?? ec.nodeId;
 					return enqueue(
 						target,
 						controller,
@@ -383,6 +422,10 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 								workflowId: target,
 								keepSession: keepSessionValue,
 								callWorkflow: ec.callWorkflow,
+								langflowerTools: false,
+								...(callerNodeId !== undefined
+									? { callerNodeId }
+									: {}),
 							},
 							taskText,
 							(call) => {
@@ -459,6 +502,8 @@ Call another saved workflow. Wire **tool** into an agent's **tools**, or send a 
 				workflowId: workflowIdValue.trim(),
 				keepSession: keepSessionValue,
 				callWorkflow: ec.callWorkflow,
+				// A wire has no calling agent, so nothing consents for it.
+				langflowerTools: false,
 			}),
 		).pipeValue(
 			switchMap((target) =>

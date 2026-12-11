@@ -649,6 +649,16 @@ export class LfComposerShellComponent {
 
 	permissionAskMeta(ask: RunnerPermissionAskPayload): string {
 		const base = `${this.execution.nodeLabel(ask.nodeId)} · ${ask.toolId}`;
-		return ask.detail.length > 0 ? `${base} · ${ask.detail}` : base;
+		const detail = ask.detail.length > 0 ? `${base} · ${ask.detail}` : base;
+		const pattern =
+			ask.pattern !== undefined && ask.pattern.length > 0
+				? ` · ${ask.rule ?? 'bash'} «${ask.pattern}»`
+				: '';
+		const who =
+			ask.answerer?.kind === 'foreman'
+				? ` · Foreman ${ask.answerer.nodeId}`
+				: ' · person';
+
+		return `${detail}${pattern}${who}`;
 	}
 }

@@ -205,10 +205,14 @@ prelude when a non-blank turn input arrives. It does not clear the work log.
 Sub-Agent does not use the cycle, has no hook, and has no reset switch.
 In-memory closures on any other node still survive `done` until rematerialize.
 
-Init input changes recreate the session (never ignored). For openai/fake,
-`startWith('')` primes turn 0 on the feedback turn stream only — never on
-`tools` / other init peers. Critique/Review do **not** empty-prime:
-the first non-empty `packet` / `result` is turn 0.
+A new opening request (`userPrompt`, or a new run) recreates the session.
+For openai/fake, `startWith('')` primes that opening turn on the feedback
+stream only — never on `tools` / other init peers. A later emission of the
+same opening request in the same run (a tool handle refreshing, a system
+prompt edit, live settings) keeps the history and starts no turn; the agent
+waits for `feedback`. Critique/Review do **not** empty-prime: the first
+non-empty `packet` / `result` is turn 0, and a same-run rebuild of the same
+task still waits for the next `packet` / `result`.
 
 Each turn uses one `runLlmLoop` `expand` machine shared by OpenAI, scripted
 Fake, Sub-Agent, Review, and Critique. Policy changes only semantic completion:
@@ -318,7 +322,9 @@ runs tools or commits a partial assistant/tool round; when compaction is enabled
 (`contextSize > 0`) a retry may force-compact history first. **Structural
 compaction / history protocol failures** (`Cannot compact history:…`) are
 recoverable but skip transient retries — one diagnostic, then the same
-Steer/Resume await. Authentication and configuration failures stay on the real
+Steer/Resume await. Output truncation whose compaction then fails with that
+message is the same dead end: one `suspended` notice and no further
+generation. Authentication and configuration failures stay on the real
 error lane. Path-choice forced-tool protocol failure after max iterations
 remains fail-closed. Partial reasoning/draft remains feed telemetry but is not
 committed to history.

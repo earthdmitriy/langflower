@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,11 +27,30 @@ type Sample = { readonly name: string; readonly graph: WorkflowPersistedGraph };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
-const loadSamples = (): readonly Sample[] =>
-	WORKFLOW_DIRS.flatMap((dir) => {
+const trackedWorkflows = (): ReadonlySet<string> => {
+	const listed = execFileSync('git', ['ls-files', '--', ...WORKFLOW_DIRS], {
+		cwd: ROOT,
+		encoding: 'utf8',
+	});
+	return new Set(
+		listed
+			.split(/\r?\n/)
+			.map((line) => line.trim().replaceAll('\\', '/'))
+			.filter((line) => line.endsWith('.json')),
+	);
+};
+
+const loadSamples = (): readonly Sample[] => {
+	const tracked = trackedWorkflows();
+	return WORKFLOW_DIRS.flatMap((dir) => {
 		const absolute = path.join(ROOT, dir);
 		return readdirSync(absolute)
-			.filter((file) => file.endsWith('.json'))
+			.filter(
+				(file) =>
+					file.endsWith('.json') &&
+					!file.startsWith('probe-') &&
+					tracked.has(`${dir}/${file}`),
+			)
 			.flatMap((file): readonly Sample[] => {
 				const parsed: unknown = JSON.parse(
 					readFileSync(path.join(absolute, file), 'utf8'),
@@ -47,6 +67,7 @@ const loadSamples = (): readonly Sample[] =>
 				];
 			});
 	});
+};
 
 const catalogFor = (graph: WorkflowPersistedGraph): ArrangeCatalog =>
 	new Map(
@@ -116,6 +137,7 @@ describe('arrangeWorkflow on shipped workflows', () => {
 			);
 			expect(
 				result.ok && result.report.movedNodeIds.length,
+				sample.name,
 			).toBeGreaterThan(0);
 		}
 	});

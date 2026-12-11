@@ -17,6 +17,7 @@ import {
 	agentParent,
 	agentReviewFinish,
 	agentToFinish,
+	retryingAgent,
 	slowChild,
 	wireParent,
 } from './helpers/scenarios/workflow-call.js';
@@ -114,6 +115,41 @@ describe('workflow call (headless engine behind `langflower run`)', () => {
 				scenarioMetadata('call-no-finish'),
 				[chatInputNode('goal', { x: 0, y: 0 })],
 				[],
+			),
+		);
+		const glitch = { error: 'opaque glitch' };
+		const recovery = { retryBaseDelayMs: 1, maxTransientRetries: 12 };
+		await writeWorkflowDocument(projectDir, slowChild());
+		await writeWorkflowDocument(
+			projectDir,
+			retryingAgent(
+				'call-retry-streak',
+				Array.from({ length: 9 }, () => glitch),
+				recovery,
+			),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			retryingAgent(
+				'call-retry-tool',
+				[
+					// Three failures stay inside the stall window. The read
+					// must clear the streak: two more failures after it would
+					// otherwise be the notice that crosses stallMs.
+					...Array.from({ length: 3 }, () => glitch),
+					{
+						toolCalls: [
+							{
+								name: 'read',
+								arguments: { path: 'README.md' },
+							},
+						],
+					},
+					...Array.from({ length: 2 }, () => glitch),
+					{ text: 'recovered after tool' },
+				],
+				recovery,
+				{ read: 'allow' },
 			),
 		);
 	});
@@ -222,6 +258,31 @@ describe('workflow call (headless engine behind `langflower run`)', () => {
 		expect(Date.now() - startedAt).toBeLessThan(10_000);
 	}, 30_000);
 
+	it('stalls a silent child instead of waiting out its work', async () => {
+		const startedAt = Date.now();
+		const outcome = await call('slow-child', { stallMs: 300 });
+
+		expect(outcome.status).toBe('stalled');
+		expect(outcome.result).toBe('No progress from the called workflow.');
+		expect(Date.now() - startedAt).toBeLessThan(2_000);
+	}, 15_000);
+
+	it('stalls a retry streak that outlasts the window with no tool or answer', async () => {
+		const outcome = await call('call-retry-streak', { stallMs: 50 });
+
+		expect(outcome.status).toBe('stalled');
+		expect(outcome.result).toMatch(/opaque glitch/);
+		expect(outcome.result).not.toMatch(/No progress/);
+		expect(outcome.result).not.toMatch(/Paused for Steer/);
+	}, 15_000);
+
+	it('keeps going when a completed tool resets the retry streak', async () => {
+		const outcome = await call('call-retry-tool', { stallMs: 50 });
+
+		expect(outcome.status).toBe('finished');
+		expect(outcome.result).toBe('recovered after tool');
+	}, 15_000);
+
 	it('refuses an unknown workflow, a workflow with no Finish, and a reply without a session', async () => {
 		const unknown = await call('nope');
 		expect(unknown.status).toBe('refused');
@@ -304,6 +365,16 @@ describe('workflow call node (tool face)', () => {
 		await writeWorkflowDocument(projectDir, agentReviewFinish());
 		await writeWorkflowDocument(projectDir, slowChild());
 		await writeWorkflowDocument(projectDir, agentParent('parent', 'child'));
+		await writeWorkflowDocument(
+			projectDir,
+			agentToFinish('call-suspend', [
+				{ error: 'Cannot compact history: scripted failure' },
+			]),
+		);
+		await writeWorkflowDocument(
+			projectDir,
+			agentParent('suspend-parent', 'call-suspend'),
+		);
 		await writeWorkflowDocument(projectDir, agentParent('self', 'self'));
 		await writeWorkflowDocument(
 			projectDir,
@@ -340,6 +411,19 @@ describe('workflow call node (tool face)', () => {
 	afterAll(async () => {
 		await removeTempProject(projectDir);
 	});
+
+	it('tells the parent to start a fresh task when the child pauses for Steer', async () => {
+		const outcome = await call('suspend-parent');
+
+		expect(outcome.status).toBe('finished');
+		const [text] = await toolResults(
+			'suspend-parent',
+			String(outcome.sessionLabel),
+		);
+		expect(text).toMatch(/Cannot compact history: scripted failure/);
+		expect(text).toMatch(/Call again with a new task/);
+		expect(text).not.toMatch(/paused for Steer/i);
+	}, 30_000);
 
 	it('returns the called workflow’s Finish value and keeps its session', async () => {
 		const outcome = await call('parent');

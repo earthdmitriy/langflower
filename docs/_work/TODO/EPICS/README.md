@@ -7,28 +7,29 @@ status: current
 
 # Epics — use-case readiness queue (active)
 
-**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–58** are
+**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–60** are
 archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md).
 The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
 and it is added to Order.
-Unscheduled: [Workflow builder](workflow-builder.md) (next; builds on
-landed 58 — Live edit (`docs/_archive/DONE/EPICS/58-live-edit.md`);
-research first),
+Unscheduled:
 [External harness CLI](external-harness-cli.md),
 [Eval kit](eval-kit.md),
 [Multi-agent patterns](multiagent-patterns.md) with its Tier B epics:
 [Dynamic agent swarm](dynamic-agent-swarm.md) (outcomes in
 [Swarm outcomes](swarm-outcomes.md)),
 [Dynamic pipelines](dynamic-pipelines.md). Epics 51 (multimodal), 52 (loop
-handle), 53 (context handover), 54 (Foreman), 55 (runtime live rewiring) and
-56 (LLM usage port) landed — see
+handle), 53 (context handover), 54 (Foreman), 55 (runtime live rewiring),
+56 (LLM usage port), 59 (permission model), and 60 (workflow builder)
+landed — see
 [51](../../../_archive/DONE/EPICS/51-multimodal.md),
 [52](../../../_archive/DONE/EPICS/52-loop-handle.md),
 [53](../../../_archive/DONE/EPICS/53-context-handover.md),
 [54](../../../_archive/DONE/EPICS/54-foreman.md),
-[55](../../../_archive/DONE/EPICS/55-runtime-live-rewiring.md) and
-[56](../../../_archive/DONE/EPICS/56-llm-usage-port.md).
+[55](../../../_archive/DONE/EPICS/55-runtime-live-rewiring.md),
+[56](../../../_archive/DONE/EPICS/56-llm-usage-port.md),
+[59](../../../_archive/DONE/EPICS/59-permission-model.md), and
+[60](../../../_archive/DONE/EPICS/60-workflow-builder.md).
 A file belongs here only when it meets
 [Epic or task](../README.md#epic-or-task): a new mechanism, package
 boundary, or protocol. One behavior on a shipped mechanism is a
@@ -88,6 +89,8 @@ Do **not** re-open epic 15.
 | 55  | [55-runtime-live-rewiring.md](../../../_archive/DONE/EPICS/55-runtime-live-rewiring.md)           | **Landed** — runner adds nodes and wires to an active run                  |
 | 56  | [56-llm-usage-port.md](../../../_archive/DONE/EPICS/56-llm-usage-port.md)                         | **Landed** — LLM `usage` port, consumption logged in the session           |
 | 57  | [57-workflow-call.md](../../../_archive/DONE/EPICS/57-workflow-call.md)                           | **Landed** — `langflower run`, Workflow call node (tool and wire face)     |
+| 59  | [59-permission-model.md](../../../_archive/DONE/EPICS/59-permission-model.md)                     | **Landed** — one `decide`; storing a CLI command is authoring              |
+| 60  | [60-workflow-builder.md](../../../_archive/DONE/EPICS/60-workflow-builder.md)                     | **Landed** — starter builds from a vague brief; mistakes are the gate      |
 
 Active queue: empty; the next epic comes from the unscheduled files above. Small tails live in
 [TASKS](../TASKS/README.md), not here. Pack-visible host `chat` / `embed` stays

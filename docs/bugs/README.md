@@ -17,28 +17,8 @@ or immediately after repro if the fix is deferred.
 **Retrospective:** skim this file for repeated _design flaw signals_ (same theme across
 entries) before large refactors or new ADRs.
 
----
-
-## Entry template
-
-Copy for each new bug. The field list also lives in
+New files use the bug template in
 [docs/guides/writing-docs.md](../guides/writing-docs.md).
-
-```markdown
-### BUG-YYYY-MM-DD — short title
-
-| Field                  | Value                                                       |
-| ---------------------- | ----------------------------------------------------------- |
-| **Date**               | YYYY-MM-DD                                                  |
-| **Area**               | execution · ui · server · shared · canvas · ws · hitl · …   |
-| **Status**             | fixed · open · wontfix                                      |
-| **Symptom**            | What the user saw                                           |
-| **Repro**              | Minimal steps                                               |
-| **Root cause**         | Technical why                                               |
-| **Fix**                | Files / behaviour change (PR or commit ref if available)    |
-| **Design flaw signal** | What the architecture got wrong; candidate ADR or principle |
-| **Regression test**    | Test path, or `none` + reason                               |
-```
 
 ## Logged bugs
 
@@ -177,6 +157,8 @@ Copy for each new bug. The field list also lives in
 | 2026-12-09 | [the session of a workflow without a v...](BUG-2026-12-09a-session-of-viewportless-workflow-unreadable.md)                 | server       | boundary-parsing                 | yes      |
 | 2026-12-09 | [a blank Chat Loop reply leaves the ag...](BUG-2026-12-09b-chat-loop-blank-reply-deadlock.md)                              | common-nodes | lifecycle                        | yes      |
 | 2026-12-09 | [a gate's Skip, once pressed, skipped...](BUG-2026-12-09c-gate-skip-sticks.md)                                             | server       | lifecycle                        | yes      |
+| 2026-12-11 | [Agent starts again after its answer](BUG-2026-12-11-agent-restarts-after-answer.md)                                       | common-nodes | lifecycle                        | yes      |
+| 2026-12-11 | [Workflow call retries a truncation it...](BUG-2026-12-11b-workflow-call-length-retry.md)                                  | common-nodes | recovery                         | yes      |
 
 ## By flaw
 
@@ -678,6 +660,11 @@ Copy for each new bug. The field list also lives in
 - 2026-12-09 Unlock live edit left node settings l...
 - 2026-12-09 a blank Chat Loop reply leaves the ag...
 - 2026-12-09 a gate's Skip, once pressed, skipped...
+- 2026-12-11 Agent starts again after its answer
+
+### recovery
+
+- 2026-12-11 Workflow call retries a truncation it...
 
 ### state-ownership
 

@@ -14,6 +14,9 @@ export const RUN_EXIT_CODES: Readonly<Record<WorkflowCallStatus, number>> = {
 	failed: 1,
 	'needs-input': 2,
 	timeout: 3,
+	// A node stall. `langflower run` does not set the watchdog, so this is
+	// unused there; scripts still see a failure.
+	stalled: 1,
 	refused: 4,
 	// Ctrl-C: the conventional SIGINT code, after the session is flushed.
 	stopped: 130,

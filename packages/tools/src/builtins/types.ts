@@ -47,6 +47,12 @@ export type HandlerContext = {
 	/** Absolute (or project-relative) roots trusted outside the project. */
 	readonly allowedRoots: readonly string[];
 	readonly bashEnabled: boolean;
+	/**
+	 * Whether the calling agent is wired to Langflower Tools right now. Only
+	 * then may file tools write `.langflower/nodes/` and `.langflower/skills/`
+	 * (ADR-048). Missing → false.
+	 */
+	readonly hasLangflowerTools?: () => boolean;
 	/** Per-invoke abort (tool timeout / run cancel). */
 	readonly signal?: AbortSignal;
 	/**

@@ -758,8 +758,11 @@ const historyToState = (
 });
 
 /**
- * Shared LLM session cycle (ADR-016): init context recreates the session;
- * turn$ drives turn 0 + later turns with accumulated `messages[]`.
+ * Shared LLM session cycle (ADR-016): a new opening request or a new run
+ * recreates the session; turn$ drives turn 0 and later turns with
+ * accumulated `messages[]`. A rebuild of the same opening request in the
+ * same run (a tool handle refreshing, a system prompt, live settings) keeps
+ * the history and starts no turn.
  *
  * All LLM nodes (openai / fake / critique / review / future) MUST use this —
  * do not invent per-node cold-start `switchMap` history.
@@ -929,10 +932,24 @@ export const createLlmSessionCycle$ = <
 		context.toolCtx !== undefined &&
 		context.toolCtx.runId === lastContext.toolCtx?.runId;
 
+	/** Same request, same run. A new object from the ports is not a new task. */
+	const sameOpening = (previous: Context, next: Context): boolean =>
+		(previous.prompt ?? '') === (next.prompt ?? '') &&
+		previous.toolCtx?.runId === next.toolCtx?.runId;
+
+	/**
+	 * The context was rebuilt without a new opening request. Tools emit again
+	 * when a handle is edited or called, and that must not start a turn.
+	 */
+	const keepsConversation = (context: Context): boolean =>
+		state !== undefined &&
+		lastContext !== undefined &&
+		(takesNewSettings(context) || sameOpening(lastContext, context));
+
 	const isSkippableTick = (tick: CycleTick): boolean => {
 		const prepChanged =
 			state === undefined || state.preparation !== tick.prep;
-		if (prepChanged && takesNewSettings(tick.context)) {
+		if (prepChanged && keepsConversation(tick.context)) {
 			return isBlankTurn(tick.raw);
 		}
 		if (prepChanged || !state?.turn0Done) {
@@ -1010,7 +1027,7 @@ export const createLlmSessionCycle$ = <
 									savedRunId === context.toolCtx?.runId,
 							);
 			} else if (session.preparation !== prep) {
-				if (takesNewSettings(context)) {
+				if (keepsConversation(context)) {
 					session = {
 						...session,
 						history: withSystemPrelude(

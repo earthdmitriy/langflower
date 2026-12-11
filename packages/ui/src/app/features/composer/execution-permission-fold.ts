@@ -4,7 +4,7 @@ import type {
 	RunnerPermissionReplyPayload,
 } from '@langflower/shared/types/langflower-config';
 import { merge, type Observable } from 'rxjs';
-import { map, scan, shareReplay, startWith } from 'rxjs/operators';
+import { filter, map, scan, shareReplay, startWith } from 'rxjs/operators';
 
 type PermissionAskFoldEvent =
 	| { readonly type: 'ask'; readonly ask: RunnerPermissionAskPayload }
@@ -34,6 +34,7 @@ export const createPendingPermissionAsks$ = (deps: {
 	readonly runnerStartNodeStarted$: Observable<RunId>;
 }): Observable<readonly RunnerPermissionAskPayload[]> => {
 	const ask$ = deps.permissionAsk$.pipe(
+		filter((ask) => ask.answerer?.kind !== 'foreman'),
 		map((ask): PermissionAskFoldEvent => ({
 			type: 'ask',
 			ask,

@@ -108,6 +108,10 @@ export type CapabilityFields = {
 	};
 	readonly permissionAsk: {
 		readonly requestPermission: CapabilityPermissionAsk;
+		/** The Foreman on this node reviews one command and returns allow or deny. */
+		readonly registerCommandReview: (
+			review: (command: string) => Promise<'allow' | 'deny'>,
+		) => void;
 	};
 	readonly liveTools: {
 		readonly getLiveWiredTools: (

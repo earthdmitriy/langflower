@@ -92,9 +92,11 @@ longer than it (a slow first token) while a gate waits can be cut off.
 - **Permission `ask`** is denied unless the tool is in `--allow`. Denials are
   listed (`denied`).
 - **An agent that pauses for Steer or Resume** (its retries ran out, or a
-  provider failure that retrying cannot fix) ends the call as `failed`, with
-  the pause text as the result: no one can steer or resume it. A Foreman's
-  pause does not end the call.
+  provider failure that retrying cannot fix) ends the call as `failed`. The
+  engine result is the pause text. A Foreman's pause does not end the call.
+  The Workflow call node tells the parent to start a new task instead of
+  steering: nobody in the call can Steer or Resume, and the session is not
+  continued.
 - **Langflower tools** (`workflow.*` bus intents) are not available: there
   is no bus in a headless call.
 
@@ -121,8 +123,22 @@ its **wire face** makes one call per value on its `task` input and puts the
 raw Finish value on `result`, the Finish that fired on `finish`, and the
 `Error:` line on `error`. Both faces differ from the CLI the same way:
 
-- **No timeout.** Stop on the caller aborts the call (`stopped`).
-- **No allow list.** Every permission `ask` inside is denied.
+- **No wall-clock cap on a call that is making progress.** Stop on the
+  caller aborts the call (`stopped`). `langflower run` still has `--timeout`.
+  The node also stalls the call (`stalled`) when the child is silent for 3
+  minutes, or when recovery retries run that long with no completed tool,
+  response, or Finish. Token streaming resets the silence clock. The tool
+  result tells the parent to call again with a new task, which starts a
+  fresh session. The CLI does not set this watchdog.
+- **Permission asks.** The parent can answer an inner `ask_user`. Who
+  answers a shell permission is [PERMISSION](PERMISSION.md): the person,
+  or the caller's Foreman when the caller is `ask LLM`, including when
+  the callee's bash is `ask`. From `langflower run`, an `ask` is denied
+  unless the tool is in `--allow`, and `--allow` does not skip a Foreman.
+- **Langflower Tools.** The called workflow's own wire is the bus. A parent
+  does not copy its wire down and does not strip a wire the called graph
+  already has. The tools edit the called workflow.
+  [PERMISSION](PERMISSION.md).
 - **No human gates inside.** A called workflow has no person for its review
   gates: a waiting gate is approved with its Approve button
   (`approveGates` on the request) and listed in the outcome's `approved`. A

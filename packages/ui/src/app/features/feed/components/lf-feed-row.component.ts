@@ -14,6 +14,8 @@ import { feedDetailsOpenKey } from '../feed-details-open-key.js';
 import {
 	collapsedSummary,
 	itemText,
+	permissionFactText,
+	permissionVerdictSuffix,
 	presentationLabel,
 	recoveryBanner,
 } from '../feed-item-presentation.js';
@@ -143,19 +145,21 @@ import {
 				@case ('permission-ask') {
 					<p class="text-[11px] text-amber-700 dark:text-amber-300">
 						Permission:
-						{{ itemText(itemOf(current)) }}
+						{{ permissionFactText(itemOf(current).value) }}
 					</p>
 				}
 				@case ('permission-grant') {
 					<p class="text-[11px] text-amber-700 dark:text-amber-300">
-						Permission allowed:
-						{{ itemText(itemOf(current)) }}
+						Permission allowed{{
+							permissionVerdictSuffix(itemOf(current).value)
+						}}
 					</p>
 				}
 				@case ('permission-deny') {
 					<p class="text-[11px] text-amber-700 dark:text-amber-300">
-						Permission denied:
-						{{ itemText(itemOf(current)) }}
+						Permission denied{{
+							permissionVerdictSuffix(itemOf(current).value)
+						}}
 					</p>
 				}
 				@case ('recovery') {
@@ -390,6 +394,8 @@ export class LfFeedRowComponent {
 	readonly execution = inject(WorkflowExecutionService);
 	private readonly hover = inject(NodeHoverService);
 	readonly itemText = itemText;
+	readonly permissionFactText = permissionFactText;
+	readonly permissionVerdictSuffix = permissionVerdictSuffix;
 	readonly userBubble = projectUserBubble;
 	readonly toolRowFiles = projectToolRowFiles;
 	readonly collapsedSummary = collapsedSummary;

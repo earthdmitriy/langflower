@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { resolveProjectPath } from '../../path-sandbox.js';
+import { resolveWritablePath } from '../../path-sandbox.js';
 import { asString } from '../args.js';
-import { fenceOptions } from '../fence.js';
+import { writeFenceOptions } from '../fence.js';
 import type { BuiltinTool, HandlerContext } from '../types.js';
 
 const invoke = async (
@@ -18,10 +18,10 @@ const invoke = async (
 		);
 	}
 
-	const absolute = resolveProjectPath(
+	const absolute = resolveWritablePath(
 		ctx.projectRoot,
 		userPath,
-		fenceOptions(ctx),
+		writeFenceOptions(ctx),
 	);
 	await fs.mkdir(path.dirname(absolute), { recursive: true });
 	await fs.writeFile(absolute, content, 'utf8');

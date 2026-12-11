@@ -1,9 +1,9 @@
+import type { CapabilityEditorBus } from '@langflower/node-sdk';
 import {
 	defineReactiveNode,
 	TOOL_HANDLE_WIRE_TYPE,
 	type ToolHandler,
 } from '@langflower/node-sdk';
-import type { CapabilityEditorBus } from '@langflower/node-sdk';
 import { emitRegistrationTools } from './emit-registration-tools.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -279,7 +279,13 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 			'Read the topology of a workflow: its nodes (id, type, label; you are marked "(you)") and its wires as node.port → node.port. Settings and input values of a node: read_node.',
 		inputSchema: {
 			type: 'object',
-			properties: { workflow: WORKFLOW_PROPERTY },
+			properties: {
+				workflow: {
+					description:
+						'"current" (default: the open workflow), a workflow id or name.',
+					anyOf: [{ type: 'string' }],
+				},
+			},
 			additionalProperties: false,
 		},
 		handler: workflowToolHandler('workflow.read', true),
@@ -343,7 +349,7 @@ const LANGFLOWER_BUS_TOOL_CONFIGS = [
 	{
 		toolId: 'edit_node',
 		description:
-			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, the node takes new settings and input values from its next step (an agent on its next turn). Setting the command of a CLI or CLI Gate follows your bash permission: deny refuses it, ask asks the user first.',
+			'Change one node of a workflow, as the inspector does: its label, settings (for example model, system prompt, role preset, tool permissions as { toolId: decision }) and input values. Only the fields you pass change; read_node shows names and allowed values. A wired input takes no value. The open workflow changes on every open tab and stays unsaved; other workflows are saved to their file. During a run, the node takes new settings and input values from its next step (an agent on its next turn). Setting the command of a CLI or CLI Gate stores the text and does not run it. Trying that command, or wiring a value into command, is the launch and follows your bash permission.',
 		inputSchema: {
 			type: 'object',
 			properties: {

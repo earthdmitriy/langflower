@@ -139,6 +139,8 @@ canonical in
   flows use one composer that lists sibling steps in order.
 - Delete replaced/dead code in the same change. Before completing a feature:
   `dead-code` → delete findings → `check-exports` → `verify`.
+- UX evaluation: the product is complex. Weigh every decision against UX.
+  The solution should be as simple as possible and transparent to the user.
 
 Full rationale and edge allow-list:
 [PRINCIPLES](docs/architecture/PRINCIPLES.md).

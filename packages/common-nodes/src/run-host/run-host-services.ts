@@ -20,6 +20,18 @@ export type LangflowerBusRequest = (
 	payload: unknown,
 ) => Promise<unknown>;
 
+/**
+ * Offered by the Langflower Tools node (`common-langflower-tools`) only, so its
+ * presence among an agent's live tools marks that agent as wired to it
+ * (ADR-048), through a Tool collection too.
+ */
+export const LANGFLOWER_TOOLS_TOOL_ID = 'compile_custom_nodes';
+
+/** The agent holds Langflower Tools right now (ADR-048). */
+export const isWiredToLangflowerTools = (
+	tools: readonly ToolHandle[],
+): boolean => tools.some((tool) => tool.toolId === LANGFLOWER_TOOLS_TOOL_ID);
+
 export type RunHostServices = {
 	readonly createEmbedding?: CreateEmbedding;
 	readonly skillMarkdown?: string;

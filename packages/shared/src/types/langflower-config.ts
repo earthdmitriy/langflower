@@ -239,9 +239,15 @@ export type RunnerStartFailedPayload = {
 	readonly message: string;
 };
 
+/** Who answers one permission ask. Absent means the person. */
+export type RunnerPermissionAnswerer =
+	| { readonly kind: 'person' }
+	| { readonly kind: 'foreman'; readonly nodeId: string };
+
 /**
  * Server → client: runtime permission ask inside the internal tool loop
  * (feed / composer Allow·Deny — not a canvas HITL port).
+ * A Foreman answerer is a feed fact. The composer does not show buttons.
  */
 export type RunnerPermissionAskPayload = {
 	readonly runId: string;
@@ -250,6 +256,9 @@ export type RunnerPermissionAskPayload = {
 	readonly toolId: string;
 	readonly detail: string;
 	readonly summary: string;
+	readonly rule?: string;
+	readonly pattern?: string;
+	readonly answerer?: RunnerPermissionAnswerer;
 };
 
 /** Client → server: Allow / Deny for a pending {@link RunnerPermissionAskPayload}. */

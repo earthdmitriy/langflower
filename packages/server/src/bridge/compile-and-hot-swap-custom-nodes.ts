@@ -1,6 +1,5 @@
 import type { CustomPaletteSnapshotPayload } from '@langflower/shared/types/langflower-custom-palette.js';
-import { swapCustomNodesInEditor } from '../workflow/apply-editor-mutation.js';
-import { refreshLiveWiredToolPacks } from './get-live-wired-tools.js';
+import { applyCompiledSnapshot } from './apply-compiled-snapshot.js';
 import { bridgeEmit } from './bridge-outbound.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 import type { ServerContext } from '../server-context.js';
@@ -33,20 +32,7 @@ export const compileAndHotSwapCustomNodes = async (
 		context.projectDir,
 		{ force: options?.force === true },
 	);
-	const customTypes = new Set(snapshot.nodes.map((node) => node.type));
-	const droppedEdges = swapCustomNodesInEditor(
-		session,
-		context.resolveDefinition,
-		customTypes,
-	);
-	refreshLiveWiredToolPacks(session);
-
-	if (droppedEdges.length > 0) {
-		bridgeEmit(bridge, 'editor.deleteEdges', droppedEdges);
-		bridgeEmit(bridge, 'workflow.currentStatus.snapshot', {
-			status: session.currentStatus,
-		});
-	}
+	applyCompiledSnapshot(session, context, bridge, snapshot);
 
 	const stamped = stampRequestId(snapshot);
 	bridgeEmit(bridge, 'customPalette.snapshot', stamped);

@@ -1,4 +1,11 @@
-import { ReplaySubject, Subject, filter, firstValueFrom, toArray } from 'rxjs';
+import {
+	ReplaySubject,
+	Subject,
+	filter,
+	firstValueFrom,
+	tap,
+	toArray,
+} from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { CreateChatCompletionStreamArgs } from '../chat-completion-stream.js';
 import {
@@ -546,6 +553,70 @@ describe('runAgentLoop recovery', () => {
 		expect(notice.code).toBe('suspended');
 		expect(notice.text).toMatch(/Paused for Steer or Resume/);
 		expect(notice.text).not.toMatch(/Retrying/);
+	});
+
+	it('suspends once when truncation cannot compact history', async () => {
+		let call = 0;
+		const steerControl$ = new ReplaySubject<
+			| { readonly kind: 'pause' }
+			| {
+					readonly kind: 'steer';
+					readonly text: string;
+					readonly files: readonly [];
+			  }
+		>(1);
+		const longPad = 'x'.repeat(8_000);
+		const seen: string[] = [];
+		const notice = await firstValueFrom(
+			runAgentLoop({
+				factory: async () => {
+					call += 1;
+					return (async function* () {
+						yield {
+							kind: 'done' as const,
+							text: 'partial',
+							finishReason: 'length' as const,
+						};
+					})();
+				},
+				providerId: 'mock',
+				model: 'mock',
+				messages: [
+					{ role: 'system', content: longPad },
+					{ role: 'user', content: longPad },
+				],
+				tools: [],
+				maxIterations: 3,
+				steerControl$,
+				compaction: { contextSize: 100_000, compactOnError: true },
+				recovery: {
+					...DEFAULT_LLM_RECOVERY_POLICY,
+					maxTransientRetries: 3,
+					retryBaseDelayMs: 1,
+				},
+			}).pipe(
+				tap((chunk) => {
+					if (chunk.kind === 'recoveryNotice') {
+						seen.push(chunk.text);
+					}
+				}),
+				filter(
+					(chunk) =>
+						chunk.kind === 'recoveryNotice' &&
+						chunk.code === 'suspended',
+				),
+			),
+		);
+
+		expect(call).toBe(1);
+		expect(notice.kind).toBe('recoveryNotice');
+		if (notice.kind !== 'recoveryNotice') {
+			return;
+		}
+		expect(notice.code).toBe('suspended');
+		expect(notice.text).toMatch(/Cannot compact history/);
+		expect(notice.text).toMatch(/Paused for Steer or Resume/);
+		expect(seen.some((text) => /Retrying/.test(text))).toBe(false);
 	});
 
 	it('suspends on a repeating draft stream without erroring', async () => {

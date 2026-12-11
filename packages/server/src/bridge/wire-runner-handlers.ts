@@ -33,6 +33,7 @@ import {
 	readBoundSessionUpload,
 	stageBoundSessionUpload,
 } from './bind-llm-context.js';
+import { applyCompiledSnapshot } from './apply-compiled-snapshot.js';
 import { buildContextSeeds } from './build-execution-context.js';
 import { getLiveWiredTools } from './get-live-wired-tools.js';
 import { createLangflowerToolsRpc } from './langflower-tools-rpc.js';
@@ -41,6 +42,8 @@ import { findClientById } from './client-index.js';
 import { isInboundEvent } from './inbound-guards.js';
 import { createSessionRunStarter } from '../workflow-sessions/session-run-starter.js';
 import { workflowCallCapability } from '../workflow-call/run-workflow-call.js';
+import { directCallerOf } from '../workflow/edit/shell-command-gate.js';
+import { CallPermissionRelay } from '../workflow-call/permission-channel.js';
 import type { LangflowerBridge } from './langflower-bridge.types.js';
 
 /**
@@ -74,6 +77,9 @@ export const wireRunnerHandlers = (
 	flushSessionHead: () => Promise<void>,
 ): Subscription => {
 	const subscription = new Subscription();
+	// Permission asks of workflows this run calls: they reach the same
+	// composer, and their replies come back through runner.permission.reply.
+	const callPermissions = new CallPermissionRelay();
 
 	const emitPermissionAsk = (payload: RunnerPermissionAskPayload): void => {
 		bridgeEmit(bridge, 'runner.permission.ask', payload);
@@ -140,6 +146,44 @@ export const wireRunnerHandlers = (
 					session.activeWorkflowId === undefined
 						? []
 						: [session.activeWorkflowId],
+					{
+						emitAsk: emitPermissionAsk,
+						emitAccepted: emitPermissionAccepted,
+						relay: callPermissions,
+					},
+					// A called workflow's compile must not leave this canvas
+					// with stale custom instances: re-swap them here.
+					(palette) => {
+						applyCompiledSnapshot(
+							session,
+							context,
+							bridge,
+							palette,
+						);
+						bridgeEmit(bridge, 'customPalette.snapshot', palette);
+					},
+					{
+						callerFrom: (nodeId) =>
+							directCallerOf(
+								{
+									session,
+									langflowerConfigService:
+										context.langflowerConfigService,
+									emitPermissionAsk,
+									emitPermissionAccepted,
+								},
+								nodeId,
+							),
+						reviewCommand: async (nodeId, command) => {
+							const decision =
+								await session.permissionAsks.reviewCommand?.(
+									nodeId,
+									command,
+								);
+
+							return decision === 'allow' ? 'allow' : 'deny';
+						},
+					},
 				),
 			},
 		);
@@ -492,6 +536,12 @@ export const wireRunnerHandlers = (
 			}
 
 			if (session.permissionAsks.reply(raw.payload)) {
+				bridgeEmit(bridge, 'runner.permission.accepted', raw.payload);
+				return;
+			}
+
+			// An outer agent is not waiting: a workflow this run called is.
+			if (callPermissions.reply(raw.payload)) {
 				bridgeEmit(bridge, 'runner.permission.accepted', raw.payload);
 			}
 		}),

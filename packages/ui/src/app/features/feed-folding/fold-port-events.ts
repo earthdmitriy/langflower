@@ -163,7 +163,13 @@ const permissionDecisionEvent = (
 		nodeId: ask.nodeId,
 		portId: permissionPortId(accepted.askId),
 		state: 'value',
-		value: accepted,
+		value: {
+			decision: accepted.decision,
+			toolId: ask.toolId,
+			...(ask.rule !== undefined ? { rule: ask.rule } : {}),
+			...(ask.pattern !== undefined ? { pattern: ask.pattern } : {}),
+			...(ask.answerer !== undefined ? { answerer: ask.answerer } : {}),
+		},
 		meta: {
 			presentation:
 				accepted.decision === 'allow'

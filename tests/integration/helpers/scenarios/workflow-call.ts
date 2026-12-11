@@ -44,6 +44,47 @@ export const agentToFinish = (
 		],
 	);
 
+/**
+ * Chat Input → agent → Finish. Recovery timing is set so a retry streak can
+ * outlast a short stall window without a silent gap that long.
+ */
+export const retryingAgent = (
+	workflowId: string,
+	turns: readonly unknown[],
+	recovery: {
+		readonly retryBaseDelayMs: number;
+		readonly maxTransientRetries: number;
+	},
+	toolPermissions?: Readonly<Record<string, 'allow' | 'ask' | 'deny'>>,
+): WorkflowSavePayload =>
+	savePayload(
+		workflowId,
+		scenarioMetadata(workflowId),
+		[
+			chatInputNode('goal', { x: 0, y: 0 }),
+			fakeLlmNode(
+				'agent',
+				{ x: 280, y: 0 },
+				{
+					tokenDelayMs: 0,
+					rolePreset: 'custom',
+					maxIterations: 24,
+					scriptedToolTurns: turns,
+					retryBaseDelayMs: recovery.retryBaseDelayMs,
+					maxTransientRetries: recovery.maxTransientRetries,
+					...(toolPermissions !== undefined
+						? { toolPermissions }
+						: {}),
+				},
+			),
+			finishNode('done', { x: 560, y: 0 }),
+		],
+		[
+			edge('e-goal', 'goal', 'text', 'agent', 'userPrompt'),
+			edge('e-done', 'agent', 'response', 'done', 'value'),
+		],
+	);
+
 /** Chat Input → agent → review gate → Finish; changes go back to the agent. */
 export const agentReviewFinish = (): WorkflowSavePayload =>
 	savePayload(

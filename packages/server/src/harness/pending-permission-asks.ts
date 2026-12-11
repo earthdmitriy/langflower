@@ -18,6 +18,14 @@ type PendingAsk = {
  */
 export class PendingPermissionAsks {
 	private readonly pending = new Map<string, PendingAsk>();
+	/**
+	 * Reviews a command for a Foreman. Missing, or a thrown review, denies.
+	 * The person is not asked.
+	 */
+	reviewCommand?: (
+		nodeId: string,
+		command: string,
+	) => Promise<'allow' | 'deny' | undefined>;
 
 	list(): readonly RunnerPermissionAskPayload[] {
 		return [...this.pending.values()].map((entry) => entry.payload);
@@ -39,6 +47,13 @@ export class PendingPermissionAsks {
 			toolId: request.toolId,
 			detail: request.detail,
 			summary: request.summary,
+			...(request.rule !== undefined ? { rule: request.rule } : {}),
+			...(request.pattern !== undefined
+				? { pattern: request.pattern }
+				: {}),
+			...(request.answerer !== undefined
+				? { answerer: request.answerer }
+				: {}),
 		};
 
 		return new Promise<'allow' | 'deny'>((resolve) => {
@@ -74,6 +89,19 @@ export class PendingPermissionAsks {
 
 			signal?.addEventListener('abort', onAbort);
 			emitAsk(payload);
+
+			if (request.answerer?.kind === 'foreman') {
+				const foremanId = request.answerer.nodeId;
+				void Promise.resolve(
+					this.reviewCommand?.(foremanId, request.detail),
+				)
+					.then((decision) => {
+						settle(decision === 'allow' ? 'allow' : 'deny', true);
+					})
+					.catch(() => {
+						settle('deny', true);
+					});
+			}
 		});
 	};
 

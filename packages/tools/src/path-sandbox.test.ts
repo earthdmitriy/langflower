@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	resolveFenceRoot,
 	resolveProjectPath,
+	resolveWritablePath,
 	toHarnessDisplayPath,
 } from './path-sandbox.js';
 
@@ -62,5 +63,51 @@ describe('path-sandbox allowedRoots', () => {
 				{ allowedRoots: [vaultRoot] },
 			),
 		).toThrow(/denied by sandbox/);
+	});
+});
+
+describe('resolveWritablePath (ADR-048)', () => {
+	const root = path.resolve('project');
+	const write = (userPath: string, hasLangflowerTools = false): string =>
+		resolveWritablePath(root, userPath, { hasLangflowerTools });
+
+	it.each([
+		'.langflower/workflows/starter.json',
+		'.langflower/langflower.jsonc',
+		'.langflower/schemas/workflow.schema.json',
+		'.langflower/sessions/starter/a.json',
+		'.langflower',
+		'.LANGFLOWER/Workflows/x.json',
+	])('never lets file tools change %s', (userPath) => {
+		expect(() => write(userPath, true)).toThrow(/Path is protected/);
+	});
+
+	it('names edit_workflow when a workflow file is refused', () => {
+		expect(() => write('.langflower/workflows/new.json', true)).toThrow(
+			/edit_workflow/,
+		);
+	});
+
+	it.each([
+		'.langflower/nodes/my-nodes/tool.ts',
+		'.langflower/skills/x/SKILL.md',
+	])('does not treat %s as a Langflower Tools privilege', (userPath) => {
+		expect(write(userPath, false)).toBe(path.resolve(root, userPath));
+		expect(write(userPath, true)).toBe(path.resolve(root, userPath));
+	});
+
+	it.each([
+		'src/todo.js',
+		'.langflower/memory/notes.md',
+		'.langflower/temp/out.txt',
+		'.langflowerish/x.txt',
+	])('leaves %s writable', (userPath) => {
+		expect(write(userPath)).toBe(path.resolve(root, userPath));
+	});
+
+	it('still applies the read fence', () => {
+		expect(() => write('.langflower/secrets/key', true)).toThrow(
+			/denied by sandbox policy/,
+		);
 	});
 });

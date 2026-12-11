@@ -1,3 +1,4 @@
+import { SHELL_COMMAND_NODE_TYPES } from '@langflower/common-nodes/cli/shell-command-nodes';
 import type { ReactiveNodeDefinition } from '@langflower/node-sdk';
 import {
 	catchError,
@@ -32,8 +33,12 @@ export type TryNodeDeps = Pick<
 > & {
 	/** Quiet time after the first result before the try ends. */
 	readonly settleMs?: number;
-	/** Holds a shell command to the calling agent's `bash` permission. */
+	/** Holds a CLI command to the calling agent's `bash` permission. */
 	readonly gateShell: ShellGate;
+	/** Custom `try_node`: no command text. */
+	readonly gateNoText?: ShellGate;
+	/** `try_node` of a workflow call. A deny caller cannot start it. */
+	readonly gateWorkflowCall?: ShellGate;
 };
 
 type PortEvent = {
@@ -232,7 +237,16 @@ export const tryNode = async (
 		return failed(problems.join('\n'));
 	}
 
-	const refusal = await deps.gateShell(type, commandOf(inputs));
+	const custom = deps.customNodeRegistry
+		.list()
+		.some((item) => item.type === type);
+	const refusal = SHELL_COMMAND_NODE_TYPES.includes(type)
+		? await deps.gateShell(type, commandOf(inputs))
+		: type === 'common-workflow-call'
+			? await deps.gateWorkflowCall?.(type, undefined)
+			: custom
+				? await deps.gateNoText?.(type, undefined)
+				: undefined;
 
 	if (refusal !== undefined) {
 		return refusal;

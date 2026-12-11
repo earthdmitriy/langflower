@@ -812,50 +812,57 @@ const truncationRecoveryPackets = <Chunk>(
 			estimateRequestTokens(state.roundCheckpoint, chatTools),
 		);
 
-		return concat(
-			of(notice),
-			defer(() =>
-				compactMessagesWithSummary({
-					factory: options.factory,
-					providerId: options.providerId,
-					model: options.model,
-					messages: state.roundCheckpoint,
-					tools: chatTools,
-					targetTokens,
+		return defer(() =>
+			compactMessagesWithSummary({
+				factory: options.factory,
+				providerId: options.providerId,
+				model: options.model,
+				messages: state.roundCheckpoint,
+				tools: chatTools,
+				targetTokens,
+			}),
+		).pipe(
+			catchError((error) =>
+				of({
+					ok: false as const,
+					message: classifyLlmFailure(error).message,
 				}),
-			).pipe(
-				catchError((error) =>
-					of({
-						ok: false as const,
-						message: classifyLlmFailure(error).message,
-					}),
-				),
-				mergeMap((compacted) => {
-					if (!compacted.ok) {
-						return recoveryPackets(
-							state,
-							{
-								...failure,
-								message: `${detail} Compaction failed: ${compacted.message}`,
-							},
-							options,
-						);
-					}
+			),
+			mergeMap((compacted) => {
+				if (!compacted.ok) {
+					const message = `${detail} Compaction failed: ${compacted.message}`;
+					// The protected prefix already exceeds the budget. Another
+					// generation cannot shrink it, so this is not a transient
+					// truncation retry.
+					const structural = compacted.message.startsWith(
+						'Cannot compact history:',
+					);
+					const failed: LlmFailure = structural
+						? { kind: 'protocol', message, recoverable: true }
+						: { ...failure, message };
+					const recovered = recoveryPackets(state, failed, options);
 
-					const next: LlmLoopState = {
-						...state,
-						phase: 'prepare',
-						committedMessages: [...compacted.messages],
-						roundCheckpoint: [...compacted.messages],
-						iteration: state.iteration,
-						transientAttempts: attempt,
-						partial: { reasoning: '', draft: '' },
-						pendingToolCalls: [],
-						suspendedBy: undefined,
-						failure: undefined,
-					};
+					return structural
+						? recovered
+						: concat(of(notice), recovered);
+				}
 
-					return from([
+				const next: LlmLoopState = {
+					...state,
+					phase: 'prepare',
+					committedMessages: [...compacted.messages],
+					roundCheckpoint: [...compacted.messages],
+					iteration: state.iteration,
+					transientAttempts: attempt,
+					partial: { reasoning: '', draft: '' },
+					pendingToolCalls: [],
+					suspendedBy: undefined,
+					failure: undefined,
+				};
+
+				return concat(
+					of(notice),
+					from([
 						emit<Chunk>({
 							kind: 'toolLog',
 							text:
@@ -868,9 +875,9 @@ const truncationRecoveryPackets = <Chunk>(
 							messages: [...compacted.messages],
 						}),
 						transition<Chunk>(next),
-					]);
-				}),
-			),
+					]),
+				);
+			}),
 		);
 	}
 

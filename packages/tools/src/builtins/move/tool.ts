@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { formatNotFound, resolveProjectPath } from '../../path-sandbox.js';
+import { formatNotFound, resolveWritablePath } from '../../path-sandbox.js';
 import { asString } from '../args.js';
-import { fenceOptions } from '../fence.js';
+import { writeFenceOptions } from '../fence.js';
 import type { BuiltinTool, HandlerContext } from '../types.js';
 
 const errorCode = (error: unknown): string =>
@@ -30,15 +30,15 @@ const invoke = async (
 		throw new Error('move requires string arguments «from» and «to».');
 	}
 
-	const fromAbs = resolveProjectPath(
+	const fromAbs = resolveWritablePath(
 		ctx.projectRoot,
 		fromPath,
-		fenceOptions(ctx),
+		writeFenceOptions(ctx),
 	);
-	const toAbs = resolveProjectPath(
+	const toAbs = resolveWritablePath(
 		ctx.projectRoot,
 		toPath,
-		fenceOptions(ctx),
+		writeFenceOptions(ctx),
 	);
 
 	if (fromAbs === toAbs) {

@@ -686,7 +686,7 @@ describe('live tool edits during a run (WS)', () => {
 		90_000,
 	);
 
-	it('edit_node does not set a CLI command the agent bash permission denies', async () => {
+	it('edit_node stores a CLI command even when bash would deny running it', async () => {
 		const {
 			ws,
 			toolLogs,
@@ -710,12 +710,12 @@ describe('live tool edits during a run (WS)', () => {
 		await runToEnd(ws);
 
 		const log = toolLogs.join('\n');
-		expect(log).toContain('Permission denied for bash (echo no)');
+		expect(log).not.toContain('Permission denied for bash (echo no)');
 		const other = await fs.readFile(
 			path.join(dir, '.langflower', 'workflows', 'other.json'),
 			'utf8',
 		);
-		expect(other).not.toContain('echo no');
+		expect(other).toContain('echo no');
 		await interruptRunner(ws);
 	}, 90_000);
 

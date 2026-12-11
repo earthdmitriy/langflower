@@ -105,7 +105,6 @@ describe('read_node and edit_node', () => {
 			workflowService,
 			resolveDefinition: resolveWorkflowNodeDefinition,
 			config,
-			gateShell: async () => undefined,
 		};
 	});
 
@@ -116,39 +115,113 @@ describe('read_node and edit_node', () => {
 	const openNode = (id: string) =>
 		deps.session.activeWorkflow?.graph.nodes.find((item) => item.id === id);
 
-	it('sets a shell command only when the shell gate allows it', async () => {
-		const refuse = await editNode(
+	it('stores a CLI command without consulting bash', async () => {
+		const stored = await editNode(deps, {
+			node: 'shell',
+			inputs: { command: 'rm -rf x' },
+		});
+
+		expect(stored.ok).toBe(true);
+		expect(openNode('shell')?.inputs['command']).toBe('rm -rf x');
+	});
+
+	it('names toolPermissions when the no-text gate refuses that edit', async () => {
+		const refused = await editNode(
 			{
 				...deps,
-				gateShell: async () => ({
+				gateNoText: async () => ({
 					ok: false,
-					text: 'Permission denied for bash',
+					text: 'generic no-text refusal',
 				}),
 			},
-			{ node: 'shell', inputs: { command: 'rm -rf x' } },
+			{
+				node: 'agent',
+				settings: { toolPermissions: { bash: 'allow' } },
+			},
 		);
 
-		expect(refuse).toEqual({
-			ok: false,
-			text: 'Permission denied for bash',
-		});
-		expect(openNode('shell')?.inputs).toEqual({});
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) {
+			expect(refused.text).toContain('Nothing changed or run.');
+			expect(refused.text).toContain(
+				'settings.toolPermissions is a permission-table edit: a launch with no command text to check.',
+			);
+			expect(refused.text).toContain(
+				'Your bash permission is not allow for every command',
+			);
+			expect(refused.text).not.toContain('Left unchanged:');
+			expect(refused.text).not.toContain('generic no-text refusal');
+		}
+		expect(openNode('agent')?.params).toEqual({});
+	});
 
-		const gated: unknown[] = [];
-		const allowed = await editNode(
+	it('names rolePreset and the inputs the refused call left unchanged', async () => {
+		const refused = await editNode(
 			{
 				...deps,
-				gateShell: async (type, command) => {
-					gated.push([type, command]);
-					return undefined;
-				},
+				gateNoText: async () => ({ ok: false, text: 'refused' }),
 			},
-			{ node: 'shell', inputs: { command: 'git status' } },
+			{
+				node: 'agent',
+				settings: { rolePreset: 'coder' },
+				inputs: { systemPrompt: 'Be brief.' },
+			},
 		);
 
-		expect(allowed.ok).toBe(true);
-		expect(gated).toEqual([['common-cli', 'git status']]);
-		expect(openNode('shell')?.inputs['command']).toBe('git status');
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) {
+			expect(refused.text).toContain(
+				'settings.rolePreset is a permission-table edit',
+			);
+			expect(refused.text).toContain(
+				'Left unchanged: inputs.systemPrompt.',
+			);
+			expect(refused.text).not.toContain(
+				'settings.rolePreset and settings.toolPermissions',
+			);
+		}
+		expect(openNode('agent')?.params).toEqual({});
+		expect(openNode('agent')?.inputs).toEqual({});
+	});
+
+	it('names both permission settings and the other fields left unchanged', async () => {
+		const refused = await editNode(
+			{
+				...deps,
+				gateNoText: async () => ({ ok: false, text: 'refused' }),
+			},
+			{
+				node: 'agent',
+				label: 'Reviewer',
+				settings: {
+					rolePreset: 'coder',
+					toolPermissions: { bash: 'ask' },
+					maxIterations: 4,
+				},
+			},
+		);
+
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) {
+			expect(refused.text).toContain(
+				'settings.rolePreset and settings.toolPermissions are a permission-table edit',
+			);
+			expect(refused.text).toContain(
+				'Left unchanged: label and settings.maxIterations.',
+			);
+		}
+		expect(openNode('agent')?.ui.label).toBe('Agent');
+		expect(openNode('agent')?.params).toEqual({});
+	});
+
+	it('applies a role preset when the no-text gate allows it', async () => {
+		const result = await editNode(
+			{ ...deps, gateNoText: async () => undefined },
+			{ node: 'agent', settings: { rolePreset: 'plan' } },
+		);
+
+		expect(result.ok).toBe(true);
+		expect(openNode('agent')?.params['rolePreset']).toBe('plan');
 	});
 
 	it('reads settings, the permission table and input values', async () => {

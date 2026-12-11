@@ -403,6 +403,8 @@ export const fakeLlmNode = (
 		readonly providerId?: string;
 		readonly model?: string;
 		readonly toolTimeoutMs?: number;
+		readonly retryBaseDelayMs?: number;
+		readonly maxTransientRetries?: number;
 	} = {},
 	label = 'Fake LLM',
 ): WorkflowNodePersisted => {
@@ -432,6 +434,12 @@ export const fakeLlmNode = (
 			...(params.model !== undefined ? { model: params.model } : {}),
 			...(params.toolTimeoutMs !== undefined
 				? { toolTimeoutMs: params.toolTimeoutMs }
+				: {}),
+			...(params.retryBaseDelayMs !== undefined
+				? { retryBaseDelayMs: params.retryBaseDelayMs }
+				: {}),
+			...(params.maxTransientRetries !== undefined
+				? { maxTransientRetries: params.maxTransientRetries }
 				: {}),
 		},
 		inputs: {},

@@ -16,6 +16,7 @@ import {
 	DEFAULT_PERMISSION_CONFIG,
 	permissionDetailsForCall,
 	resolvePermission,
+	type DecideInput,
 	type PermissionAskRequest,
 	type PermissionConfig,
 	type PermissionDecision,
@@ -44,6 +45,8 @@ export type CreateHarnessOptions = {
 	 * Server sets true and relies on {@link permission} for ask/deny.
 	 */
 	readonly bashEnabled?: boolean;
+	/** See {@link HandlerContext.hasLangflowerTools}. Missing → false. */
+	readonly hasLangflowerTools?: () => boolean;
 	/** OpenCode-style rules from `langflower.jsonc` (merged over defaults). */
 	readonly permission?: PermissionConfig;
 	/**
@@ -54,6 +57,11 @@ export type CreateHarnessOptions = {
 		request: PermissionAskRequest,
 		signal?: AbortSignal,
 	) => Promise<PermissionDecision>;
+	/** Who called this agent, and the Foreman wired to it. */
+	readonly launch?: {
+		readonly caller?: DecideInput['caller'];
+		readonly foremanNodeId?: string;
+	};
 	/**
 	 * Called by the `ask_user` builtin. Missing hook → invoke fails closed.
 	 */
@@ -77,6 +85,9 @@ export const createProjectHarness = (
 		denyPaths: options.denyPaths ?? [],
 		allowedRoots: options.allowedRoots ?? [],
 		bashEnabled: options.bashEnabled === true,
+		...(options.hasLangflowerTools !== undefined
+			? { hasLangflowerTools: options.hasLangflowerTools }
+			: {}),
 		...(options.askUser !== undefined ? { askUser: options.askUser } : {}),
 		...(options.stageSessionUpload !== undefined
 			? { stageSessionUpload: options.stageSessionUpload }
@@ -113,6 +124,7 @@ export const createProjectHarness = (
 			...(options.requestPermission !== undefined
 				? { requestPermission: options.requestPermission }
 				: {}),
+			...(options.launch !== undefined ? { launch: options.launch } : {}),
 			...(signal !== undefined ? { signal } : {}),
 		});
 

@@ -1,5 +1,8 @@
 import type { ToolHandle } from '@langflower/node-sdk';
-import { formatPermissionDeniedText } from '@langflower/tools/permission';
+import {
+	formatPermissionDeniedText,
+	resolvePermission,
+} from '@langflower/tools/permission';
 import type {
 	ChatCompletionMessage,
 	ChatCompletionToolCall,
@@ -79,14 +82,14 @@ const stringArg = (
 	return typeof value === 'string' ? value.trim() : '';
 };
 
-const isEnabled = (decision: string | undefined): boolean =>
-	decision === 'allow' || decision === 'ask';
-
-/** Control tools are off unless the node permission says allow or ask. */
+/**
+ * Control tools use the same reader as other cells. A missing cell is deny,
+ * so the tool stays off. `ask` and `allow` both offer it.
+ */
 const isControlToolEnabled = (
 	permissions: ToolPermissionsMap,
 	toolId: string,
-): boolean => isEnabled(permissions[toolId]);
+): boolean => resolvePermission(permissions, toolId, '*') !== 'deny';
 
 /**
  * The handover is applied by the loop (it replaces the history), so this

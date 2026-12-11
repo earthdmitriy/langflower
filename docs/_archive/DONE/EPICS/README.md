@@ -1,6 +1,6 @@
 # Epics — use-case readiness roadmap (completed)
 
-**Archived** under [`docs/_archive/DONE/`](../README.md). Epics **00–58** are
+**Archived** under [`docs/_archive/DONE/`](../README.md). Epics **00–60** are
 landed. Active queue: see [`docs/_work/TODO/EPICS/`](../../../_work/TODO/EPICS/README.md).
 Further work also follows use-case Missing parts
 and [`docs/_archive/code-regression/`](../../code-regression/SUMMARY.md) Critical
@@ -121,6 +121,8 @@ Status only after `verify`.
 | 56  | [56-llm-usage-port.md](56-llm-usage-port.md)                                           | LLM     | **landed** — `usage` output on LLM nodes; consumption logged in session node state                                            |
 | 57  | [57-workflow-call.md](57-workflow-call.md)                                             | Flow    | **landed** — `langflower run` and the Workflow call node; called workflows have no human gates                                |
 | 58  | [58-live-edit.md](58-live-edit.md)                                                     | Flow    | **landed** — edit a workflow while it runs; new tools reach the agent next step; gates join an answer path; phase 3 → TBD-011 |
+| 59  | [59-permission-model.md](59-permission-model.md)                                       | Perm    | **landed** — one `decide`; storing a CLI command is authoring; `try_node` stays a launch                                      |
+| 60  | [60-workflow-builder.md](60-workflow-builder.md)                                       | Flow    | **landed** — starter builds from a vague brief; a graph with no mistakes is the gate; baseline scores waived                  |
 
 ## Contracts
 

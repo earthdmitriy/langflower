@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	DEFAULT_PERMISSION_CONFIG,
+	bashPolicy,
 	clampToolPermission,
+	decide,
+	everyBashRuleIsAllow,
 	formatPermissionDeniedText,
 	isToolAlwaysDenied,
 	matchPermissionPattern,
@@ -10,8 +13,11 @@ import {
 	permissionDetailForCall,
 	permissionDetailsForCall,
 	resolvePermission,
+	resolvePermissionRule,
 	toolFloorDecision,
 	validNodePermissionOptions,
+	type BashPolicy,
+	type DecideResult,
 } from './permission.js';
 
 describe('matchPermissionPattern', () => {
@@ -205,5 +211,130 @@ describe('DEFAULT_PERMISSION_CONFIG', () => {
 	it('allows all builtins by default', () => {
 		expect(DEFAULT_PERMISSION_CONFIG.bash).toEqual({ '*': 'allow' });
 		expect(DEFAULT_PERMISSION_CONFIG.delete).toEqual({ '*': 'allow' });
+	});
+});
+
+describe('resolvePermissionRule', () => {
+	it('names the longest matching pattern', () => {
+		expect(
+			resolvePermissionRule(
+				{ bash: { '*': 'ask', 'git status': 'deny' } },
+				'bash',
+				'git status',
+			),
+		).toEqual({ decision: 'deny', pattern: 'git status' });
+	});
+});
+
+describe('bashPolicy', () => {
+	it('treats allow plus a Foreman as ask LLM, and ask as the person', () => {
+		expect(bashPolicy({ bash: 'allow' }, true)).toBe('ask-llm');
+		expect(bashPolicy({ bash: 'allow' }, false)).toBe('allow');
+		expect(bashPolicy({ bash: 'ask' }, true)).toBe('ask-human');
+		expect(bashPolicy({ bash: 'deny' }, false)).toBe('deny');
+		expect(everyBashRuleIsAllow({ bash: 'allow' })).toBe(true);
+		expect(
+			everyBashRuleIsAllow({ bash: { '*': 'deny', 'git *': 'allow' } }),
+		).toBe(false);
+	});
+});
+
+describe('decide', () => {
+	const text = (
+		caller: BashPolicy | 'none',
+		callee: BashPolicy,
+	): DecideResult =>
+		decide({
+			kind: 'text',
+			permission:
+				callee === 'deny'
+					? { bash: 'deny' }
+					: callee === 'ask-human'
+						? { bash: 'ask' }
+						: { bash: 'allow' },
+			command: 'git status',
+			...(callee === 'ask-llm'
+				? { foremanNodeId: 'callee-foreman' }
+				: {}),
+			...(caller === 'none'
+				? {}
+				: {
+						caller: {
+							policy: caller,
+							...(caller === 'ask-llm'
+								? { foremanNodeId: 'caller-foreman' }
+								: {}),
+						},
+					}),
+		});
+
+	const who = (result: DecideResult): string => {
+		if (result.outcome === 'allow') {
+			return 'allow';
+		}
+		if (result.outcome === 'refuse') {
+			return 'deny';
+		}
+		return result.answerer.kind === 'person'
+			? 'ask-human'
+			: result.answerer.nodeId;
+	};
+
+	it.each([
+		['deny', 'deny', 'deny'],
+		['deny', 'ask-human', 'deny'],
+		['deny', 'ask-llm', 'deny'],
+		['deny', 'allow', 'deny'],
+		['ask-human', 'deny', 'deny'],
+		['ask-human', 'ask-human', 'ask-human'],
+		['ask-human', 'ask-llm', 'callee-foreman'],
+		['ask-human', 'allow', 'allow'],
+		['ask-llm', 'deny', 'deny'],
+		['ask-llm', 'ask-human', 'caller-foreman'],
+		['ask-llm', 'ask-llm', 'caller-foreman'],
+		['ask-llm', 'allow', 'caller-foreman'],
+		['allow', 'deny', 'deny'],
+		['allow', 'ask-human', 'ask-human'],
+		['allow', 'ask-llm', 'callee-foreman'],
+		['allow', 'allow', 'allow'],
+		['none', 'deny', 'deny'],
+		['none', 'ask-human', 'ask-human'],
+		['none', 'ask-llm', 'callee-foreman'],
+		['none', 'allow', 'allow'],
+	] as const)('caller %s × callee %s → %s', (caller, callee, expected) => {
+		expect(who(text(caller, callee))).toBe(expected);
+	});
+
+	it('allows a safe call and a workflow call that is not from deny', () => {
+		expect(decide({ kind: 'safe' }).outcome).toBe('allow');
+		expect(
+			decide({
+				kind: 'workflow-call',
+				caller: { policy: 'ask-llm', foremanNodeId: 'f' },
+			}).outcome,
+		).toBe('allow');
+		expect(
+			decide({ kind: 'workflow-call', caller: { policy: 'deny' } })
+				.outcome,
+		).toBe('refuse');
+	});
+
+	it('refuses a no-text launch unless every bash rule is allow', () => {
+		expect(
+			decide({ kind: 'no-text', permission: { bash: 'allow' } }).outcome,
+		).toBe('allow');
+		expect(
+			decide({ kind: 'no-text', permission: { bash: 'ask' } }).outcome,
+		).toBe('refuse');
+	});
+
+	it('names the matched pattern on a refusal', () => {
+		expect(
+			decide({
+				kind: 'text',
+				permission: { bash: { '*': 'allow', 'rm *': 'deny' } },
+				command: 'rm -rf x',
+			}),
+		).toEqual({ outcome: 'refuse', rule: 'bash', pattern: 'rm *' });
 	});
 });

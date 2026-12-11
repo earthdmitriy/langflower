@@ -28,20 +28,27 @@ import {
 	type WorkflowToolResult,
 } from './edit-workflow.js';
 import { checkSettings, checkValue, inlineKind } from './node-fields.js';
-import { commandOf, type ShellGate } from './shell-command-gate.js';
+import { type ShellGate } from './shell-command-gate.js';
 
 /** The workflow tools, plus the project config the inspector reads options from. */
 export type NodeToolDeps = WorkflowToolDeps & {
 	readonly config: LangflowerConfig;
 };
 
-/** Changing a node also holds a shell command to the agent's `bash` permission. */
-export type EditNodeDeps = NodeToolDeps & { readonly gateShell: ShellGate };
+/**
+ * Storing a CLI command is authoring. Raising the permission table is a
+ * no-text launch.
+ */
+export type EditNodeDeps = NodeToolDeps & {
+	readonly gateNoText?: ShellGate;
+};
 
 type SettingItem = ReactiveNodeDefinition['uiSchema'][number];
 
 const PERMISSION_TABLE = 'tool-permission-table';
 const ROLE_PRESET = 'rolePreset';
+const TOOL_PERMISSIONS = 'toolPermissions';
+const PERMISSION_SETTING_FIELDS = [ROLE_PRESET, TOOL_PERMISSIONS] as const;
 
 const failed = (text: string): WorkflowToolResult => ({ ok: false, text });
 
@@ -353,6 +360,41 @@ const nextParams = (
 	);
 };
 
+const listed = (items: readonly string[]): string =>
+	items.length < 2
+		? (items[0] ?? '')
+		: items.length === 2
+			? `${items[0]} and ${items[1]}`
+			: `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+
+/**
+ * The no-text gate refuses the whole call. Name the settings that triggered
+ * it, and the other fields this call also left unchanged.
+ */
+const permissionTableRefusal = (
+	settings: Readonly<Record<string, unknown>>,
+	label: unknown,
+	inputs: Readonly<Record<string, unknown>> | undefined,
+): string => {
+	const triggers = PERMISSION_SETTING_FIELDS.flatMap((field) =>
+		Object.hasOwn(settings, field) ? [`settings.${field}`] : [],
+	);
+	const dropped = [
+		...(typeof label === 'string' ? ['label'] : []),
+		...Object.keys(settings).flatMap((field) =>
+			(PERMISSION_SETTING_FIELDS as readonly string[]).includes(field)
+				? []
+				: [`settings.${field}`],
+		),
+		...Object.keys(inputs ?? {}).map((port) => `inputs.${port}`),
+	];
+	const verb = triggers.length === 1 ? 'is' : 'are';
+	const left =
+		dropped.length === 0 ? '' : ` Left unchanged: ${listed(dropped)}.`;
+
+	return `Nothing changed or run. ${listed(triggers)} ${verb} a permission-table edit: a launch with no command text to check. Your bash permission is not allow for every command, so nothing in this call was applied.${left} Keep the node's current rolePreset and toolPermissions, put the role in systemPrompt, and record "settings pending". Other settings and inputs are not gated. Send them in a separate edit_node that omits rolePreset and toolPermissions. Retrying this permission-table edit will be refused the same way.`;
+};
+
 /**
  * Composer: find the node → check label, settings and input values as the
  * inspector does → the open workflow through the inspector's path
@@ -441,13 +483,18 @@ export const editNode = async (
 		return failed(`Nothing changed.\n${problems.join('\n')}`);
 	}
 
-	const refusal = await deps.gateShell(
-		node.type,
-		commandOf(givenInputs ?? {}),
+	const raisesTable = PERMISSION_SETTING_FIELDS.some((field) =>
+		Object.hasOwn(givenSettings, field),
 	);
 
-	if (refusal !== undefined) {
-		return refusal;
+	if (raisesTable && deps.gateNoText !== undefined) {
+		const refusal = await deps.gateNoText(node.type, undefined);
+
+		if (refusal !== undefined) {
+			return failed(
+				permissionTableRefusal(givenSettings, label, givenInputs),
+			);
+		}
 	}
 
 	const payload: EditorUpdateNodeRequestedPayload = {
@@ -515,6 +562,31 @@ export const editNode = async (
 
 	if (!applied.ok) {
 		return failed(`Nothing changed. ${applied.reason}`);
+	}
+
+	// A called workflow (or any run with no person at the canvas): write the
+	// open document's file too, so the change outlives the run.
+	if (deps.openTarget === 'file') {
+		const active = deps.session.activeWorkflow;
+		const saved =
+			active === null
+				? { ok: false as const, message: 'No open workflow.' }
+				: await deps.workflowService.save({
+						...active,
+						metadata: {
+							...active.metadata,
+							updatedAt: new Date().toISOString(),
+						},
+					});
+
+		return saved.ok
+			? {
+					ok: true,
+					openChanged: true,
+					fileChanged: true,
+					text: `Changed ${titleOf(applied.updated[0] ?? node)} in "${name}" — ${changed}, and saved its file (no one is at the canvas to save it).`,
+				}
+			: failed(`Nothing changed. ${saved.message}`);
 	}
 
 	return {

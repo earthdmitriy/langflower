@@ -4,10 +4,10 @@ import {
 	delay,
 	filter,
 	firstValueFrom,
+	Observable,
 	of,
 	Subject,
 	throwError,
-	type Observable,
 } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import type { NodeStateJson, ToolHandle } from '@langflower/node-sdk';
@@ -709,6 +709,75 @@ describe('createLlmSessionCycle$ node state', () => {
 			...agentPrelude('second'),
 			{ role: 'assistant', content: 't0' },
 		]);
+		cycle.stop();
+	});
+
+	it('waits for feedback when the same opening context is rebuilt', () => {
+		const contexts = new Subject<AgentContext>();
+		const settings = {};
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: contexts,
+			prelude: (context) => [
+				{ role: 'system', content: context.system ?? 'sys' },
+				{ role: 'user', content: context.prompt },
+			],
+		});
+		const opening = {
+			maxFeedbackTurns: 0,
+			prompt: 'hi',
+			toolCtx: { runId: 'run-1' },
+			settingsFrom: settings,
+			system: 'sys',
+		};
+
+		contexts.next(opening);
+		expect(cycle.seen).toHaveLength(1);
+		contexts.next({ ...opening, system: 'tools refreshed' });
+		expect(cycle.seen).toHaveLength(1);
+
+		cycle.turns$.next('note');
+		expect(cycle.seen).toHaveLength(2);
+		expect(cycle.seen[1]?.history).toEqual([
+			{ role: 'system', content: 'tools refreshed' },
+			{ role: 'user', content: 'hi' },
+			{ role: 'assistant', content: 't0' },
+			{ role: 'user', content: 'note' },
+		]);
+		cycle.stop();
+	});
+
+	it('does not queue an opening turn when context rebuilds during the turn', () => {
+		const contexts = new Subject<AgentContext>();
+		const settings = {};
+		let finish: ((chunk: TurnChunk) => void) | undefined;
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: contexts,
+			prelude: (context) => agentPrelude(context.prompt),
+			runTurn: () =>
+				new Observable<TurnChunk>((subscriber) => {
+					finish = (chunk) => {
+						subscriber.next(chunk);
+						subscriber.complete();
+					};
+				}),
+		});
+		const opening = {
+			maxFeedbackTurns: 0,
+			prompt: 'hi',
+			toolCtx: { runId: 'run-1' },
+			settingsFrom: settings,
+		};
+
+		contexts.next(opening);
+		contexts.next({ ...opening });
+		expect(cycle.seen).toHaveLength(1);
+		finish?.({ kind: 'response', text: 't0' });
+		expect(cycle.seen).toHaveLength(1);
+		expect(
+			cycle.chunks.filter((chunk) => chunk.kind === 'response'),
+		).toEqual([{ kind: 'response', text: 't0' }]);
 		cycle.stop();
 	});
 

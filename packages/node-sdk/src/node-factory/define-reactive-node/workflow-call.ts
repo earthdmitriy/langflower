@@ -6,7 +6,13 @@ import type { HitlInputConfig } from './hitl-config.js';
  * Ctrl-C in the CLI).
  */
 export type WorkflowCallStatus =
-	'finished' | 'failed' | 'needs-input' | 'timeout' | 'stopped' | 'refused';
+	| 'finished'
+	| 'failed'
+	| 'needs-input'
+	| 'timeout'
+	| 'stalled'
+	| 'stopped'
+	| 'refused';
 
 /** One reply a waiting review gate takes. */
 export type ReviewGateReply = {
@@ -110,9 +116,19 @@ export type CapabilityWorkflowCall = (request: {
 	readonly task: string;
 	/** Keep the inner run as a session the user can open. */
 	readonly keepSession: boolean;
+	/**
+	 * The calling agent holds Langflower Tools (ADR-048): the called
+	 * workflow's agents get the same tools, editing the called workflow. Off
+	 * (or absent) keeps them unavailable, as `langflower run` has it.
+	 */
+	readonly langflowerTools?: boolean;
+	/** The agent that invoked this call. Absent on a wire with no agent. */
+	readonly callerNodeId?: string;
 	/** Aborting stops the inner run and keeps what it wrote. */
 	readonly signal?: AbortSignal;
 	readonly onStarted?: (started: WorkflowCallStarted) => void;
+	/** A line of inner progress (a recovery notice, an ask) while the call runs. */
+	readonly onProgress?: (line: string) => void;
 	/**
 	 * The caller answers inner `ask_user`: a call that waits for one is held
 	 * open and handed here before it returns `needs-input`. Without it,

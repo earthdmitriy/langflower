@@ -34,6 +34,31 @@ describe('PendingPermissionAsks', () => {
 		expect(accepted).toEqual([]);
 	});
 
+	it('asks a Foreman and does not wait for the person', async () => {
+		const asks = new PendingPermissionAsks();
+		asks.reviewCommand = () => Promise.resolve('deny');
+		const accepted: string[] = [];
+		const pending = asks.requestPermission(
+			'run-1',
+			'agent',
+			{
+				...request,
+				toolId: 'bash',
+				rule: 'bash',
+				pattern: '*',
+				answerer: { kind: 'foreman', nodeId: 'foreman-1' },
+			},
+			() => undefined,
+			(payload) => {
+				accepted.push(payload.decision);
+			},
+		);
+
+		await expect(pending).resolves.toBe('deny');
+		expect(accepted).toEqual(['deny']);
+		expect(asks.list()).toHaveLength(0);
+	});
+
 	it('abort dismisses the ask, denies, and emits accepted', async () => {
 		const asks = new PendingPermissionAsks();
 		const accepted: Array<{

@@ -50,6 +50,7 @@ import {
 import { createWebFetch } from '@langflower/tools/create-web-fetch';
 import {
 	mergeProjectAndNodePermissions,
+	type DirectCaller,
 	type PermissionAskRequest,
 	type PermissionDecision,
 } from '@langflower/tools/permission';
@@ -81,6 +82,12 @@ type BuildHarnessHooks = {
 	readonly requestLangflowerBus?: LangflowerBusRequest;
 	readonly getLiveWiredTools?: (agentNodeId: string) => readonly ToolHandle[];
 	readonly callWorkflow?: CapabilityWorkflowCall;
+	/** Direct caller of this run, when the run is inside a workflow call. */
+	readonly launchCaller?: DirectCaller;
+	readonly foremanNodeId?: string;
+	readonly registerCommandReview?: (
+		review: (command: string) => Promise<'allow' | 'deny'>,
+	) => void;
 };
 
 /** Host services a run offers its nodes; each is optional. */
@@ -91,6 +98,8 @@ export type ContextSeedServices = {
 	readonly stageSessionUpload?: StageSessionUpload;
 	/** `workflowCall` capability: run another workflow of the project. */
 	readonly callWorkflow?: CapabilityWorkflowCall;
+	/** Direct caller, when this run was started by a workflow call. */
+	readonly launchCaller?: DirectCaller;
 };
 
 type CapsResult =
@@ -178,6 +187,11 @@ const createToolHarness = (options: {
 	) => Promise<PermissionDecision>;
 	readonly askUser?: (request: AskUserRequest) => Promise<AskUserAnswer>;
 	readonly stageSessionUpload?: StageSessionUpload;
+	readonly hasLangflowerTools?: () => boolean;
+	readonly launch?: {
+		readonly caller?: DirectCaller;
+		readonly foremanNodeId?: string;
+	};
 }) => {
 	const hasPermissionRules = Object.keys(options.permission).length > 0;
 
@@ -198,6 +212,10 @@ const createToolHarness = (options: {
 		...(options.stageSessionUpload !== undefined
 			? { stageSessionUpload: options.stageSessionUpload }
 			: {}),
+		...(options.hasLangflowerTools !== undefined
+			? { hasLangflowerTools: options.hasLangflowerTools }
+			: {}),
+		...(options.launch !== undefined ? { launch: options.launch } : {}),
 	});
 };
 
@@ -240,6 +258,14 @@ const buildNodeHarness = (
 				config: run.config,
 				permission,
 				...stage,
+				launch: {
+					...(hooks.launchCaller !== undefined
+						? { caller: hooks.launchCaller }
+						: {}),
+					...(hooks.foremanNodeId !== undefined
+						? { foremanNodeId: hooks.foremanNodeId }
+						: {}),
+				},
 				requestPermission: (request, signal) =>
 					hooks.requestPermission(
 						hooks.runId,
@@ -473,6 +499,11 @@ const CAPABILITY_PROVIDERS: {
 						hooks.emitPermissionAsk,
 						hooks.emitPermissionAccepted,
 					),
+				registerCommandReview: (
+					review: (command: string) => Promise<'allow' | 'deny'>,
+				) => {
+					hooks.registerCommandReview?.(review);
+				},
 			},
 		};
 	},
@@ -724,6 +755,7 @@ export const buildContextSeeds = async (
 		readSessionUpload,
 		stageSessionUpload,
 		callWorkflow,
+		launchCaller,
 	} = services;
 	const workflow = session.activeWorkflow;
 
@@ -781,6 +813,21 @@ export const buildContextSeeds = async (
 				emitPermissionAccepted,
 				requestAskUser: session.askUserAsks.requestAskUser,
 				emitAskUserAsk,
+				registerCommandReview: (review) => {
+					session.registerCommandReview(node.id, review);
+				},
+				...(launchCaller !== undefined ? { launchCaller } : {}),
+				...(() => {
+					const foreman = (workflow.graph.edges ?? []).find(
+						(edge) =>
+							edge.toNodeId === node.id &&
+							edge.toPort[0] === 'foreman',
+					);
+
+					return foreman === undefined
+						? {}
+						: { foremanNodeId: String(foreman.fromNodeId) };
+				})(),
 				...(requestLangflowerBus !== undefined
 					? { requestLangflowerBus }
 					: {}),

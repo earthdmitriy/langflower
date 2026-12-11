@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { permissionVerdictSuffix } from '../../feed/feed-item-presentation.js';
 import {
 	createExecutionFeedHarness,
 	outputEvent,
@@ -51,8 +52,41 @@ describe('ExecutionFeedService permissions', () => {
 					authority: 'server',
 				},
 			]);
+			expect(permissionVerdictSuffix(items[1]?.value)).toBe(': shell');
+			expect(JSON.stringify(items[1]?.value)).not.toContain('runId');
 		},
 	);
+
+	it('keeps the ask rule and answerer on the verdict', async () => {
+		const harness = createExecutionFeedHarness();
+		harness.seedCatalog({ agent: 'agent' }, [agent]);
+		const ask = {
+			runId: 'run-1',
+			askId: 'ask-1',
+			nodeId: 'agent',
+			toolId: 'bash',
+			detail: 'npm test',
+			summary: 'Allow bash: npm test?',
+			rule: 'bash',
+			pattern: '*',
+			answerer: { kind: 'foreman' as const, nodeId: 'foreman-1' },
+		};
+
+		harness.raw.permissionAsk$.next(ask);
+		harness.raw.permissionAccepted$.next({
+			runId: ask.runId,
+			askId: ask.askId,
+			decision: 'allow',
+		});
+
+		const items = await readItems(
+			harness.latestNodes()[0]!,
+			`permission:${ask.askId}`,
+		);
+		expect(permissionVerdictSuffix(items[1]?.value)).toBe(
+			': bash «*» · Foreman foreman-1',
+		);
+	});
 
 	it('keeps permission decisions isolated from concurrent draft output', async () => {
 		const harness = createExecutionFeedHarness();

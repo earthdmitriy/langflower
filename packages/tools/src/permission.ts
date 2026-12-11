@@ -15,10 +15,21 @@ export type PermissionToolConfig =
 /** Top-level `permission` block keyed by tool id (`read`, `bash`, …). */
 export type PermissionConfig = Readonly<Record<string, PermissionToolConfig>>;
 
+/** Who answers one command. `ask LLM` is a Foreman, not a second Inspector cell. */
+export type PermissionAnswerer =
+	| { readonly kind: 'person' }
+	| { readonly kind: 'foreman'; readonly nodeId: string };
+
 export type PermissionAskRequest = {
 	readonly toolId: string;
 	readonly detail: string;
 	readonly summary: string;
+	/** Rule that fired (`bash`). */
+	readonly rule?: string;
+	/** Pattern that matched, when one did. */
+	readonly pattern?: string;
+	/** Absent means the person, so older callers stay ask-human. */
+	readonly answerer?: PermissionAnswerer;
 };
 
 /** Defaults when `permission` is missing or incomplete — allow-all. */
@@ -141,15 +152,21 @@ const rulesForTool = (
 	return Object.fromEntries(entries);
 };
 
+export type PermissionMatch = {
+	readonly decision: PermissionDecision;
+	/** Pattern that won, or `*` when nothing matched. */
+	readonly pattern: string;
+};
+
 /**
- * Resolve allow|ask|deny for one tool call.
+ * The decision and the pattern that produced it.
  * Among matching patterns, longest pattern wins; ties prefer deny > ask > allow.
  */
-export const resolvePermission = (
+export const resolvePermissionRule = (
 	config: PermissionConfig | undefined,
 	toolId: string,
 	detail: string,
-): PermissionDecision => {
+): PermissionMatch => {
 	const merged: PermissionConfig = {
 		...DEFAULT_PERMISSION_CONFIG,
 		...(config ?? {}),
@@ -160,7 +177,7 @@ export const resolvePermission = (
 	);
 
 	if (matches.length === 0) {
-		return 'deny';
+		return { decision: 'deny', pattern: '*' };
 	}
 
 	matches.sort((a, b) => {
@@ -173,8 +190,19 @@ export const resolvePermission = (
 		return DECISION_RANK[b[1]] - DECISION_RANK[a[1]];
 	});
 
-	return matches[0]?.[1] ?? 'deny';
+	const winner = matches[0];
+
+	return winner === undefined
+		? { decision: 'deny', pattern: '*' }
+		: { decision: winner[1], pattern: winner[0] };
 };
+
+/** Resolve allow|ask|deny for one tool call. */
+export const resolvePermission = (
+	config: PermissionConfig | undefined,
+	toolId: string,
+	detail: string,
+): PermissionDecision => resolvePermissionRule(config, toolId, detail).decision;
 
 const posixArg = (value: unknown): string | undefined =>
 	typeof value === 'string' && value.length > 0
@@ -385,6 +413,185 @@ export const isToolAlwaysDenied = (
 		decisions.length > 0 &&
 		decisions.every((decision) => decision === 'deny')
 	);
+};
+
+/** Inspector posture of one agent, before a particular command is matched. */
+export type BashPolicy = 'deny' | 'ask-human' | 'ask-llm' | 'allow';
+
+/** The direct caller of a workflow. Omit it when nothing called this agent. */
+export type DirectCaller = {
+	readonly policy: BashPolicy;
+	readonly foremanNodeId?: string;
+};
+
+export type DecideKind = 'safe' | 'text' | 'no-text' | 'workflow-call';
+
+export type DecideInput = {
+	readonly kind: DecideKind;
+	readonly permission?: PermissionConfig;
+	/** Command text. Required for `text`. */
+	readonly command?: string;
+	readonly caller?: DirectCaller;
+	/** Foreman wired to the agent whose command this is. */
+	readonly foremanNodeId?: string;
+};
+
+export type DecideResult =
+	| { readonly outcome: 'allow' }
+	| {
+			readonly outcome: 'refuse';
+			readonly rule: string;
+			readonly pattern: string;
+	  }
+	| {
+			readonly outcome: 'ask';
+			readonly rule: string;
+			readonly pattern: string;
+			readonly answerer: PermissionAnswerer;
+	  };
+
+const BASH_RULE = 'bash';
+
+const bashRuleDecisions = (
+	config: PermissionConfig | undefined,
+): readonly PermissionDecision[] => {
+	const merged: PermissionConfig = {
+		...DEFAULT_PERMISSION_CONFIG,
+		...(config ?? {}),
+	};
+
+	return Object.values(rulesForTool(merged, BASH_RULE));
+};
+
+/** True when every bash rule is allow. A no-text launch needs this. */
+export const everyBashRuleIsAllow = (
+	config: PermissionConfig | undefined,
+): boolean => {
+	const decisions = bashRuleDecisions(config);
+
+	return (
+		decisions.length > 0 &&
+		decisions.every((decision) => decision === 'allow')
+	);
+};
+
+/**
+ * The agent's bash posture. `ask` in the table is ask human even when a
+ * Foreman is wired. `ask LLM` is allow plus that Foreman.
+ */
+export const bashPolicy = (
+	config: PermissionConfig | undefined,
+	foremanWired: boolean,
+): BashPolicy => {
+	const decisions = bashRuleDecisions(config);
+
+	if (
+		decisions.length > 0 &&
+		decisions.every((decision) => decision === 'deny')
+	) {
+		return 'deny';
+	}
+
+	if (decisions.some((decision) => decision === 'ask')) {
+		return 'ask-human';
+	}
+
+	return foremanWired ? 'ask-llm' : 'allow';
+};
+
+const commandColumn = (
+	config: PermissionConfig | undefined,
+	command: string,
+	foremanWired: boolean,
+): { readonly policy: BashPolicy; readonly pattern: string } => {
+	const match = resolvePermissionRule(config, BASH_RULE, command);
+
+	if (match.decision === 'deny') {
+		return { policy: 'deny', pattern: match.pattern };
+	}
+
+	if (match.decision === 'ask') {
+		return { policy: 'ask-human', pattern: match.pattern };
+	}
+
+	return {
+		policy: foremanWired ? 'ask-llm' : 'allow',
+		pattern: match.pattern,
+	};
+};
+
+const refuse = (pattern: string): DecideResult => ({
+	outcome: 'refuse',
+	rule: BASH_RULE,
+	pattern,
+});
+
+const ask = (pattern: string, answerer: PermissionAnswerer): DecideResult => ({
+	outcome: 'ask',
+	rule: BASH_RULE,
+	pattern,
+	answerer,
+});
+
+/**
+ * One permission decision. Safe calls allow. A text command uses the
+ * required shape when a caller is present. A launch with no command text
+ * allows only when every bash rule is allow. A deny caller cannot call.
+ */
+export const decide = (input: DecideInput): DecideResult => {
+	if (input.kind === 'safe') {
+		return { outcome: 'allow' };
+	}
+
+	if (input.kind === 'workflow-call') {
+		return input.caller?.policy === 'deny'
+			? refuse('*')
+			: { outcome: 'allow' };
+	}
+
+	if (input.kind === 'no-text') {
+		return everyBashRuleIsAllow(input.permission)
+			? { outcome: 'allow' }
+			: refuse('*');
+	}
+
+	if (input.caller?.policy === 'deny') {
+		return refuse('*');
+	}
+
+	const column = commandColumn(
+		input.permission,
+		input.command ?? '',
+		input.foremanNodeId !== undefined,
+	);
+
+	if (column.policy === 'deny') {
+		return refuse(column.pattern);
+	}
+
+	// An ask-LLM caller reviews every text command of the callee, including
+	// one the callee would have asked the person about.
+	if (input.caller?.policy === 'ask-llm') {
+		const nodeId = input.caller?.foremanNodeId;
+
+		return nodeId === undefined
+			? refuse(column.pattern)
+			: ask(column.pattern, { kind: 'foreman', nodeId });
+	}
+
+	if (column.policy === 'ask-human') {
+		return ask(column.pattern, { kind: 'person' });
+	}
+
+	if (column.policy === 'ask-llm') {
+		const nodeId = input.foremanNodeId;
+
+		return nodeId === undefined
+			? refuse(column.pattern)
+			: ask(column.pattern, { kind: 'foreman', nodeId });
+	}
+
+	return { outcome: 'allow' };
 };
 
 /**

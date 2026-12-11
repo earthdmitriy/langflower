@@ -44,10 +44,11 @@ When a `foreman-handle` is wired into an agent's `foreman` input:
   and the system prompt gains a section saying the agent is observed.
 - **Answer acceptance.** OpenAI, Fake and Sub-Agent hold each final answer
   (a `suspended` notice, then status `awaiting-accept`) until a verdict:
-  Foreman `accept` or operator Continue releases it on `response`; a steer
-  from either rejects it: the answer stays in the turn as the assistant
-  message, the instructions follow, and the same turn continues. A Foreman
-  `resume` is not a verdict. The `maxIterations` stop is not held. Review
+  Foreman `accept` or operator Continue releases it on `response` and the
+  turn ends: the agent waits for `feedback`. A steer from either rejects
+  it: the answer stays in the turn as the assistant message, the
+  instructions follow, and the same turn continues. A Foreman `resume` is
+  not a verdict. The `maxIterations` stop is not held. Review
   and Critique are observed and can be paused and steered, but their
   verdicts are not held.
 - Commands (operator and Foreman) are latched for the whole loop run and

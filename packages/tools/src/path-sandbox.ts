@@ -129,6 +129,92 @@ export const resolveProjectPath = (
 	return candidate;
 };
 
+/**
+ * What plain file tools may not change under `.langflower/`.
+ * A path bound. It does not read bash and it does not grant a wire.
+ */
+const HARNESS_WRITE_RULES: readonly {
+	readonly path: string;
+	readonly needs: 'never';
+	readonly hint: string;
+}[] = [
+	{
+		path: '.langflower',
+		needs: 'never',
+		hint: 'The harness folder itself cannot be moved or deleted.',
+	},
+	{
+		path: '.langflower/workflows/',
+		needs: 'never',
+		hint: 'Change workflows with edit_workflow and edit_node (Langflower Tools); they check every edit.',
+	},
+	{
+		path: '.langflower/langflower.jsonc',
+		needs: 'never',
+		hint: 'The project config is edited by the user.',
+	},
+	{
+		path: '.langflower/config.json',
+		needs: 'never',
+		hint: 'The server writes this file.',
+	},
+	{
+		path: '.langflower/schemas/',
+		needs: 'never',
+		hint: 'The server writes these files.',
+	},
+	{
+		path: '.langflower/sessions/',
+		needs: 'never',
+		hint: 'The server writes workflow sessions.',
+	},
+	{
+		path: '.langflower/.cache/',
+		needs: 'never',
+		hint: 'The server writes this cache.',
+	},
+	{
+		path: '.langflower/logs/',
+		needs: 'never',
+		hint: 'The server writes these logs.',
+	},
+];
+
+export type WriteFenceOptions = PathFenceOptions & {
+	/** Kept so callers compile. The write fence no longer reads it. */
+	readonly hasLangflowerTools?: boolean;
+};
+
+/**
+ * {@link resolveProjectPath} for a tool that changes files: also refuses the
+ * harness's own files under `.langflower/` (see `HARNESS_WRITE_RULES`).
+ */
+export const resolveWritablePath = (
+	projectRoot: string,
+	userPath: string,
+	options: WriteFenceOptions,
+): string => {
+	const absolute = resolveProjectPath(projectRoot, userPath, options);
+	const relative = path
+		.relative(path.resolve(projectRoot), absolute)
+		.split(path.sep)
+		.join('/')
+		.toLowerCase();
+	const rule = HARNESS_WRITE_RULES.find(
+		(item) =>
+			relative === item.path.replace(/\/$/, '') ||
+			(item.path.endsWith('/') && relative.startsWith(item.path)),
+	);
+
+	if (rule !== undefined && rule.needs === 'never') {
+		throw new Error(
+			`Path is protected: «${userPath}» is a Langflower harness file. ${rule.hint}`,
+		);
+	}
+
+	return absolute;
+};
+
 const listSiblingHints = async (
 	absolutePath: string,
 	limit = 8,
