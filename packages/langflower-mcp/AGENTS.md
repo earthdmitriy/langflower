@@ -8,9 +8,12 @@ status: current
 
 # @langflower/mcp
 
-Dev-only **stdio MCP server** so Cursor (and similar hosts) can observe and
-drive a **running** local Langflower instance over the internal WS bus
+**stdio MCP server** so Cursor (and similar hosts) can observe and drive a
+**running** local Langflower instance over the internal WS bus
 ([ADR-024](../../docs/adr/024-dev-mcp-control-plane-over-internal-ws-bus.md)).
+The same bin ships in the product tarball as `langflower-mcp`. It does not
+start Langflower. It opens no WebSocket until a tool call names an instance
+id from `.langflower/instances/`.
 
 **Agent how-to:** [docs/reference/LANGFLOWER_MCP.md](../../docs/reference/LANGFLOWER_MCP.md)
 (connect, observe, run, HITL, troubleshooting).
@@ -33,8 +36,12 @@ drive a **running** local Langflower instance over the internal WS bus
 ## Usage (short)
 
 1. Start Langflower: `langflower start ./demo-project` (or `npm run dev`).
+   A second start in that folder exits with an error that names the live
+   id and port. `--new-instance` starts another headless process.
 2. Cursor MCP entry (see repo `.cursor/mcp.json`) runs `langflower-mcp`.
-3. Call `ensure_connected`, then generated `workflow_*` / `runner_*` tools.
+   The process stays idle until a tool names an instance.
+3. Call `list_instances`, then `ensure_connected` with that `instanceId`.
+   Every other tool takes the same `instanceId`.
 4. For run telemetry prefer `get_execution_feed_tail` over
    `wait_event(mode=next)`.
 
@@ -48,10 +55,9 @@ The parse path is a DAG twin of `@langflower/tools` `mcp-stdio-frame-parser.ts`
 — do not import tools here. Parity:
 `packages/tools/src/mcp/mcp-stdio-frame-parser.parity.test.ts`.
 
-Env / flags:
-
-- `LANGFLOWER_WS_URL` or `--ws-url` (default `ws://127.0.0.1:4010/ws`)
-- `--port` (overrides port when URL not set)
+The WebSocket URL comes from the instance file (`port` in
+`.langflower/instances/<id>.json`). `projectPath` on a tool overrides the
+process cwd. There is no default port.
 
 After rebuild: restart the Cursor MCP server `langflower`.
 

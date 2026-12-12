@@ -5,6 +5,7 @@ import type { TerminalExecutionProgressStatus } from '@langflower/shared/executi
 import { createServer as createWsBridge } from '@langflower/websocket-bridge/create-server';
 import express from 'express';
 import http from 'node:http';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { mountSessionUploadRoutes } from './api/session-upload-routes.js';
 import { attachLangflowerBridge } from './bridge/attach-langflower-bridge.js';
@@ -20,17 +21,37 @@ export type CreateServerOptions = {
 	readonly uiDistPath?: string;
 	/** Fired once when a run settles naturally (`runner.done`). */
 	readonly onRunSettled?: (status: TerminalExecutionProgressStatus) => void;
+	/** Identity served at `GET /api/instance`. Absent for `langflower run`. */
+	readonly instance?: {
+		readonly id: string;
+		readonly token: string;
+	};
 };
 
 export async function createServer(
 	options: CreateServerOptions,
 ): Promise<http.Server> {
-	const context = await createServerContext(options.projectDir);
+	const context = {
+		...(await createServerContext(options.projectDir)),
+		...(options.instance !== undefined
+			? { instanceId: options.instance.id }
+			: {}),
+	};
 	await warmCustomPalette(context, process.stdout);
 
 	const session = new LangflowerSession();
 	const workflowSessions = new WorkflowSessionStore(options.projectDir);
 	const app = express();
+	const projectPath = await fs.realpath(options.projectDir);
+	const instanceToken = options.instance?.token;
+	app.get('/api/instance', (_request, response) => {
+		if (instanceToken === undefined) {
+			response.status(404).json({ message: 'No instance identity' });
+			return;
+		}
+
+		response.json({ projectPath, token: instanceToken });
+	});
 	// Before the UI catch-all so `GET /api/session-uploads/:fileId` is served.
 	mountSessionUploadRoutes(app, { session, store: workflowSessions });
 

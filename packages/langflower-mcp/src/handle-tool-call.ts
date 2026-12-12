@@ -1,6 +1,7 @@
 import { waitBusEvent } from '@langflower/shared/langflower-ws-waits';
 import type { McpToolDefinition } from './build-tool-catalog.js';
 import type { BridgeSession } from './create-bridge-session.js';
+import type { InstanceSessionPool } from './instance-session-pool.js';
 import {
 	resolveLoadFailedPredicate,
 	resolveResumeFailedPredicate,
@@ -65,6 +66,15 @@ const failureWaitOf = (
 	return undefined;
 };
 
+const busArgs = (
+	args: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+	Object.fromEntries(
+		Object.entries(args).filter(
+			([key]) => key !== 'instanceId' && key !== 'projectPath',
+		),
+	);
+
 const emitAction = async (
 	session: BridgeSession,
 	tool: McpToolDefinition,
@@ -76,7 +86,7 @@ const emitAction = async (
 
 	await session.ensureReady();
 
-	const payload = args['payload'];
+	const payload = busArgs(args)['payload'];
 	const timeoutMs =
 		typeof args['timeoutMs'] === 'number' ? args['timeoutMs'] : 30_000;
 	const waitEvent = tool.waitEvent;
@@ -176,12 +186,24 @@ const emitAction = async (
 };
 
 const handleCurated = async (
-	session: BridgeSession,
+	session: BridgeSession | undefined,
 	toolName: string,
 	args: Readonly<Record<string, unknown>>,
+	pool: InstanceSessionPool,
 ): Promise<ToolCallResult> => {
 	switch (toolName) {
+		case 'list_instances': {
+			const projectPath =
+				typeof args['projectPath'] === 'string'
+					? args['projectPath']
+					: undefined;
+			const instances = await pool.list(projectPath);
+			return { ok: true, text: jsonText({ instances }) };
+		}
 		case 'ensure_connected': {
+			if (session === undefined) {
+				return { ok: false, text: 'instanceId is required.' };
+			}
 			await session.ensureReady();
 			return {
 				ok: true,
@@ -192,6 +214,9 @@ const handleCurated = async (
 			};
 		}
 		case 'wait_event': {
+			if (session === undefined) {
+				return { ok: false, text: 'instanceId is required.' };
+			}
 			await session.ensureReady();
 			const event = args['event'];
 			if (typeof event !== 'string') {
@@ -246,6 +271,9 @@ const handleCurated = async (
 			};
 		}
 		case 'get_execution_feed_tail': {
+			if (session === undefined) {
+				return { ok: false, text: 'instanceId is required.' };
+			}
 			await session.ensureReady();
 			const limit =
 				typeof args['limit'] === 'number' && args['limit'] > 0
@@ -262,8 +290,17 @@ const handleCurated = async (
 	}
 };
 
+const instanceIdOf = (
+	args: Readonly<Record<string, unknown>>,
+): string | undefined => {
+	const instanceId = args['instanceId'];
+	return typeof instanceId === 'string' && instanceId.length > 0
+		? instanceId
+		: undefined;
+};
+
 export const handleToolCall = async (
-	session: BridgeSession,
+	pool: InstanceSessionPool,
 	toolsByName: ReadonlyMap<string, McpToolDefinition>,
 	name: string,
 	rawArgs: unknown,
@@ -280,11 +317,29 @@ export const handleToolCall = async (
 			: {};
 
 	try {
+		if (tool.name === 'list_instances') {
+			return await handleCurated(undefined, tool.name, args, pool);
+		}
+
+		const instanceId = instanceIdOf(args);
+		if (instanceId === undefined) {
+			return {
+				ok: false,
+				text: 'instanceId is required. Call list_instances.',
+			};
+		}
+
+		const projectPath =
+			typeof args['projectPath'] === 'string'
+				? args['projectPath']
+				: undefined;
+		const session = await pool.sessionFor(instanceId, projectPath);
+
 		if (tool.kind === 'action') {
 			return await emitAction(session, tool, args);
 		}
 
-		return await handleCurated(session, tool.name, args);
+		return await handleCurated(session, tool.name, args, pool);
 	} catch (error) {
 		return {
 			ok: false,

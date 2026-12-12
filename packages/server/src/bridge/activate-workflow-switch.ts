@@ -1,3 +1,4 @@
+import { rememberOpenWorkflow } from '@langflower/shared/instance-files.js';
 import type { ServerContext } from '../server-context.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
 import { resetSessionExecutionFeed } from '../session/reset-session-execution-feed.js';
@@ -16,7 +17,11 @@ export type ActivateWorkflowSwitchDeps = {
 	readonly session: LangflowerSession;
 	readonly context: Pick<
 		ServerContext,
-		'workflowService' | 'resolveDefinition' | 'langflowerConfigService'
+		| 'workflowService'
+		| 'resolveDefinition'
+		| 'langflowerConfigService'
+		| 'projectDir'
+		| 'instanceId'
 	>;
 	readonly sessionDeps: WorkflowSessionActionDeps;
 	/** Stop a running (or parked HITL) run — same body as the interrupt handler. */
@@ -80,6 +85,11 @@ export const runWorkflowActivationSwitch = async (
 	}
 
 	session.savedWorkflowDocument = session.activeWorkflow;
+	await rememberOpenWorkflow(
+		context.projectDir,
+		context.instanceId,
+		workflowId,
+	);
 
 	// Safety net: the plan precheck should have refused repair-needed files.
 	if (loaded.repaired) {

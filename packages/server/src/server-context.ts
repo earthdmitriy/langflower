@@ -9,6 +9,8 @@ import { WorkflowService } from './workflow/workflow.service.js';
 
 export type ServerContext = {
 	readonly projectDir: string;
+	/** Set when this process wrote `.langflower/instances/<id>.json`. */
+	readonly instanceId?: string;
 	readonly resolveDefinition: ResolveNodeDefinition;
 	readonly configService: ConfigService;
 	readonly langflowerConfigService: LangflowerConfigService;

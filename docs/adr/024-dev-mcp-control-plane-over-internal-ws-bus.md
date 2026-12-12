@@ -43,11 +43,16 @@ external tools) and must not be overloaded for this.
     - MCP restart (codegen for descriptions/schemas + runtime key reflection).
 - Observe/wait helpers and thin curated tools (`wait_event`, feed tail)
   wrap the broadcast bus so calls feel RPC-like.
-- Consumer is **dev agents in this repo**, not a product public API or hosted
-  remote control ([TBD-003](../_work/TBD.md#tbd-003--hosted-multi-tenant-cloud-product)).
-- Does not start/stop Langflower by default; agent or human runs
-  `langflower start` / `npm run dev`. Same localhost / no-auth assumptions as
-  ADR-006.
+- Consumer is a **product install of the same revision**, and dev agents in
+  this repo. The bin `langflower-mcp` ships in the product tarball. It is
+  not a hosted remote control plane
+  ([TBD-003](../_work/TBD.md#tbd-003--hosted-multi-tenant-cloud-product)).
+- Does not start or stop Langflower. The agent or the person runs
+  `langflower start`. The adapter opens no WebSocket until a tool call
+  names an instance id from `.langflower/instances/`. Same localhost /
+  no-auth assumptions as ADR-006. A plain `langflower start` when that
+  folder already has a live instance exits with an error that names the
+  id and port. `--new-instance` starts another headless process.
 - Headless browser / screenshots stay out of this ADR
   ([TBD-006](../_work/TBD.md#tbd-006--headless-ui-access-for-agents)).
 

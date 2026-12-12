@@ -4,6 +4,7 @@ import type { LangflowerWsClient } from '@langflower/shared/langflower-ws-waits'
 import type { McpToolDefinition } from './build-tool-catalog.js';
 import type { BridgeSession } from './create-bridge-session.js';
 import { handleToolCall } from './handle-tool-call.js';
+import type { InstanceSessionPool } from './instance-session-pool.js';
 
 const loadTool: McpToolDefinition = {
 	name: 'workflow_load_requested',
@@ -43,8 +44,17 @@ const createLoadHarness = () => {
 		[loadTool.name, loadTool],
 	]);
 
+	const pool: InstanceSessionPool = {
+		sessionFor: async () => session,
+		list: async () => [],
+		close: () => {
+			session.close();
+		},
+	};
+
 	return {
 		session,
+		pool,
 		toolsByName,
 		loadFailed$,
 		current$,
@@ -54,14 +64,16 @@ const createLoadHarness = () => {
 
 describe('handleToolCall workflow.load', () => {
 	it('returns on workflow.load.failed instead of hanging on unchanged current', async () => {
-		const { session, toolsByName, loadFailed$, current$ } =
+		const { pool, toolsByName, loadFailed$, current$ } =
 			createLoadHarness();
 
-		const pending = handleToolCall(session, toolsByName, loadTool.name, {
+		const pending = handleToolCall(pool, toolsByName, loadTool.name, {
+			instanceId: '11111111-1111-4111-8111-111111111111',
 			payload: { workflowId: 'missing' },
 			timeoutMs: 400,
 		});
 
+		await Promise.resolve();
 		await Promise.resolve();
 		current$.next({
 			activeWorkflow: {
@@ -83,13 +95,15 @@ describe('handleToolCall workflow.load', () => {
 	});
 
 	it('resolves a correlated current snapshot on successful load', async () => {
-		const { session, toolsByName, current$ } = createLoadHarness();
+		const { pool, toolsByName, current$ } = createLoadHarness();
 
-		const pending = handleToolCall(session, toolsByName, loadTool.name, {
+		const pending = handleToolCall(pool, toolsByName, loadTool.name, {
+			instanceId: '11111111-1111-4111-8111-111111111111',
 			payload: { workflowId: 'demo' },
 			timeoutMs: 400,
 		});
 
+		await Promise.resolve();
 		await Promise.resolve();
 		current$.next({
 			activeWorkflow: {
@@ -118,21 +132,25 @@ describe('handleToolCall runner.start', () => {
 	it('returns on runner.start.failed instead of waiting for runner.started', async () => {
 		const started$ = new Subject<unknown>();
 		const startFailed$ = new Subject<unknown>();
-		const { session } = createLoadHarness();
+		const { pool, session } = createLoadHarness();
 		const client = {
 			'runner.started': started$,
 			'runner.start.failed': startFailed$,
 			'runner.start.requested': new Subject<unknown>(),
 		} as unknown as LangflowerWsClient;
 		const toolsByName = new Map([[startTool.name, startTool]]);
+		const startPool: InstanceSessionPool = {
+			...pool,
+			sessionFor: async () => ({ ...session, client }),
+		};
 
-		const pending = handleToolCall(
-			{ ...session, client },
-			toolsByName,
-			startTool.name,
-			{ payload: [], timeoutMs: 400 },
-		);
+		const pending = handleToolCall(startPool, toolsByName, startTool.name, {
+			instanceId: '11111111-1111-4111-8111-111111111111',
+			payload: [],
+			timeoutMs: 400,
+		});
 
+		await Promise.resolve();
 		await Promise.resolve();
 		startFailed$.next({
 			code: 'chat-entry',

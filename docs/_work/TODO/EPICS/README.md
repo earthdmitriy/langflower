@@ -7,7 +7,7 @@ status: current
 
 # Epics — use-case readiness queue (active)
 
-**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–60** are
+**Active** under [`docs/_work/TODO/`](../README.md). Epics **00–61** are
 archived in [`docs/_archive/DONE/EPICS/`](../../../_archive/DONE/EPICS/README.md).
 The numbered queue is empty. A file in this folder with no `NN-` prefix
 is **unscheduled**. It stays in this folder until a number is assigned
@@ -20,16 +20,17 @@ Unscheduled:
 [Swarm outcomes](swarm-outcomes.md)),
 [Dynamic pipelines](dynamic-pipelines.md). Epics 51 (multimodal), 52 (loop
 handle), 53 (context handover), 54 (Foreman), 55 (runtime live rewiring),
-56 (LLM usage port), 59 (permission model), and 60 (workflow builder)
-landed — see
+56 (LLM usage port), 59 (permission model), 60 (workflow builder),
+and 61 (Langflower MCP) landed — see
 [51](../../../_archive/DONE/EPICS/51-multimodal.md),
 [52](../../../_archive/DONE/EPICS/52-loop-handle.md),
 [53](../../../_archive/DONE/EPICS/53-context-handover.md),
 [54](../../../_archive/DONE/EPICS/54-foreman.md),
 [55](../../../_archive/DONE/EPICS/55-runtime-live-rewiring.md),
 [56](../../../_archive/DONE/EPICS/56-llm-usage-port.md),
-[59](../../../_archive/DONE/EPICS/59-permission-model.md), and
-[60](../../../_archive/DONE/EPICS/60-workflow-builder.md).
+[59](../../../_archive/DONE/EPICS/59-permission-model.md),
+[60](../../../_archive/DONE/EPICS/60-workflow-builder.md), and
+[61](../../../_archive/DONE/EPICS/61-ship-langflower-mcp.md).
 A file belongs here only when it meets
 [Epic or task](../README.md#epic-or-task): a new mechanism, package
 boundary, or protocol. One behavior on a shipped mechanism is a
@@ -91,6 +92,7 @@ Do **not** re-open epic 15.
 | 57  | [57-workflow-call.md](../../../_archive/DONE/EPICS/57-workflow-call.md)                           | **Landed** — `langflower run`, Workflow call node (tool and wire face)     |
 | 59  | [59-permission-model.md](../../../_archive/DONE/EPICS/59-permission-model.md)                     | **Landed** — one `decide`; storing a CLI command is authoring              |
 | 60  | [60-workflow-builder.md](../../../_archive/DONE/EPICS/60-workflow-builder.md)                     | **Landed** — starter builds from a vague brief; mistakes are the gate      |
+| 61  | [61-ship-langflower-mcp.md](../../../_archive/DONE/EPICS/61-ship-langflower-mcp.md)               | **Landed** — product `langflower-mcp`; connect by instance id              |
 
 Active queue: empty; the next epic comes from the unscheduled files above. Small tails live in
 [TASKS](../TASKS/README.md), not here. Pack-visible host `chat` / `embed` stays

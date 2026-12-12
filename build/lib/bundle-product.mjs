@@ -127,3 +127,31 @@ export const bundleProductCli = async (options) => {
 
 	return { jsFileCount, metafile: result.metafile };
 };
+
+/**
+ * Bundle the MCP stdio adapter into one file next to the CLI bundle.
+ * It does not share the start chunk: the adapter must stay free of the
+ * server and the `Starting Langflower...` shim.
+ *
+ * @param {{ entry: string, outfile: string }} options
+ */
+export const bundleProductMcp = async (options) => {
+	await esbuild.build({
+		absWorkingDir: ROOT,
+		entryPoints: [options.entry],
+		outfile: options.outfile,
+		bundle: true,
+		format: 'esm',
+		platform: 'node',
+		target: 'node22',
+		packages: 'bundle',
+		sourcemap: false,
+		sourcesContent: false,
+		legalComments: 'none',
+		logLevel: 'warning',
+		banner: { js: PRODUCT_BUNDLE_CJS_BANNER },
+		external: PRODUCT_BUNDLE_EXTERNALS,
+	});
+
+	log.info(`Product MCP bundle → ${path.relative(ROOT, options.outfile)}`);
+};

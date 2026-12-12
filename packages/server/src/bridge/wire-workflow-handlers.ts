@@ -1,3 +1,4 @@
+import { rememberOpenWorkflow } from '@langflower/shared/instance-files.js';
 import type {
 	WorkflowCopyPayload,
 	WorkflowCreatePayload,
@@ -191,6 +192,11 @@ export const wireWorkflowHandlers = (
 				if (loaded.ok) {
 					resetFeed = true;
 					session.savedWorkflowDocument = session.activeWorkflow;
+					await rememberOpenWorkflow(
+						context.projectDir,
+						context.instanceId,
+						raw.payload.workflowId,
+					);
 					await bindLatestWorkflowSession(sessionDeps);
 					await context.langflowerConfigService.setCurrentWorkflowId(
 						raw.payload.workflowId,

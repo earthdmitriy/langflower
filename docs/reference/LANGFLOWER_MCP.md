@@ -8,9 +8,10 @@ status: current
 
 # Langflower MCP — how to use (Cursor agents)
 
-Dev-only MCP server (`@langflower/mcp`) so Cursor can **observe and drive a
-running local Langflower instance** over the internal WebSocket bus. Not a
-product API for end users.
+MCP server (`@langflower/mcp`) so an agent can **observe and drive a
+running local Langflower instance** over the internal WebSocket bus. The
+bin `langflower-mcp` ships in the product tarball. It does not start
+Langflower, and it opens no WebSocket until a tool names an instance id.
 
 |                           |                                                                                    |
 | ------------------------- | ---------------------------------------------------------------------------------- |
@@ -54,22 +55,21 @@ task unless the user asked ([dev-server lifecycle](../../.cursor/rules/dev-serve
 
 ## Connect
 
-Always start with:
+The process starts with the host and stays disconnected. Instances are
+files under `.langflower/instances/` in the project folder (default: the
+MCP process cwd). Pass `projectPath` when that folder is not the cwd.
 
-| Tool               | Purpose                                                      |
-| ------------------ | ------------------------------------------------------------ |
-| `ensure_connected` | Lazy connect + wait for `session.ready`. Safe to call again. |
+| Tool               | Purpose                                                               |
+| ------------------ | --------------------------------------------------------------------- |
+| `list_instances`   | Live instances for the folder. Stale files are deleted. No WebSocket. |
+| `ensure_connected` | Connect to one `instanceId` and wait for `session.ready`.             |
 
-There is **no** `wait_session_ready` tool. Do not add one: inbound
-`session.ready` is a non-replaying Subject, so a second wait after
-`ensure_connected` hangs.
+Every other tool takes the same `instanceId`. Two calls with different
+ids can wait at the same time. There is **no** `wait_session_ready` tool.
+Do not add one: inbound `session.ready` is a non-replaying Subject, so a
+second wait after `ensure_connected` hangs.
 
-On success: `{ "wsUrl": "ws://127.0.0.1:4010/ws", "status": "ready" }`.
-
-Optional env / CLI (MCP process):
-
-- `LANGFLOWER_WS_URL` or `--ws-url`
-- `--port` (when URL not set)
+On success: `{ "wsUrl": "ws://127.0.0.1:<port>/ws", "status": "ready" }`.
 
 ---
 
@@ -180,13 +180,14 @@ feed.
 ## Example loop
 
 ```text
-1. ensure_connected
-2. wait_event { event: "workflow.current.snapshot", mode: "latest" }
-3. runner_start_requested { payload: [] }
+1. list_instances
+2. ensure_connected { instanceId }
+3. wait_event { instanceId, event: "workflow.current.snapshot", mode: "latest" }
+4. runner_start_requested { instanceId, payload: [] }
    # chat-input workflows: runner_hitl_event { payload: { nodeId, portId: "message", payload: "…" } }
-4. get_execution_feed_tail { limit: 40 }   # poll until HITL / done
-5. runner_hitl_event { payload: { nodeId, portId, payload } }
-6. get_execution_feed_tail / wait_event runner.snapshot
+5. get_execution_feed_tail { instanceId, limit: 40 }   # poll until HITL / done
+6. runner_hitl_event { instanceId, payload: { nodeId, portId, payload } }
+7. get_execution_feed_tail / wait_event runner.snapshot
 ```
 
 ---
@@ -247,11 +248,11 @@ packages).
 
 ## Troubleshooting
 
-| Symptom                                       | Likely cause                              | Fix                                                 |
-| --------------------------------------------- | ----------------------------------------- | --------------------------------------------------- |
-| `ensure_connected` timeout                    | Server not on 4010, or stale MCP process  | `npm run dev` / `langflower start`; restart MCP     |
-| CallMcpTool: `no elements in sequence` / hang | Stale MCP without Content-Length framing  | Rebuild `@langflower/mcp`, restart MCP `langflower` |
-| Tools missing new intents                     | Stale `dist/`                             | Rebuild `@langflower/mcp`, restart MCP              |
-| `wait_event` hangs                            | `mode=next` on finished stream            | Use `mode=latest` or `get_execution_feed_tail`      |
-| Empty feed                                    | Connected after run ended / never started | Start run; poll feed while `status: running`        |
-| Hit wrong HITL port                           | Guessed `portId`                          | Read gate node from graph + feed `input-received`   |
+| Symptom                                       | Likely cause                                 | Fix                                                   |
+| --------------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
+| `ensure_connected` timeout                    | Instance id is stale, or the process is down | `list_instances`; `langflower start` if none are live |
+| CallMcpTool: `no elements in sequence` / hang | Stale MCP without Content-Length framing     | Rebuild `@langflower/mcp`, restart MCP `langflower`   |
+| Tools missing new intents                     | Stale `dist/`                                | Rebuild `@langflower/mcp`, restart MCP                |
+| `wait_event` hangs                            | `mode=next` on finished stream               | Use `mode=latest` or `get_execution_feed_tail`        |
+| Empty feed                                    | Connected after run ended / never started    | Start run; poll feed while `status: running`          |
+| Hit wrong HITL port                           | Guessed `portId`                             | Read gate node from graph + feed `input-received`     |

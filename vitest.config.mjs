@@ -106,6 +106,10 @@ export default defineConfig({
 				ROOT,
 				'packages/langflower-mcp/src/handle-tool-call.ts',
 			),
+			'@langflower/mcp/instance-session-pool': path.join(
+				ROOT,
+				'packages/langflower-mcp/src/instance-session-pool.ts',
+			),
 			'@langflower/runtime/port-meta': path.join(
 				ROOT,
 				'packages/runtime/src/port-meta.ts',

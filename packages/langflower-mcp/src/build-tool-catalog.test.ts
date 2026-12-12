@@ -15,7 +15,12 @@ describe('buildToolCatalog', () => {
 		const catalog = buildToolCatalog();
 		const names = catalog.map((tool) => tool.name);
 
+		expect(names).toContain('list_instances');
 		expect(names).toContain('ensure_connected');
+		const load = catalog.find(
+			(tool) => tool.name === sanitizeToolName('workflow.load.requested'),
+		);
+		expect(load?.inputSchema['required']).toContain('instanceId');
 		expect(names).toContain('wait_event');
 		expect(names).not.toContain('wait_session_ready');
 		expect(names).toContain(sanitizeToolName('workflow.load.requested'));

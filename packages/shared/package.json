@@ -74,6 +74,14 @@
 			"types": "./dist/workflow/*.d.ts",
 			"import": "./dist/workflow/*.js"
 		},
+		"./instance-files": {
+			"types": "./dist/instance-files.d.ts",
+			"import": "./dist/instance-files.js"
+		},
+		"./instance-files.js": {
+			"types": "./dist/instance-files.d.ts",
+			"import": "./dist/instance-files.js"
+		},
 		"./types/*": {
 			"types": "./dist/types/*.d.ts",
 			"import": "./dist/types/*.js"

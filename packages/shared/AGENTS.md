@@ -11,7 +11,11 @@ status: current
 Langflower's domain kernel: co-versioned WS protocol/config, persisted workflow
 and workflow-session shapes, project configuration types, and small deterministic
 helpers shared by server, UI, CLI, MCP, and tests. **No filesystem/network I/O,
-Angular, or server orchestration.**
+Angular, or server orchestration,** except
+[`instance-files.ts`](src/instance-files.ts). That module reads and writes
+`.langflower/instances/` and probes `GET /api/instance`. It lives here because
+the package DAG lets neither `@langflower/server` nor `@langflower/mcp` depend
+on the other, and both must share one registry.
 
 This package integrates domain shapes owned by lower-level packages; it does not
 own every type it references. Node authoring contracts and palette definition

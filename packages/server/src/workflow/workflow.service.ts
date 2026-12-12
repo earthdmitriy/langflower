@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type {
 	WorkflowListEntry,
 	WorkflowLoadPayload,
@@ -13,6 +14,21 @@ import {
 } from './workflow-document.js';
 import { normalizeWorkflowDocumentInputs } from './workflow-persisted-inputs.js';
 import { repairWorkflowGraph } from './repair-workflow-graph.js';
+
+/** Write beside the destination, then copy over it. A reader sees the old file or the new one. */
+const replaceWorkflowFile = async (
+	filePath: string,
+	body: string,
+): Promise<void> => {
+	const tempPath = `${filePath}.${String(process.pid)}.${randomUUID()}.tmp`;
+	await fs.writeFile(tempPath, body, 'utf8');
+
+	try {
+		await fs.copyFile(tempPath, filePath);
+	} finally {
+		await fs.unlink(tempPath).catch(() => undefined);
+	}
+};
 
 const isEnoent = (error: unknown): boolean =>
 	typeof error === 'object' &&
@@ -270,7 +286,7 @@ export class WorkflowService {
 			}
 		}
 
-		await fs.writeFile(
+		await replaceWorkflowFile(
 			this.workflowPath(payload.workflowId),
 			`${JSON.stringify(
 				{
@@ -281,7 +297,6 @@ export class WorkflowService {
 				null,
 				'\t',
 			)}\n`,
-			'utf8',
 		);
 
 		return { ok: true, document };

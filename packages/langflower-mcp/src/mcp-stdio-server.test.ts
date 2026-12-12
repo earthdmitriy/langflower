@@ -1,6 +1,7 @@
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeSession } from './create-bridge-session.js';
+import type { InstanceSessionPool } from './instance-session-pool.js';
 import { encodeMcpStdioFrame } from './mcp-stdio-framing.js';
 import { runMcpStdioServer } from './mcp-stdio-server.js';
 
@@ -52,8 +53,16 @@ describe('runMcpStdioServer dispatch', () => {
 			close: vi.fn(),
 		};
 
+		const pool: InstanceSessionPool = {
+			sessionFor: async () => session,
+			list: async () => [],
+			close: () => {
+				session.close();
+			},
+		};
+
 		const running = runMcpStdioServer({
-			session,
+			pool,
 			tools: [],
 			stdin,
 			stdout,

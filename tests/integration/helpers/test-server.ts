@@ -14,12 +14,20 @@ export type TestServerHandle = TestServerUrls & {
 export const startTestServer = async (options: {
 	readonly projectDir: string;
 	readonly onRunSettled?: (status: TerminalExecutionProgressStatus) => void;
+	/** When set, `GET /api/instance` returns this token and the project path. */
+	readonly instance?: {
+		readonly id: string;
+		readonly token: string;
+	};
 }): Promise<TestServerHandle> => {
 	const server = await createServer({
 		projectDir: options.projectDir,
 		port: 0,
 		...(options.onRunSettled !== undefined
 			? { onRunSettled: options.onRunSettled }
+			: {}),
+		...(options.instance !== undefined
+			? { instance: options.instance }
 			: {}),
 	});
 

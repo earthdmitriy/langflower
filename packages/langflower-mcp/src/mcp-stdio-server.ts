@@ -4,8 +4,8 @@
  */
 
 import type { McpToolDefinition } from './build-tool-catalog.js';
-import type { BridgeSession } from './create-bridge-session.js';
 import { handleToolCall } from './handle-tool-call.js';
+import type { InstanceSessionPool } from './instance-session-pool.js';
 import {
 	createMcpStdioFrameParser,
 	encodeMcpStdioFrame,
@@ -56,8 +56,29 @@ const LIVENESS_METHODS = new Set([
 const readFrameMethod = (message: McpJsonMessage): string | undefined =>
 	typeof message['method'] === 'string' ? message['method'] : undefined;
 
+const instanceQueueKey = (message: McpJsonMessage): string => {
+	if (message['method'] !== 'tools/call') {
+		return 'mcp';
+	}
+
+	const params = message['params'];
+	if (params === null || typeof params !== 'object') {
+		return 'mcp';
+	}
+
+	const args = (params as { readonly arguments?: unknown }).arguments;
+	if (args === null || typeof args !== 'object') {
+		return 'mcp';
+	}
+
+	const instanceId = (args as { readonly instanceId?: unknown }).instanceId;
+	return typeof instanceId === 'string' && instanceId.length > 0
+		? instanceId
+		: 'mcp';
+};
+
 export const runMcpStdioServer = async (options: {
-	readonly session: BridgeSession;
+	readonly pool: InstanceSessionPool;
 	readonly tools: readonly McpToolDefinition[];
 	readonly stdin?: NodeJS.ReadableStream;
 	readonly stdout?: NodeJS.WritableStream;
@@ -140,7 +161,7 @@ export const runMcpStdioServer = async (options: {
 					: {};
 			const name = typeof params.name === 'string' ? params.name : '';
 			const result = await handleToolCall(
-				options.session,
+				options.pool,
 				toolsByName,
 				name,
 				params.arguments ?? {},
@@ -185,9 +206,9 @@ export const runMcpStdioServer = async (options: {
 		process.stderr.write(`[langflower-mcp] handler error: ${text}\n`);
 	};
 
-	// Serialize tools/call (and other long waits). Liveness methods must
-	// not sit behind an in-flight tool.
-	let mutateQueue: Promise<void> = Promise.resolve();
+	// One queue per instance so a wait on one run does not block another.
+	// Liveness methods must not sit behind an in-flight tool.
+	const queues = new Map<string, Promise<void>>();
 	const dispatch = (frame: McpStdioParsedFrame): void => {
 		const method = readFrameMethod(frame.message);
 		if (method !== undefined && LIVENESS_METHODS.has(method)) {
@@ -195,9 +216,12 @@ export const runMcpStdioServer = async (options: {
 			return;
 		}
 
-		mutateQueue = mutateQueue
+		const key = instanceQueueKey(frame.message);
+		const previous = queues.get(key) ?? Promise.resolve();
+		const next = previous
 			.then(() => handle(frame))
 			.catch(reportHandlerError);
+		queues.set(key, next);
 	};
 
 	const parser = createMcpStdioFrameParser(dispatch);
@@ -216,7 +240,7 @@ export const runMcpStdioServer = async (options: {
 		stdin.once('close', done);
 	});
 
-	await mutateQueue;
+	await Promise.all([...queues.values()]);
 	await writeLock;
-	options.session.close();
+	options.pool.close();
 };

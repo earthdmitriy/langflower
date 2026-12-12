@@ -22,7 +22,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, PACKAGES } from './paths.mjs';
 import { log } from './logger.mjs';
-import { bundleProductCli } from './bundle-product.mjs';
+import { bundleProductCli, bundleProductMcp } from './bundle-product.mjs';
 
 const TSCONFIG_BASE = path.join(ROOT, 'tsconfig.base.json');
 const RELEASE_DIR = path.join(ROOT, '.release');
@@ -411,6 +411,7 @@ export const buildPublishPackageJson = async () => {
 		type: 'module',
 		bin: {
 			langflower: './bin/langflower.js',
+			'langflower-mcp': './bin/langflower-mcp.js',
 		},
 		main: './dist/index.js',
 		files: [...PUBLISH_FILES],
@@ -448,10 +449,18 @@ export const assembleProduct = async (productDir, options = {}) => {
 		entryIndex: path.join(PACKAGES.cli.dir, 'dist', 'index.js'),
 		outdir: distDest,
 	});
+	await bundleProductMcp({
+		entry: path.join(PACKAGES.mcp.dir, 'dist', 'cli.js'),
+		outfile: path.join(distDest, 'langflower-mcp.js'),
+	});
 	await fs.mkdir(binDest, { recursive: true });
 	await fs.cp(
 		path.join(PACKAGES.cli.dir, 'bin', 'langflower.js'),
 		path.join(binDest, 'langflower.js'),
+	);
+	await fs.cp(
+		path.join(ROOT, 'bin', 'langflower-mcp.js'),
+		path.join(binDest, 'langflower-mcp.js'),
 	);
 	await fs.cp(uiBrowser, uiDest, {
 		recursive: true,

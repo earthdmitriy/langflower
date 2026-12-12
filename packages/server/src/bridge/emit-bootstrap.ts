@@ -1,4 +1,5 @@
 import { hasCustomNodePacks } from '@langflower/compiler/discover-packs';
+import { rememberOpenWorkflow } from '@langflower/shared/instance-files.js';
 import { DEFAULT_CONFIG } from '@langflower/shared/constants/defaults.js';
 import type { ServerContext } from '../server-context.js';
 import { buildSessionBootstrap } from '../session/build-session-bootstrap.js';
@@ -47,6 +48,11 @@ export const emitBootstrap = async (
 		);
 		if (session.activeWorkflow !== null) {
 			session.savedWorkflowDocument = session.activeWorkflow;
+			await rememberOpenWorkflow(
+				context.projectDir,
+				context.instanceId,
+				langflowerConfig.currentWorkflowId,
+			);
 			await bindLatestWorkflowSession({
 				session,
 				store: workflowSessions,

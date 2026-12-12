@@ -19,6 +19,10 @@
 			"types": "./dist/handle-tool-call.d.ts",
 			"import": "./dist/handle-tool-call.js"
 		},
+		"./instance-session-pool": {
+			"types": "./dist/instance-session-pool.d.ts",
+			"import": "./dist/instance-session-pool.js"
+		},
 		"./mcp-exposure-policy": {
 			"types": "./dist/mcp-exposure-policy.d.ts",
 			"import": "./dist/mcp-exposure-policy.js"

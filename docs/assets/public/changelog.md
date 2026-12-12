@@ -14,6 +14,13 @@ What changed in each version of the `langflower` npm package. The
 
 ### Added
 
+- **Langflower MCP in the product build.** `langflower-mcp` ships next to
+  `langflower`. It speaks MCP on stdout and stays disconnected until a tool
+  names an instance. Each running Langflower writes
+  `.langflower/instances/<id>.json`. A second `langflower start` in that
+  folder exits with an error that names the live id and port;
+  `--new-instance` starts another headless process. Closing the MCP host
+  does not stop Langflower.
 - **CLI** and **CLI Gate** nodes run shell commands from the project folder.
   CLI sends the output on; CLI Gate is a ready hard gate: it passes on exit 0
   and sends the failure back to the agent. Write one command per line. When an
