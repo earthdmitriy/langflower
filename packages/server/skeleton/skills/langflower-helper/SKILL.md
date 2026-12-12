@@ -535,7 +535,7 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   (pause now), `send` (instructions or reject), `resume`, `accept`,
   `wait`, plus the tools of any agent (a new one starts with `read`,
   `glob`, `grep`, `ask_user`; set them in the inspector). Its
-  `systemPrompt` is the oversight policy; empty uses the default.
+  `systemPrompt` starts as the default oversight policy; add instructions there.
 - **Cannot:** A Foreman does not see tool results, cannot stop the run,
   answer an agent's `ask_user` or permission asks, or change its interval
   during a run. One Foreman per agent. Watching, checking a claim and

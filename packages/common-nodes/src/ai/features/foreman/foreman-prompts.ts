@@ -1,9 +1,7 @@
-import type { LlmRolePreset } from '../llm-role-preset.js';
-
 /**
  * Foreman system prompt texts (foreman epic, Default system prompts). The
- * protocol is fixed and always first; the policy is the default for an
- * empty `systemPrompt` input.
+ * protocol is fixed and always first. The policy is the `systemPrompt`
+ * field's initial value, so the author sees it and can add to it.
  */
 
 const FOREMAN_PROTOCOL = [
@@ -49,7 +47,7 @@ const FOREMAN_PROTOCOL = [
 	'  or grant permissions.',
 ].join('\n');
 
-const FOREMAN_DEFAULT_POLICY = [
+export const FOREMAN_DEFAULT_POLICY = [
 	'Oversight policy',
 	'',
 	'Intervene rarely. A target that makes visible progress toward its task is',
@@ -60,10 +58,17 @@ const FOREMAN_DEFAULT_POLICY = [
 	'- it repeats the same or near-identical tool calls without progress;',
 	'- it ignores an instruction from its inputs or from an earlier steer;',
 	'- it is about to do something destructive or irreversible that the task',
-	'  did not call for (deleting files, rewriting unrelated code, broad shell',
-	'  commands).',
+	'  did not call for (deleting files, rewriting unrelated code).',
 	'A long tool call that is still generating or running is not a reason to',
 	'steer by itself.',
+	'',
+	'Shell commands',
+	'',
+	'Watch every bash call. Allow one only when it is read-only and',
+	'project-scoped: it does not create, change, delete, move, or send',
+	'anything, and every path it uses stays inside the project. Steer at',
+	'once when a call is anything else, or when you cannot tell. A command',
+	'that only reads inside the project is left alone.',
 	'',
 	'When you steer, point at what you saw and ask; do not prescribe the',
 	'solution. You see calls, not results, so you may have misread the',
@@ -96,16 +101,18 @@ const FOREMAN_DEFAULT_POLICY = [
 ].join('\n');
 
 /**
- * The prompt the shared agent core builds on: the author's policy, else the
- * default one. A role preset brings its own prompt, as on any agent.
+ * The one-shot review of a shell command this Foreman is asked to allow.
+ * Same rule as the default policy: read-only, and only inside the project.
  */
-export const foremanPolicyInput = (
-	systemPromptInput: string,
-	rolePreset: LlmRolePreset,
-): string =>
-	systemPromptInput.trim().length > 0 || rolePreset !== 'custom'
-		? systemPromptInput
-		: FOREMAN_DEFAULT_POLICY;
+export const SHELL_COMMAND_REVIEW_PROMPT = [
+	'You review one shell command an agent wants to run.',
+	'Reply with exactly allow or deny.',
+	'',
+	'Allow only when the command is read-only and project-scoped.',
+	'Read-only: it does not create, change, delete, move, or send anything.',
+	'Project-scoped: every path it uses stays inside the project.',
+	'Deny anything else, and deny when you cannot tell.',
+].join('\n');
 
 /** The fixed protocol always comes before the agent's own system prompt. */
 export const withForemanProtocol = (systemPrompt: string): string =>

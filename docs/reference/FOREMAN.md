@@ -82,5 +82,11 @@ When a `foreman-handle` is wired into an agent's `foreman` input:
   tool result starting with `Error:` (unknown or ambiguous target, idle,
   already paused, not paused by you, superseded by operator, use accept or
   send, no answer awaiting).
-- System prompt: a fixed protocol, then the `systemPrompt` input or the
-  default oversight policy (`features/foreman/foreman-prompts.ts`).
+- System prompt: a fixed protocol, then the `systemPrompt` input
+  (`features/foreman/foreman-prompts.ts`). A new Foreman shows the default
+  oversight policy in that field, so the author can read it and add
+  instructions. The default policy watches every `bash` call and steps in
+  unless the command is read-only and every path stays inside the project.
+  The same rule is the prompt that allows or denies a shell command this
+  Foreman reviews.
+- Default `intervalSec` is 180.

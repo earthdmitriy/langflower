@@ -91,6 +91,11 @@ What changed in each version of the `langflower` npm package. The
 
 ### Changed
 
+- A **Foreman** checks its agents every 180 seconds. Its default policy, and
+  the prompt that reviews a shell command, allow `bash` only when the command
+  is read-only and every path stays inside the project. Dropping a Foreman
+  onto the canvas shows that policy in **systemPrompt**, so it can be read
+  and extended.
 - The docs now say plainly that wiring **Langflower Tools** to an agent is the
   highest privilege: that agent can change any agent's permissions and run
   custom node code, so its `bash: ask` shows you its commands but does not

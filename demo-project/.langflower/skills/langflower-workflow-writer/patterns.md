@@ -123,7 +123,7 @@ agent.
 
 - Exactly one wire direction matters: the foreman's **`foreman` output** into the
   target agents' **`foreman` input**. One foreman per agent.
-- The foreman takes `systemPrompt` (its oversight policy; empty uses the default),
+- The foreman takes `systemPrompt` (its oversight policy; a new node shows the default, which you can edit),
   `tools`, and `steerControl`.
 - Watchable targets: LLM and Sub-Agent nodes **hold** their answers for the
   foreman's verdict. `common-review` / `common-critique` can be watched, but their

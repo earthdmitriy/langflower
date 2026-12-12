@@ -24,12 +24,12 @@ accept or reject each final answer. The agent side of the relation is in
 
 ## Inputs
 
-| Port           | Type        | Notes                                                                         |
-| -------------- | ----------- | ----------------------------------------------------------------------------- |
-| `systemPrompt` | string      | Oversight policy. Empty uses the default policy; the protocol is always first |
-| `tools`        | tool-handle | Extra tools, as on any agent                                                  |
-| `steerControl` | hidden      | The operator can pause and steer the Foreman itself (ADR-032)                 |
-| `foreman`      | inventory   | Another Foreman may watch it; its turns are not held for a verdict            |
+| Port           | Type        | Notes                                                                               |
+| -------------- | ----------- | ----------------------------------------------------------------------------------- |
+| `systemPrompt` | string      | Oversight policy. A new node shows the default policy; the protocol is always first |
+| `tools`        | tool-handle | Extra tools, as on any agent                                                        |
+| `steerControl` | hidden      | The operator can pause and steer the Foreman itself (ADR-032)                       |
+| `foreman`      | inventory   | Another Foreman may watch it; its turns are not held for a verdict                  |
 
 ## Outputs
 
@@ -52,7 +52,7 @@ preset, which for `custom` allows every tool.
 | Field                 | Default | Notes                                                   |
 | --------------------- | ------- | ------------------------------------------------------- |
 | `providerId`, `model` | —       | Required (unless `scriptedToolTurns` scripts it)        |
-| `intervalSec`         | 30      | Observation tick; config only, not changed during a run |
+| `intervalSec`         | 180     | Observation tick; config only, not changed during a run |
 | `maxArgChars`         | 200     | Tool arguments shown per call, then `…[truncated]`      |
 | `maxResponseChars`    | 4000    | Held answer shown, then `…[truncated]`                  |
 | `scriptedToolTurns`   | —       | Test / demo script, same format as Fake LLM             |
@@ -95,11 +95,14 @@ paused, no answer it was shown. The model is not called again just to end it.
 
 `features/foreman/foreman-prompts.ts`: the fixed protocol (always before the
 agent's own system prompt), the default
-policy (replaced by a non-empty `systemPrompt`), and the verdict reminder.
+policy (the initial `systemPrompt`, which the author can edit), the shell-command review
+prompt (allow only a read-only command whose paths stay inside the project),
+and the verdict reminder.
 
 ## Not supported
 
-- Stopping the run, answering an agent's `ask_user` or permission asks.
+- Stopping the run, or answering an agent's `ask_user`. A shell command this
+  Foreman reviews is allowed only when it is read-only and project-scoped.
 - A timeout that resumes a paused target on its own (the agent waits for
   the Foreman or the operator).
 - Several Foremen on one agent.

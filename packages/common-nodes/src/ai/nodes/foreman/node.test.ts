@@ -9,6 +9,7 @@ import type { ScriptedTurn } from '../../features/scripted-chat-completion-strea
 import { testLlmCapFields } from '../../features/test-llm-caps.js';
 import { fakeLlmNode } from '../fake-llm/node.js';
 import { openAiLlmNode } from '../openai-llm/node.js';
+import { FOREMAN_DEFAULT_POLICY } from '../../features/foreman/foreman-prompts.js';
 import { foremanNode } from './node.js';
 
 const plainContext = (nodeId: string, uiSchema: unknown) => [
@@ -482,5 +483,13 @@ describe('common-foreman', () => {
 				'maxResponseChars',
 			]),
 		);
+		expect(
+			foremanNode.uiSchema.find((item) => item.field === 'intervalSec'),
+		).toMatchObject({ default: 180 });
+		expect(
+			foremanNode.inputsConfigs.find(
+				(item) => item.portId === 'systemPrompt',
+			),
+		).toMatchObject({ defaultValue: FOREMAN_DEFAULT_POLICY });
 	});
 });

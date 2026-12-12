@@ -23,7 +23,8 @@ import type {
 	CreateChatCompletionStream,
 } from '../../features/chat-completion-stream.js';
 import {
-	foremanPolicyInput,
+	FOREMAN_DEFAULT_POLICY,
+	SHELL_COMMAND_REVIEW_PROMPT,
 	withForemanProtocol,
 } from '../../features/foreman/foreman-prompts.js';
 import {
@@ -59,7 +60,6 @@ import {
 import {
 	HARNESS_BUILTIN_TOOL_IDS,
 	LLM_CONTROL_TOOL_IDS,
-	parseLlmRolePreset,
 	type ToolPermissionsMap,
 } from '../../features/llm-role-preset.js';
 import {
@@ -88,7 +88,7 @@ type ForemanContext = LlmAgentInventoryContext & {
 	readonly bundle: ForemanRunBundle;
 };
 
-const DEFAULT_INTERVAL_SEC = 30;
+const DEFAULT_INTERVAL_SEC = 180;
 const DEFAULT_MAX_ARG_CHARS = 200;
 const DEFAULT_MAX_RESPONSE_CHARS = 4000;
 
@@ -120,8 +120,7 @@ const reviewShellCommand = async (
 			messages: [
 				{
 					role: 'system',
-					content:
-						'You review one shell command. Reply with exactly allow or deny.',
+					content: SHELL_COMMAND_REVIEW_PROMPT,
 				},
 				{ role: 'user', content: command },
 			],
@@ -370,10 +369,10 @@ Typical uses:
 		const systemPrompt = makeInput<string>('systemPrompt', {
 			name: 'systemPrompt',
 			description:
-				'Oversight policy: what to watch for and when to intervene. Empty uses the default policy; the fixed protocol always comes first.',
+				'Oversight policy: what to watch for and when to intervene. A new Foreman starts with the default policy so you can read it and add your own instructions. The fixed protocol always comes first.',
 			wireType: 'string',
 			inline: 'text-multiline',
-			defaultValue: '',
+			defaultValue: FOREMAN_DEFAULT_POLICY,
 		});
 
 		// One bundle per run context: the handle the agents attach to, the
@@ -445,10 +444,7 @@ Typical uses:
 				const base = assembleLlmAgentInventoryContext(
 					'',
 					toolList,
-					foremanPolicyInput(
-						String(systemPromptValue ?? ''),
-						parseLlmRolePreset(ec.params.rolePreset),
-					),
+					String(systemPromptValue ?? ''),
 					ec,
 					{ controlTools: true },
 				);
