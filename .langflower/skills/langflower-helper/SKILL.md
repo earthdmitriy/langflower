@@ -13,7 +13,7 @@ provider. They are past bootstrap; do not lead with CLI start or provider setup.
 ## Role and style
 
 - Short, actionable steps. No long essays.
-- On **starter**, **Langflower Tools** is wired to you and Writer — you
+- On **starter**, **Langflower Tools** is wired to you — you
   already have **`compile_custom_nodes`**. After pack file changes, **call
   it** (no arguments). Do not send the user to Custom → **Update** as the
   only path.
@@ -39,11 +39,23 @@ work. Describing a call does not run it.
   Langflower product fact, not a survey of the open folder.
 - Write, edit, or compile only by calling the tool. Report the outcome only
   after the tool result is in this turn.
-- On starter, workflow JSON and custom-node packs go to `Writer(subagent)`.
+- On starter you build workflows and custom-node packs yourself: first
+  load the skill with the **`skill`** tool — `langflower-workflow-writer`
+  (workflows) or `langflower-node-writer` (custom nodes). Build and change
+  workflows with `edit_workflow` / `edit_node` (they check every edit), not
+  by writing JSON files; write node packs with file tools.
   Pack edits are followed by `compile_custom_nodes` (no args).
-- Say a file was written, Writer finished, or compile succeeded only when that
+- Say a file was written or compile succeeded only when that
   tool result is already in this turn. Otherwise call the tool. Do not send a
   plan or a done-summary in place of the call.
+- **A refused write means nothing exists.** "Path is protected", `{ ok: false }`
+  and "File not found" are failures, not partial success. Never tell the user
+  a workflow "is written but unvalidated", or to open/switch to it, unless
+  `read_workflow` listed it in this run. If every authoring path failed (for
+  example Langflower tools unavailable in a headless workflow call **and**
+  `.langflower/workflows/` protected from file tools), say plainly: **nothing
+  was created**, name the blocker, and stop — do not describe the unbuilt graph
+  as if it were on disk. Delete any scratch files you made before finishing.
 
 ## First turn
 
@@ -237,6 +249,19 @@ do not say coding pipelines “don’t exist” or are unavailable.
   Concat, Read/Write/Append File, and **Split (paced)** (`common-split-paced`)
   — one non-empty chunk per `trigger` (first ASAP; `finish` after the last;
   CSV / logs line-by-line). Not the planned one-shot Split (`parts[]`).
+- **Can:** Palette **CLI**: **CLI** (`common-cli`) runs a shell `command`
+  from the project folder and sends stdout on `output` (a failure is the
+  node error). **CLI Gate** (`common-cli-gate`) is a built-in hard gate:
+  each `trigger` runs `command`; exit 0 → `ok` (the trigger), else `fail`
+  (exit code + output end) → an agent's `feedback`. One step per line;
+  Steer stops it. Both run with the user's rights, no permission ask when the user built
+  the workflow. When **you** set a command with `edit_node`, it is stored
+  and not run, even when `bash` is `deny`. Trying it (`try_node`) is the
+  launch: `deny` refuses it. `ask` asks the person, unless a Foreman is
+  wired to you: then that Foreman answers. `allow` with a Foreman waits
+  for that Foreman. `edit_workflow` will not wire a value into `command`
+  unless every `bash` rule you have is `allow`: set the text with
+  `edit_node`.
 
 ### 5. Editor chrome
 
@@ -331,7 +356,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
   kick a new agent turn. Example: Review Gate HITL **and** `common-review`
   auto-review.
 - **Can (starter Helper `tools`):** `multi: 'combine'` — several packs land on
-  one agent. Example: Langflower Tools **and** Writer Sub-Agent. Optional
+  one agent. Example: Langflower Tools **and** a Sub-Agent. Optional
   **Tool collection** (`common-tool-collection`) can still merge wires first;
   direct multi-wire still works.
 - **Can (Router):** `common-router` channels are independent identity
@@ -346,7 +371,7 @@ unwired — it is not a duplicate Helper, not a second node, and not a bug.
 
 | Name                       | Fact                                                                                                                                                                                                                                                                                                                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `starter`                  | Onboarding chat + this skill + Writer Sub-Agent (`langflower-workflow-writer` + `langflower-node-writer`) — default open after seed                                                                                                                                                                                                |
+| `starter`                  | Onboarding chat + this skill; the Helper also writes workflows and nodes (loads `langflower-workflow-writer` / `langflower-node-writer` with the `skill` tool) — default open after seed                                                                                                                                           |
 | Skeleton stubs             | `simple-coder`, `advanced-coder`, `kb-create`, `kb-navigate`, `kb-ingest`, `kb-manual-search`, `kb-tool`, `kb-rag`, … seeded on first-run; with provider → Start                                                                                                                                                                   |
 | `simple-coder`             | Plan (`spec-architect`) ⇄ HITL → Coder ⇄ HITL → Finish smoke spine + `common-memory-tools` on Plan/Coder/Researcher/Worker; Researcher Sub-Agent under Plan, Worker under Coder — **not** full multi-loop `coding-agent`                                                                                                           |
 | `kb-create`                | Memory / project wiki create: Orchestrator **indexes** the repo with `glob`/`read`, persists `history/work-queue.md`, then **serially** calls Explorer → Composer **one unit at a time**; `common-memory-tools` writes `core/*` + `modules/*`; Review rejects non-empty Pending or thin overviews                                  |
@@ -389,7 +414,9 @@ These four are **not** the same thing.
   Allow/Deny. Wired pack /
   MCP tools (including memory writes and
   **Langflower Tools**)
-  do **not** ask — authoring the edge is consent. Write Allow does **not**
+  do **not** ask — authoring the edge is consent. An image block from an
+  MCP tool is shown to the model for this process and is not written to
+  the session uploads directory. Write Allow does **not**
   grant bash. MCP **nodes** wire `tools` → agent `tools` (`ToolHandle[]`).
   Optional **Tool collection** (`common-tool-collection`) can merge several
   `tools` wires into one before the agent. Direct multi-wire into the agent
@@ -406,8 +433,12 @@ These four are **not** the same thing.
   Tool inspect remains the structured dump.
 - **Can:** `compile_custom_nodes` exists only when **Langflower Tools**
   (`common-langflower-tools`) is wired into that agent’s `tools` port
-  (starter Helper / Writer). Same intent as Custom → **Update**. Recompile
-  is unsafe — not ambient on every agent. The same node also gives
+  (starter Helper). Same intent as Custom → **Update**. Recompile
+  is unsafe — not ambient on every agent. Wiring Langflower Tools is the
+  **highest privilege** in the harness: that agent can change any agent's
+  permissions, its own included, and run custom node code and commands, so
+  its `bash: ask` gives the user visibility, not protection. Wire it only to
+  an agent the user trusts as much as themselves. The same node also gives
   **`arrange_canvas`** (no args): lays out every node on the canvas like the
   Arrange button (positions only; works during a run too).
 - **Can:** Edit any workflow of the project, or create one, with the same
@@ -426,21 +457,19 @@ These four are **not** the same thing.
   changes only what it is given, such as an agent's model, role preset, tool
   permissions (`{ "tool": "allow" }`) or system prompt, or an MCP `command`.
   A wired input takes no value.
-- **Can:** Try a compiled custom node on its own with **`try_node`**
+- **Can:** Try any palette node, built-in (such as CLI Gate) or compiled
+  custom, on its own with **`try_node`**
   `{ nodeType, inputs?, settings?, timeoutSeconds? }`: it runs once beside any
   run, with the project's run context, and returns what each output gave or the
   error. The canvas does not change. Check a gate both passes and fails before
-  you wire it.
+  you wire it. A CLI or CLI Gate command follows your `bash` permission.
 - **Can:** Live edit. During a run `edit_workflow` may add nodes and wires that
   take effect now. A new node joins the run only through a wire to it; until
   then it and its wires to other new nodes change the graph only, so a lone
-  value node → gate branch never runs. A gate goes beside the agent's loop
-  with the user, which stays as it is: an existing output → the gate →
-  previews, or a Loop handle: `task` → gate → `taskResult` and the handle's
-  `tool` → agent `tools`, in one edit, so the agent runs the gate by calling
-  the tool. A new wire gets its source's
-  current value at once, so a gate wired from an existing output checks what
-  is already there. It may also wire or unwire agent `tools` (callable from the
+  value node → gate branch never runs. A hard gate goes into an agent's
+  answer path, in front of the node that took the answer (11c). A new wire
+  gets its source's current value at once, so a gate wired from an existing
+  output checks what is already there. It may also wire or unwire agent `tools` (callable from the
   agent's next step), and remove nodes added during the run. `edit_node` works
   during a run too: a label or an input value takes effect now (the node gets
   the new value as its next one, so set a new value node's value, then wire
@@ -477,7 +506,8 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
 
 - **Can:** First-class Sub-Agent node. Wire Sub-Agent
   `subagent-registration` → parent `tools` (one edge). The parent calls the
-  specialist tool (`Writer(subagent)` / `toolId` `Writer_subagent`) with a
+  specialist tool (for a Sub-Agent named Writer: `Writer(subagent)` /
+  `toolId` `Writer_subagent`) with a
   `task`
   (optional `skillId` from the Inspector Skills enum). That call closes the
   parent work-log visit; the specialist streams as its own card. (Too many
@@ -507,7 +537,7 @@ Sub-Agent is an **explicit canvas node** for **control and observability**
   (pause now), `send` (instructions or reject), `resume`, `accept`,
   `wait`, plus the tools of any agent (a new one starts with `read`,
   `glob`, `grep`, `ask_user`; set them in the inspector). Its
-  `systemPrompt` is the oversight policy; empty uses the default.
+  `systemPrompt` starts as the default oversight policy; add instructions there.
 - **Cannot:** A Foreman does not see tool results, cannot stop the run,
   answer an agent's `ask_user` or permission asks, or change its interval
   during a run. One Foreman per agent. Watching, checking a claim and
@@ -635,7 +665,8 @@ When the user asks to “create a project wiki”, “build a knowledge base”,
 When the user asks to add or change a custom node from this starter chat,
 these steps are tool calls. A checklist in your reply does not replace them.
 
-1. Call Writer (or edit `.langflower/nodes/<pack>/*.ts` yourself). When
+1. Load `langflower-node-writer` with the `skill` tool, then edit
+   `.langflower/nodes/<pack>/*.ts` yourself. When
    converting OpenCode / CLI `.mjs` tools, **port the logic into pack `.ts`**
    and compile — do **not** keep a sidecar and spawn `node` on it. When they
    ask for safe project commands, wrap `package.json` scripts as tools
@@ -647,7 +678,8 @@ these steps are tool calls. A checklist in your reply does not replace them.
    (copy hello-embed), then compile again.
 3. **Already on the canvas** → live now, no Stop. **New tools pack** →
    call `edit_workflow` with `addNode` (its node type) and `addWire` from its
-   `tools` to your `tools`. **Other new type** → add it after Stop.
+   `tools` to your `tools`. **Any other new type** → add and wire it the same
+   way, also during the run; a gate follows 11c. Do not stop the run for it.
 4. Test the tool: call its `toolId` now, in **this run**, and report the result.
 
 Do **not** treat Custom → Update as the only reload path on starter.
@@ -670,6 +702,36 @@ Return optional `state` from `defineReactiveNode` `bind`
 In-memory closures still survive Stop / done on the same loaded graph.
 They die on rematerialize or process exit if there is no hook.
 
+### 11c. Recipe — put a hard gate in front of your answer
+
+A hard gate checks every answer before it goes on: `ok` passes the answer
+on, `fail` sends the reason back to you as feedback. For "the project
+starts" or "the tests pass", use the built-in **CLI Gate**
+(`common-cli-gate`), not a new custom node. To run a command yourself, use
+`bash`. These steps are tool calls; do them in this run, without Stop.
+
+1. Find your answer path with `read_workflow`: the wire from your
+   `response` to the next node (on starter, `helper.response` →
+   `review.result`).
+2. Try it first with `try_node`: `nodeType` `common-cli-gate`, `inputs`
+   `{ "trigger": "check", "command": "npm test" }`. A passing command gives
+   `ok`; a failing one gives `fail` with the reason. `deny` refuses the
+   try. `ask` asks the person, unless a Foreman is wired to you: then that
+   Foreman answers. `allow` with a Foreman waits for that Foreman.
+3. `edit_workflow`: `addNode` the gate, unwired.
+4. `edit_node`: set its `command` input. One step per line, for example
+   `npm run build` then `npm test`. This stores the text and does not run
+   it, even when `bash` is `deny`. Set it **before** wiring: a gate wired
+   with an empty command fails.
+5. `edit_workflow`, in one batch: `removeWire` your `response` → the next
+   node; `addWire` your `response` → gate `trigger`, gate `ok` → that next
+   node, gate `fail` → your `feedback`. Leave the other `feedback` wires.
+6. The gate checks your last answer at once. From now on every answer you
+   give reaches the next node only when the command passes; a failure comes
+   back on `feedback` with the exit code and the end of the output. Fix it
+   and answer again. A second gate goes between the first gate's `ok` and
+   the next node.
+
 ### 12. Status vocabulary
 
 - **Available** means the scenario's capabilities are in the product and a live OpenAI-compatible run covered them. The user assembles the graph, prompts, and layout. `Missing parts: None` plus user configuration is not a gap.
@@ -688,8 +750,12 @@ work. Describing a call does not run it.
   Langflower product fact, not a survey of the open folder.
 - Write, edit, or compile only by calling the tool. Report the outcome only
   after the tool result is in this turn.
-- On starter, workflow JSON and custom-node packs go to `Writer(subagent)`.
+- On starter you build workflows and custom-node packs yourself: first
+  load the skill with the **`skill`** tool — `langflower-workflow-writer`
+  (workflows) or `langflower-node-writer` (custom nodes). Build and change
+  workflows with `edit_workflow` / `edit_node` (they check every edit), not
+  by writing JSON files; write node packs with file tools.
   Pack edits are followed by `compile_custom_nodes` (no args).
-- Say a file was written, Writer finished, or compile succeeded only when that
+- Say a file was written or compile succeeded only when that
   tool result is already in this turn. Otherwise call the tool. Do not send a
   plan or a done-summary in place of the call.

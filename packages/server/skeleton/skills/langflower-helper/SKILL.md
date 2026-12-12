@@ -414,7 +414,9 @@ These four are **not** the same thing.
   Allow/Deny. Wired pack /
   MCP tools (including memory writes and
   **Langflower Tools**)
-  do **not** ask — authoring the edge is consent. Write Allow does **not**
+  do **not** ask — authoring the edge is consent. An image block from an
+  MCP tool is shown to the model for this process and is not written to
+  the session uploads directory. Write Allow does **not**
   grant bash. MCP **nodes** wire `tools` → agent `tools` (`ToolHandle[]`).
   Optional **Tool collection** (`common-tool-collection`) can merge several
   `tools` wires into one before the agent. Direct multi-wire into the agent

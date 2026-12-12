@@ -452,7 +452,12 @@ const CAPABILITY_PROVIDERS: {
 		const built = nodeToolHandles(run, node);
 		return {
 			ok: true,
-			fields: { toolHandles: built.toolHandles },
+			fields: {
+				toolHandles: built.toolHandles,
+				...(run.stageSessionUpload !== undefined
+					? { stageSessionUpload: run.stageSessionUpload }
+					: {}),
+			},
 		};
 	},
 	paths: (run) => ({
@@ -686,6 +691,7 @@ export const buildExecutionContext = async (
 	runMcpHandles?: readonly SystemMcpServerTools[],
 	preloadedSecrets?: Readonly<Record<string, string>>,
 	runMemo?: ExecutionContextRunMemo,
+	stageSessionUpload?: StageSessionUpload,
 ): Promise<ExecutionContext<readonly UISchemaConstItem[], object>> => {
 	const config =
 		preloadedConfig ?? (await context.langflowerConfigService.read());
@@ -703,6 +709,7 @@ export const buildExecutionContext = async (
 		langflowerConfigService: context.langflowerConfigService,
 		memo,
 		...(hooks !== undefined ? { hooks } : {}),
+		...(stageSessionUpload !== undefined ? { stageSessionUpload } : {}),
 	};
 
 	const resolved = await capsFor(definition, run, node);
@@ -853,6 +860,7 @@ export const buildContextSeeds = async (
 			runMcp?.handles,
 			secrets,
 			memo,
+			stageSessionUpload,
 		);
 	};
 

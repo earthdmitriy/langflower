@@ -8,6 +8,7 @@ import type { McpClient, McpListedTool } from './mcp-client-types.js';
 import { envWithShellComSpec } from './env-with-shell-com-spec.js';
 import { createMcpStdioFrameParser } from './mcp-stdio-frame-parser.js';
 import { requireMcpServerName } from './require-mcp-server-name.js';
+import { mcpToolCallResult } from './split-mcp-tool-content.js';
 
 export type {
 	McpCallResult,
@@ -36,29 +37,6 @@ export type McpStdioClientOptions = {
 	readonly env?: Readonly<Record<string, string>>;
 	readonly clientName?: string;
 	readonly clientVersion?: string;
-};
-
-const contentToText = (content: unknown): string => {
-	if (!Array.isArray(content)) {
-		return typeof content === 'string' ? content : JSON.stringify(content);
-	}
-
-	const parts = content.flatMap((block) => {
-		if (
-			block !== null &&
-			typeof block === 'object' &&
-			'type' in block &&
-			(block as { type: unknown }).type === 'text' &&
-			'text' in block &&
-			typeof (block as { text: unknown }).text === 'string'
-		) {
-			return [(block as { text: string }).text];
-		}
-
-		return [JSON.stringify(block)];
-	});
-
-	return parts.join('\n');
 };
 
 export type McpStdioClient = McpClient;
@@ -244,9 +222,8 @@ export const connectMcpStdioFromCli = async (
 					'content' in result
 						? result.content
 						: result;
-				const text = contentToText(content);
 
-				return { ok: !isError, text };
+				return mcpToolCallResult(content, isError);
 			} catch (error) {
 				return {
 					ok: false,

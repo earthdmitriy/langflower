@@ -150,6 +150,10 @@ export default defineConfig({
 				ROOT,
 				'packages/tools/src/mcp/mcp-tool-id.ts',
 			),
+			'@langflower/tools/build-mcp-handle': path.join(
+				ROOT,
+				'packages/tools/src/mcp/build-mcp-handle.ts',
+			),
 			'@langflower/eval/load-pack': path.join(
 				ROOT,
 				'packages/eval/src/load-pack.ts',

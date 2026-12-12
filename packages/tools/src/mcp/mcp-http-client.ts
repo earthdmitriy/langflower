@@ -7,6 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { McpClient, McpListedTool } from './mcp-client-types.js';
 import { envWithShellComSpec } from './env-with-shell-com-spec.js';
 import { requireMcpServerName } from './require-mcp-server-name.js';
+import { mcpToolCallResult } from './split-mcp-tool-content.js';
 
 export {
 	resolveMcpHttpHeaders,
@@ -52,29 +53,6 @@ type JsonRpcResponse = {
 	readonly id: number;
 	readonly result?: unknown;
 	readonly error?: { readonly code: number; readonly message: string };
-};
-
-const contentToText = (content: unknown): string => {
-	if (!Array.isArray(content)) {
-		return typeof content === 'string' ? content : JSON.stringify(content);
-	}
-
-	const parts = content.flatMap((block) => {
-		if (
-			block !== null &&
-			typeof block === 'object' &&
-			'type' in block &&
-			(block as { type: unknown }).type === 'text' &&
-			'text' in block &&
-			typeof (block as { text: unknown }).text === 'string'
-		) {
-			return [(block as { text: string }).text];
-		}
-
-		return [JSON.stringify(block)];
-	});
-
-	return parts.join('\n');
 };
 
 const parseSseJsonRpc = (body: string): JsonRpcResponse | null => {
@@ -227,7 +205,7 @@ export const connectMcpHttpClient = async (
 						? result.content
 						: result;
 
-				return { ok: !isError, text: contentToText(content) };
+				return mcpToolCallResult(content, isError);
 			} catch (error) {
 				return {
 					ok: false,

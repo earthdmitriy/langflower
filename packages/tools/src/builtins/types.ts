@@ -3,11 +3,18 @@ import type { BuiltinToolRegistration } from '../harness-types.js';
 
 export type { BuiltinToolRegistration };
 
-/** One file the `read` builtin asks the host to stage on the bound session. */
+/**
+ * One file a tool asks the host to stage for the model.
+ * `persist: false` keeps the bytes in process memory and does not write
+ * the session uploads directory. `read` omits it and writes the session
+ * file. An MCP image sets it, so the picture is available with or without
+ * a workflow session.
+ */
 export type StageSessionUploadInput = {
 	readonly name: string;
 	readonly mimeType: string;
 	readonly bytes: Uint8Array;
+	readonly persist?: boolean;
 };
 
 export type StageSessionUpload = (

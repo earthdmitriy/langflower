@@ -1,6 +1,65 @@
-import type { ToolHandle } from '@langflower/node-sdk';
+import type { HitlUploadedFile, ToolHandle } from '@langflower/node-sdk';
+import type { StageSessionUpload } from '../builtins/types.js';
 import { encodeMcpToolId } from './mcp-tool-id.js';
-import type { McpClient } from './mcp-client-types.js';
+import type { McpClient, McpToolImage } from './mcp-client-types.js';
+
+type McpInvokeHost = {
+	readonly stageSessionUpload?: StageSessionUpload;
+	readonly stagedSessionUpload?: {
+		readonly files: HitlUploadedFile[];
+	};
+};
+
+const joinNotes = (text: string, notes: readonly string[]): string => {
+	if (notes.length === 0) {
+		return text;
+	}
+
+	if (text.length === 0) {
+		return notes.join('\n');
+	}
+
+	return `${text}\n${notes.join('\n')}`;
+};
+
+const stageMcpImages = async (
+	text: string,
+	images: readonly McpToolImage[],
+	ctx: McpInvokeHost | undefined,
+): Promise<string> => {
+	const stage = ctx?.stageSessionUpload;
+
+	if (stage === undefined) {
+		return joinNotes(
+			text,
+			images.map(
+				() =>
+					'MCP image was not attached: no session upload hook is bound.',
+			),
+		);
+	}
+
+	const notes: string[] = [];
+
+	for (const image of images) {
+		try {
+			const file = await stage({
+				name: image.name,
+				mimeType: image.mimeType,
+				bytes: image.bytes,
+				persist: false,
+			});
+			ctx?.stagedSessionUpload?.files.push(file);
+			notes.push(`${file.name} (${file.mimeType}, ${file.size} bytes)`);
+		} catch (error) {
+			const message =
+				error instanceof Error ? error.message : String(error);
+			notes.push(`MCP image was not attached: ${message}`);
+		}
+	}
+
+	return joinNotes(text, notes);
+};
 
 const parseToolNames = (raw: unknown): readonly string[] => {
 	if (typeof raw !== 'string') {
@@ -69,12 +128,22 @@ export const buildMcpHandle = async (options: {
 					typeof tool.inputSchema === 'object'
 						? tool.inputSchema
 						: { type: 'object', properties: {} },
-				invoke: async (args) => {
+				invoke: async (args, ctx) => {
 					const result = await options.client.callTool(
 						tool.name,
 						args,
 					);
-					return result.text;
+					const images = result.images;
+
+					if (images === undefined || images.length === 0) {
+						return result.text;
+					}
+
+					return stageMcpImages(
+						result.text,
+						images,
+						ctx as McpInvokeHost | undefined,
+					);
 				},
 			},
 		];

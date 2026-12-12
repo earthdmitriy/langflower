@@ -177,15 +177,16 @@ the dump) and → **Tool invoke** (`toolId` + JSON `args`). Run.
 
 ## Runtime requirements
 
-| Need                                                      | Why   | Today                                                                     | Caution                                |
-| --------------------------------------------------------- | ----- | ------------------------------------------------------------------------- | -------------------------------------- |
-| Wire connect fail → port `error`                          | S5    | Landed — `subscriber.error` + unit tests; empty command/url stay inactive | Do not map fail to silent `EMPTY`      |
-| Spawn = union of workflow `enabledMcpIds`                 | S4    | Landed (`collectEnabledMcpIdsFromNodes`)                                  | Do not start all `mcp.servers`         |
-| System connect fail → ctx `error$` on enabling nodes only | S6    | Landed — partial pool + `throwError(CtxError)` on hidden ctx              | Prefer ctx error-lane over seed abort  |
-| Agent merges ready handles only                           | S1–S4 | Landed                                                                    | Agent MUST NOT expand jsonc            |
-| Disable id + re-run skips broken server                   | S6    | Landed                                                                    | —                                      |
-| HTTP `headers` + `{lf_secrets:}` / `{env:}` interpolation | S7    | Landed — epic 45 (`docs/_archive/DONE/EPICS/45-global-kv-secrets.md`)     | Do not put tokens in workflow JSON     |
-| Graph-side invoke of wired MCP `ToolHandle`s              | S8    | Landed — `common-tool-inspect` + `common-tool-invoke`                     | Do not send `tool-handle` into Preview |
+| Need                                                      | Why   | Today                                                                       | Caution                                                                                                                    |
+| --------------------------------------------------------- | ----- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Wire connect fail → port `error`                          | S5    | Landed — `subscriber.error` + unit tests; empty command/url stay inactive   | Do not map fail to silent `EMPTY`                                                                                          |
+| Spawn = union of workflow `enabledMcpIds`                 | S4    | Landed (`collectEnabledMcpIdsFromNodes`)                                    | Do not start all `mcp.servers`                                                                                             |
+| System connect fail → ctx `error$` on enabling nodes only | S6    | Landed — partial pool + `throwError(CtxError)` on hidden ctx                | Prefer ctx error-lane over seed abort                                                                                      |
+| Agent merges ready handles only                           | S1–S4 | Landed                                                                      | Agent MUST NOT expand jsonc                                                                                                |
+| Disable id + re-run skips broken server                   | S6    | Landed                                                                      | —                                                                                                                          |
+| HTTP `headers` + `{lf_secrets:}` / `{env:}` interpolation | S7    | Landed — epic 45 (`docs/_archive/DONE/EPICS/45-global-kv-secrets.md`)       | Do not put tokens in workflow JSON                                                                                         |
+| Graph-side invoke of wired MCP `ToolHandle`s              | S8    | Landed — `common-tool-inspect` + `common-tool-invoke`                       | Do not send `tool-handle` into Preview                                                                                     |
+| MCP image block shown to the model                        | —     | Landed — png, jpeg, gif, webp stay in process memory and become `image_url` | Not a session file. After this process exits, a later run does not have the bytes. Do not put image bytes in the tool text |
 
 ## Status
 

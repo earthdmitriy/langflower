@@ -52,6 +52,7 @@ export type {
 export {
 	SESSION_UPLOAD_MAX_BYTES,
 	SESSION_UPLOAD_MIME_TYPES,
+	isProcessUploadFileId,
 	isSessionUploadMime,
 } from './hitl-config.js';
 export {

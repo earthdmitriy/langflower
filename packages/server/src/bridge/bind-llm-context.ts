@@ -1,16 +1,64 @@
+import { randomUUID } from 'node:crypto';
 import {
 	createChatCompletionStream,
 	type CreateChatCompletionStream,
 	type OpenAiProviderCredentials,
 	type ReadSessionUpload,
 } from '@langflower/common-nodes/ai/openai/create-chat-completion-stream';
+import type { HitlUploadedFile } from '@langflower/node-sdk';
 import type { StageSessionUpload } from '@langflower/tools/create-project-harness';
 import { listProviderModels as listOpenAiProviderModels } from '@langflower/common-nodes/ai/openai/list-provider-models';
 import type { ProviderModelEntry } from '@langflower/shared/types/langflower-config.js';
 import type { LangflowerConfigService } from '../config/langflower-config.service.js';
 import { resolveProviderCredentials } from '../config/resolve-provider-credentials.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
+import {
+	sessionUploadByteLengthAllowed,
+	sessionUploadFileName,
+} from '../workflow-sessions/session-upload.js';
 import type { WorkflowSessionStore } from '../workflow-sessions/workflow-session-store.js';
+
+type ProcessUpload = {
+	readonly bytes: Uint8Array;
+};
+
+/** MCP image bytes for this process, keyed by the session object. */
+const processUploads = new WeakMap<
+	LangflowerSession,
+	Map<string, ProcessUpload>
+>();
+
+const rememberProcessUpload = (
+	session: LangflowerSession,
+	input: {
+		readonly name: string;
+		readonly mimeType: string;
+		readonly bytes: Uint8Array;
+	},
+): HitlUploadedFile => {
+	const name = sessionUploadFileName(input.name);
+
+	if (name === undefined) {
+		throw new Error('File name is required');
+	}
+
+	if (!sessionUploadByteLengthAllowed(input.bytes.byteLength)) {
+		throw new Error('File must be under 50 MB');
+	}
+
+	const file: HitlUploadedFile = {
+		fileId: `process:${randomUUID()}`,
+		name,
+		mimeType: input.mimeType,
+		size: input.bytes.byteLength,
+	};
+	const bytes = new Uint8Array(input.bytes);
+	const held =
+		processUploads.get(session) ?? new Map<string, ProcessUpload>();
+	held.set(file.fileId, { bytes });
+	processUploads.set(session, held);
+	return file;
+};
 
 const boundWorkflowSession = (
 	session: LangflowerSession,
@@ -30,8 +78,8 @@ const boundWorkflowSession = (
 };
 
 /**
- * Read one staged upload on the session bound at call time.
- * `fileId` stays an opaque id; the store resolves it.
+ * Read one staged upload. A `process:` id is bytes held for this process.
+ * Any other id is resolved from the session bound at call time.
  */
 export const readBoundSessionUpload =
 	(
@@ -39,6 +87,12 @@ export const readBoundSessionUpload =
 		store: WorkflowSessionStore,
 	): ReadSessionUpload =>
 	async (fileId) => {
+		const held = processUploads.get(session)?.get(fileId);
+
+		if (held !== undefined) {
+			return { ok: true, bytes: held.bytes };
+		}
+
 		const bound = boundWorkflowSession(session);
 
 		if (bound === undefined) {
@@ -59,8 +113,10 @@ export const readBoundSessionUpload =
 	};
 
 /**
- * Stage one `read` media file on the session bound at call time.
- * Nothing is written when no workflow session is bound.
+ * Stage one media file for the model.
+ * `persist: false` keeps the bytes in process memory (an MCP image).
+ * Otherwise the bytes are written to the bound workflow session, and
+ * nothing is written when no session is bound.
  */
 export const stageBoundSessionUpload =
 	(
@@ -68,6 +124,10 @@ export const stageBoundSessionUpload =
 		store: WorkflowSessionStore,
 	): StageSessionUpload =>
 	async (input) => {
+		if (input.persist === false) {
+			return rememberProcessUpload(session, input);
+		}
+
 		const bound = boundWorkflowSession(session);
 
 		if (bound === undefined) {

@@ -530,6 +530,7 @@ describe('buildExecutionContext', () => {
 		expect(ctx).not.toHaveProperty('harness');
 		expect(ctx).not.toHaveProperty('files');
 		expect(ctx).not.toHaveProperty('crawl');
+		expect(ctx).not.toHaveProperty('stageSessionUpload');
 		expect(ctx.toolHandles?.map((handle) => handle.toolId)).toContain(
 			'read',
 		);
@@ -544,6 +545,41 @@ describe('buildExecutionContext', () => {
 		expect(readHandle).toBeDefined();
 		const text = await readHandle!.invoke({ path: 'hello.txt' });
 		expect(text).toContain('hi');
+	});
+
+	it('puts the run session-upload hook on a tools context', async () => {
+		const stageSessionUpload = async () => ({
+			fileId: 'file-1',
+			name: 'shot.png',
+			mimeType: 'image/png',
+			size: 1,
+		});
+		const ctx = await buildExecutionContext(
+			{
+				projectDir,
+				resolveDefinition: resolveRequires(['tools']),
+				langflowerConfigService: new LangflowerConfigService(
+					projectDir,
+				),
+			},
+			'run-1',
+			{
+				id: 'node-1',
+				type: 'common-openai-llm',
+				params: {},
+			},
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			stageSessionUpload,
+		);
+
+		expect(
+			(ctx as { readonly stageSessionUpload?: unknown })
+				.stageSessionUpload,
+		).toBe(stageSessionUpload);
 	});
 
 	it('applies Plan role toolPermissions on toolHandles', async () => {

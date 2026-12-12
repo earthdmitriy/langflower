@@ -10,6 +10,9 @@ const write = (message) => {
 	process.stdout.write(`${JSON.stringify(message)}\n`);
 };
 
+const TINY_PNG =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 const tools = [
 	{
 		name: 'echo',
@@ -21,6 +24,11 @@ const tools = [
 			},
 			required: ['message'],
 		},
+	},
+	{
+		name: 'picture',
+		description: 'Return a text line and a tiny png.',
+		inputSchema: { type: 'object', properties: {} },
 	},
 ];
 
@@ -56,6 +64,24 @@ const handle = (message) => {
 	if (method === 'tools/call') {
 		const name = params?.name;
 		const args = params?.arguments ?? {};
+
+		if (name === 'picture') {
+			write({
+				jsonrpc: '2.0',
+				id,
+				result: {
+					content: [
+						{ type: 'text', text: 'viewport' },
+						{
+							type: 'image',
+							data: TINY_PNG,
+							mimeType: 'image/png',
+						},
+					],
+				},
+			});
+			return;
+		}
 
 		if (name !== 'echo') {
 			write({

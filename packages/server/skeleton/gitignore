@@ -10,5 +10,8 @@ temp/
 # One file per running Langflower (.langflower/instances/<id>.json)
 instances/
 
+# Consider sessions private
+sessions/
+
 # Dependencies installed inside custom-node packs
 nodes/**/node_modules/

@@ -81,6 +81,18 @@ export type CapabilityFields = {
 	};
 	readonly tools: {
 		readonly toolHandles: readonly ToolHandle[];
+		/**
+		 * Stages bytes the model can read back by `fileId`. `read` omits
+		 * `persist` and writes the session file. An MCP image passes
+		 * `persist: false` and stays in process memory. Absent outside a
+		 * server run.
+		 */
+		readonly stageSessionUpload?: (input: {
+			readonly name: string;
+			readonly mimeType: string;
+			readonly bytes: Uint8Array;
+			readonly persist?: boolean;
+		}) => Promise<HitlUploadedFile>;
 	};
 	readonly paths: {
 		readonly denyPaths: readonly string[];

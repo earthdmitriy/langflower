@@ -1,4 +1,5 @@
 import type { HitlUploadedFile } from '@langflower/node-sdk';
+import type { StageSessionUpload } from '../builtins/types.js';
 import { createCrawlContext } from '../create-crawl-context.js';
 import { createMemoryStore } from '../memory/create-memory-store.js';
 import {
@@ -40,6 +41,12 @@ export type ToolHandlerContext = {
 	readonly stagedSessionUpload?: {
 		readonly files: HitlUploadedFile[];
 	};
+	/**
+	 * Stages bytes the model reads back by `fileId`. `read` writes the
+	 * session file. An MCP image passes `persist: false` and stays in
+	 * process memory. Missing outside a server run.
+	 */
+	readonly stageSessionUpload?: StageSessionUpload;
 };
 
 export type ToolHandler = (

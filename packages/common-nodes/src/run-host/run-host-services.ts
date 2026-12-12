@@ -98,14 +98,16 @@ export const getRunHostServices = (
 };
 
 /**
- * LLM `toolCtx`: identity + permission/path fields only.
- * Does **not** attach {@link RunHostServices} — bus RPC and live inventory
- * stay on the tools / LLM node ExecutionContext, not on agent invoke ctx.
+ * LLM `toolCtx`: identity, permission/path fields, and the session-upload
+ * hook. Does **not** attach {@link RunHostServices} — bus RPC and live
+ * inventory stay on the tools / LLM node ExecutionContext, not on agent
+ * invoke ctx.
  */
 export type AgentToolCtxCaps = {
 	readonly authorize?: ToolHandlerContext['authorize'];
 	readonly denyPaths?: readonly string[];
 	readonly allowedHosts?: readonly string[];
+	readonly stageSessionUpload?: ToolHandlerContext['stageSessionUpload'];
 };
 
 export const buildAgentToolCtx = (
@@ -123,5 +125,8 @@ export const buildAgentToolCtx = (
 	...(caps?.denyPaths !== undefined ? { denyPaths: caps.denyPaths } : {}),
 	...(caps?.allowedHosts !== undefined
 		? { allowedHosts: caps.allowedHosts }
+		: {}),
+	...(caps?.stageSessionUpload !== undefined
+		? { stageSessionUpload: caps.stageSessionUpload }
 		: {}),
 });

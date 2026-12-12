@@ -17,6 +17,7 @@ What changed in each version of the `langflower` npm package. The
 ### Changed
 
 - A new project ignores `.langflower/instances/` as well as `.langflower/temp/`.
+- An MCP tool that returns an image shows that image to the model for this run. The bytes stay in process memory, with or without a workflow session.
 
 ### Fixed
 

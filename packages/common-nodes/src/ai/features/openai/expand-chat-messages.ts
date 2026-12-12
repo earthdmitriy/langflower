@@ -1,4 +1,5 @@
 import {
+	isProcessUploadFileId,
 	SESSION_UPLOAD_MAX_BYTES,
 	type HitlUploadedFile,
 } from '@langflower/node-sdk';
@@ -145,7 +146,26 @@ const expandUserTurn = async (
 	let total = totalBytes;
 
 	for (const file of turn.files) {
-		const bytes = await readUploadBytes(file, readSessionUpload);
+		let bytes: Uint8Array;
+
+		if (
+			readSessionUpload !== undefined &&
+			isProcessUploadFileId(file.fileId)
+		) {
+			const loaded = await readSessionUpload(file.fileId);
+
+			if (!loaded.ok) {
+				parts.push({
+					type: 'text',
+					text: `Picture ${file.name} is not available in this process.`,
+				});
+				continue;
+			}
+
+			bytes = loaded.bytes;
+		} else {
+			bytes = await readUploadBytes(file, readSessionUpload);
+		}
 
 		if (bytes.byteLength >= maxBytes) {
 			throw new Error(

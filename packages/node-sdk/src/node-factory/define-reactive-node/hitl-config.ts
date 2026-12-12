@@ -65,6 +65,16 @@ const SESSION_UPLOAD_MIME_SET: ReadonlySet<string> = new Set(
 export const isSessionUploadMime = (mime: string): boolean =>
 	SESSION_UPLOAD_MIME_SET.has(mime);
 
+const PROCESS_UPLOAD_FILE_ID =
+	/^process:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * `true` for a picture held in process memory (`process:` plus a UUID).
+ * Those bytes are not in the session uploads directory.
+ */
+export const isProcessUploadFileId = (fileId: string): boolean =>
+	PROCESS_UPLOAD_FILE_ID.test(fileId);
+
 export type HitlTextareaControl = {
 	readonly kind: 'textarea';
 	readonly placeholder?: string;

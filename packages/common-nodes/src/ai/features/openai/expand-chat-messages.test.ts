@@ -217,6 +217,46 @@ describe('toOpenAiMessages', () => {
 		expect(seen).toEqual(['missing']);
 	});
 
+	it('replaces a process image that this process no longer holds', async () => {
+		const png = Uint8Array.from([1, 2, 3]);
+		const gone = 'process:11111111-1111-4111-8111-111111111111';
+		const kept = 'process:22222222-2222-4222-8222-222222222222';
+
+		const messages = await toOpenAiMessages(
+			[
+				userTurn('', [
+					uploaded(gone, 'mcp-image-1.png', 'image/png', png),
+					uploaded(kept, 'mcp-image-2.png', 'image/png', png),
+				]),
+			],
+			{
+				readSessionUpload: async (fileId) =>
+					fileId === kept
+						? { ok: true, bytes: png }
+						: {
+								ok: false,
+								message: 'Picture is no longer in this process',
+							},
+			},
+		);
+
+		const message = messages[0];
+		if (message?.role !== 'user' || typeof message.content === 'string') {
+			throw new Error('expected user content parts');
+		}
+
+		expect(message.content).toEqual([
+			{
+				type: 'text',
+				text: 'Picture mcp-image-1.png is not available in this process.',
+			},
+			{
+				type: 'image_url',
+				image_url: { url: `data:image/png;base64,${base64(png)}` },
+			},
+		]);
+	});
+
 	it('refuses a request whose files sum past the injected ceiling', async () => {
 		const six = Uint8Array.from([1, 2, 3, 4, 5, 6]);
 

@@ -208,6 +208,7 @@ export type LlmAgentEcSlice = {
 	readonly authorize: AgentToolCtxCaps['authorize'];
 	readonly denyPaths: readonly string[];
 	readonly allowedHosts: readonly string[];
+	readonly stageSessionUpload?: AgentToolCtxCaps['stageSessionUpload'];
 };
 
 const asPortList = (value: unknown): readonly unknown[] => {
@@ -388,6 +389,9 @@ export const assembleLlmAgentInventoryContext = (
 				authorize: ec.authorize,
 				denyPaths: ec.denyPaths,
 				allowedHosts: ec.allowedHosts,
+				...(ec.stageSessionUpload !== undefined
+					? { stageSessionUpload: ec.stageSessionUpload }
+					: {}),
 			},
 		),
 		maxIterations: normalizeLoopLimit(ec.params.maxIterations),
