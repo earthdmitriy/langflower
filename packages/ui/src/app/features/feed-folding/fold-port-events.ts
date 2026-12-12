@@ -69,6 +69,12 @@ import type {
 type FeedSourceEntry =
 	RuntimeRunnerEvent | PermissionFeedEvent | AskUserFeedEvent;
 
+type BoundFeedSnapshot = {
+	readonly events: readonly RuntimeRunnerEvent[];
+	readonly runId: RunId | null;
+	readonly workflowId: string;
+};
+
 type FeedComposerState = {
 	readonly asksById: ReadonlyMap<string, RunnerPermissionAskPayload>;
 	readonly askUserById: ReadonlyMap<string, RunnerAskUserAskPayload>;
@@ -77,6 +83,8 @@ type FeedComposerState = {
 	readonly workflowId: string | null;
 	readonly nodeIdsKey: string;
 	readonly pending: readonly FeedSourceEntry[];
+	/** Latest feed snapshot. A catalog switch to its workflow replays it. */
+	readonly boundSnapshot: BoundFeedSnapshot | null;
 };
 
 type FeedComposerAction =
@@ -84,6 +92,7 @@ type FeedComposerAction =
 			readonly type: 'snapshot';
 			readonly events: readonly RuntimeRunnerEvent[];
 			readonly runId: RunId | null;
+			readonly workflowId: string;
 			readonly catalog: FeedCatalog;
 	  }
 	| { readonly type: 'clear' }
@@ -112,6 +121,7 @@ type FeedComposerAction =
 			readonly type: 'document';
 			readonly workflowId: string | null;
 			readonly nodeIdsKey: string;
+			readonly catalog: FeedCatalog;
 	  }
 	| {
 			readonly type: 'run-started';
@@ -127,6 +137,7 @@ const emptyComposer: FeedComposerState = {
 	workflowId: null,
 	nodeIdsKey: '',
 	pending: [],
+	boundSnapshot: null,
 };
 
 const permissionPortId = (askId: string): `permission:${string}` =>
@@ -523,6 +534,28 @@ const foldComposer = (
 				nodeIdsKey: action.nodeIdsKey,
 			})
 		) {
+			const kept = state.boundSnapshot;
+			if (
+				kept !== null &&
+				action.workflowId !== null &&
+				kept.workflowId === action.workflowId
+			) {
+				return {
+					...emptyComposer,
+					workflowId: action.workflowId,
+					nodeIdsKey: action.nodeIdsKey,
+					boundSnapshot: kept,
+					runId: kept.runId,
+					projection:
+						kept.runId === null
+							? emptyFeedProjection()
+							: replayNormalized(
+									kept.events,
+									kept.runId,
+									action.catalog,
+								),
+				};
+			}
 			return {
 				...emptyComposer,
 				workflowId: action.workflowId,
@@ -573,6 +606,11 @@ const foldComposer = (
 			nodeIdsKey: state.nodeIdsKey,
 			pending: [],
 			runId: action.runId,
+			boundSnapshot: {
+				events: action.events,
+				runId: action.runId,
+				workflowId: action.workflowId,
+			},
 			projection:
 				action.runId === null
 					? emptyFeedProjection()
@@ -676,6 +714,7 @@ const composeFeedProjection = (
 									type: 'snapshot',
 									events: snapshot.events,
 									runId: snapshot.runId,
+									workflowId: snapshot.workflowId,
 									catalog,
 								},
 					),
@@ -727,6 +766,7 @@ const composeFeedProjection = (
 				type: 'document',
 				workflowId: catalog.workflowId ?? null,
 				nodeIdsKey: workflowNodeIdsKey(catalog.nodeTypeById),
+				catalog,
 			})),
 		),
 	).pipe(

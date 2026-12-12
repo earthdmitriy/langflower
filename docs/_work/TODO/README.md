@@ -49,7 +49,9 @@ declared node capabilities (48).
 Tasks that match the second row: the CLI-command landing split (a bash-denied
 builder may store a command, not launch it), harness shell/file-tool defects,
 and LLM usage records for compaction and cut-off streams. A landed example was
-the empty-provider port text, which now points at Settings.
+the empty-provider port text, which now points at Settings. The screenshot
+maker landed as a demo-project workflow: a second instance, one live canvas
+shot per workflow named in `presentation.md`.
 
 A code-regression Critical finding follows the same test. A new slice becomes
 an epic. One behavior on a shipped mechanism becomes a task.

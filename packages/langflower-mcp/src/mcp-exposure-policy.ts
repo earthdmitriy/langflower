@@ -21,6 +21,8 @@ export const ACTION_INTENT_ALLOWLIST = ['editor.arrange.requested'] as const;
 /**
  * Server→client events agents may wait on / read via observe tools.
  * Curated: bootstrap + workflow + runner telemetry needed for observe/run.
+ * `editor.updateNodes` is the confirmation for `editor.arrange.requested`
+ * (moved nodes, or `[]` when nothing moved). It is not a canvas-edit tool.
  */
 export const OBSERVE_EVENT_KEYS = [
 	'session.ready',
@@ -51,6 +53,7 @@ export const OBSERVE_EVENT_KEYS = [
 	'runner.permission.accepted',
 	'runner.askUser.ask',
 	'runner.askUser.accepted',
+	'editor.updateNodes',
 ] as const;
 
 export type ObserveEventKey = (typeof OBSERVE_EVENT_KEYS)[number];

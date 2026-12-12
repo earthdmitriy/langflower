@@ -291,7 +291,18 @@ export {
 	resolveHitlReplyPayload,
 	textareaAcceptsFiles,
 	type HitlControlProjection,
+	type HitlDefinitionShape,
 } from './hitl-controls.js';
+export {
+	dropUnfinishedToolCalls,
+	INTERRUPTED_CONTINUE_KEY,
+	planInterruptedContinuation,
+	readInterruptedContinue,
+	type InterruptedContinue,
+	type InterruptedContinuation,
+	type InterruptedContinuationEdge,
+	type InterruptedContinuationNode,
+} from './interrupted-continuation.js';
 export type {
 	CapabilityWorkflowCall,
 	HeldWorkflowCall,

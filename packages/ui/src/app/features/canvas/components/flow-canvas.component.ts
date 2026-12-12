@@ -256,21 +256,12 @@ const FIT_TO_NODES_PADDING_PX = 24;
 							</button>
 						</lf-hover-tip>
 					}
-					<lf-hover-tip
-						[tip]="
-							isRunning()
-								? 'Arrange nodes (unavailable while running)'
-								: 'Arrange nodes'
-						"
-						side="top"
-						align="center"
-					>
+					<lf-hover-tip tip="Arrange nodes" side="top" align="center">
 						<button
 							type="button"
-							class="rounded p-1 text-zinc-500 transition hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:text-zinc-100"
+							class="rounded p-1 text-zinc-500 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
 							#arrangeButton
 							aria-label="Arrange nodes"
-							[disabled]="isRunning()"
 							(click)="
 								hostHandlers.handleArrange();
 								arrangeButton.blur()
@@ -618,10 +609,8 @@ export class FlowCanvasComponent implements AfterViewInit {
 		 * normal `editor.updateNodes` broadcast; nothing is computed here.
 		 */
 		handleArrange: () => {
-			if (
-				this.execution.isRunning() ||
-				this.diagramModel.nodes().length === 0
-			) {
+			// Positions only, same as Fit: a run does not lock it.
+			if (this.diagramModel.nodes().length === 0) {
 				return;
 			}
 

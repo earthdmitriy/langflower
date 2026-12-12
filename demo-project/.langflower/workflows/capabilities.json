@@ -100,7 +100,7 @@
 				"type": "common-mcp-stdio",
 				"params": {},
 				"inputs": {
-					"command": "npx ts-scan -mcp"
+					"command": "npx ts-scan --mcp"
 				},
 				"ui": {
 					"position": {

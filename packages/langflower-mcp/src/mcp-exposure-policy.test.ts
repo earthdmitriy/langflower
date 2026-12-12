@@ -1,5 +1,6 @@
 import { langflowerWsConfig } from '@langflower/shared/langflower-bus-config.js';
 import { describe, expect, it } from 'vitest';
+import { resolveWaitEvent } from './intent-wait-map.js';
 import { listActionIntents } from './list-action-intents.js';
 import {
 	ACTION_INTENT_ALLOWLIST,
@@ -12,6 +13,15 @@ describe('mcp-exposure-policy', () => {
 
 		for (const event of OBSERVE_EVENT_KEYS) {
 			expect(keys).toContain(event);
+		}
+	});
+
+	it('every action wait event is an observe key', () => {
+		for (const intent of listActionIntents()) {
+			const wait = resolveWaitEvent(intent);
+			if (wait !== null) {
+				expect(OBSERVE_EVENT_KEYS).toContain(wait);
+			}
 		}
 	});
 

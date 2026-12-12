@@ -149,7 +149,18 @@ waits and re-opens that wait on `restore`; an agent saves `{ history, runId }`
 and, when that `runId` is the run it is now in, keeps its transcript and waits
 for the next turn instead of replaying its opening turn. The server only
 resumes the run and seeds each chat entry silently from the log. Send feedback gives the agent one turn and the
-gate waits again; Approve passes the result on. **Continue from…**
+gate waits again; Approve passes the result on.
+
+An idle session whose run never reached a Finish node opens the same
+composer, so the person can continue that run. An unfinished tool call is
+dropped from the agent's saved history. When a person-gate (Review Gate,
+Chat Loop) sits downstream of the node that was working, that gate opens on
+the last completed output. When no such gate exists, the agent's Steer
+composer opens: Continue runs another turn from the saved history, and
+typed text is the next instruction. A run that reached Finish does not
+offer this.
+
+**Continue from…**
 rewinds to the chosen point and leaves `uploads` in place. A point
 stores ids only, so the next turn reads the bytes from disk again.
 

@@ -15,13 +15,13 @@ export type HitlControlProjection = {
 };
 
 /** The input fields the HITL readings need; palette and runtime both fit. */
-type HitlInputShape = {
+export type HitlInputShape = {
 	readonly portId: string | symbol;
 	readonly hitl?: HitlInputConfig;
 	readonly wireType?: WireTypeSpec | symbol;
 };
 
-type HitlDefinitionShape = {
+export type HitlDefinitionShape = {
 	readonly inputsConfigs: readonly HitlInputShape[];
 };
 

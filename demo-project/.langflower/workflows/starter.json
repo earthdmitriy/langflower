@@ -4,15 +4,15 @@
 		"name": "Starter",
 		"description": "Chat loop with an onboarding agent (skill langflower-helper) that also writes workflows and custom nodes (it loads the workflow-writer and node-writer skills). After bootstrap — product capabilities, workflows, editor chrome, and custom nodes.",
 		"createdAt": "2026-07-24T00:00:00.000Z",
-		"updatedAt": "2026-10-16T00:00:00.000Z"
+		"updatedAt": "2026-12-11T22:08:38.883Z"
 	},
 	"graph": {
 		"viewport": {
-			"x": -117.86676025390625,
-			"y": -161.066650390625,
+			"x": 143.46661376953125,
+			"y": 9.600082397460938,
 			"scale": 0.85,
-			"width": 719.0625,
-			"height": 1005.328125
+			"width": 1100.1875,
+			"height": 1009.0625
 		},
 		"nodes": [
 			{
@@ -60,7 +60,7 @@
 						"create": "allow",
 						"delete": "ask",
 						"move": "ask",
-						"bash": "ask",
+						"bash": "allow",
 						"skill": "allow"
 					},
 					"includeSkillList": true
@@ -87,6 +87,66 @@
 						"y": 720
 					},
 					"label": "Review"
+				}
+			},
+			{
+				"id": "915f5d87-d628-4c28-8eca-0d418091ab55",
+				"type": "common-foreman",
+				"params": {
+					"rolePreset": "custom",
+					"reasoningEffort": "",
+					"muteStreaming": false,
+					"includeAgentsMd": false,
+					"includeReadme": false,
+					"includeEnvironment": true,
+					"includeHarness": true,
+					"includeSkillList": false,
+					"toolPermissions": {
+						"read": "allow",
+						"glob": "allow",
+						"grep": "allow",
+						"edit": "deny",
+						"write": "deny",
+						"create": "deny",
+						"delete": "deny",
+						"move": "deny",
+						"sleep": "deny",
+						"bash": "deny",
+						"ask_user": "allow",
+						"handover": "deny",
+						"skill": "deny"
+					},
+					"maxIterations": 0,
+					"maxFeedbackTurns": 0,
+					"intervalSec": 30,
+					"maxArgChars": 200,
+					"maxResponseChars": 4000,
+					"contextSize": 200000,
+					"compactOnError": true,
+					"streamIdleTimeoutMs": 90000,
+					"toolTimeoutMs": 60000,
+					"subagentTimeoutMs": 0,
+					"maxTransientRetries": 2,
+					"autokickOnIdle": true,
+					"deadLoopEnabled": true,
+					"maxAutokickAttempts": 0,
+					"autokickBackoffMs": 60000,
+					"autokickMaxBackoffMs": 960000,
+					"autokickUserMessage": "I notice you are repeating yourself. Please stop and provide a concise answer.",
+					"autokickPenaltyFrequency": 0.3,
+					"autokickPenaltyPresence": 0.3,
+					"deadLoopMaxWindowTokens": 1000,
+					"deadLoopConsecutiveThreshold": 5,
+					"deadLoopMinRepetitions": 3,
+					"deadLoopMinPatternTokens": 2,
+					"deadLoopStructuralRunCap": 128
+				},
+				"inputs": {},
+				"ui": {
+					"position": {
+						"x": -100,
+						"y": 520
+					}
 				}
 			}
 		],
@@ -118,6 +178,13 @@
 				"fromPort": ["feedback", 0],
 				"toNodeId": "helper",
 				"toPort": ["feedback", 0]
+			},
+			{
+				"edgeId": "7f39be25-3ffb-464d-94ab-b67a413b79f8",
+				"fromNodeId": "915f5d87-d628-4c28-8eca-0d418091ab55",
+				"fromPort": ["foreman", 0],
+				"toNodeId": "helper",
+				"toPort": ["foreman", 0]
 			}
 		]
 	}

@@ -119,4 +119,53 @@ describe('ExecutionFeedService replay', () => {
 		expect(run2Node.visitId).toMatch(/^run-2:agent-a:/);
 		expect(run2Node.visitId).not.toBe(run1VisitId);
 	});
+
+	it('keeps a feed snapshot when the catalog switches to that workflow', async () => {
+		const harness = createExecutionFeedHarness();
+		harness.seedCatalog({ 'other-node': 'agent' }, [agent], {
+			startRun: false,
+			workflowId: 'other',
+		});
+		harness.raw.executionFeedSnapshot$.next({
+			runId: runId('run-starter'),
+			workflowId: 'starter',
+			status: 'completed',
+			events: [outputEvent('agent-a', 'draft', 'kept')],
+		});
+
+		harness.seedCatalog({ 'agent-a': 'agent' }, [agent], {
+			startRun: false,
+			workflowId: 'starter',
+		});
+
+		expect(harness.latestNodes().map((node) => node.nodeId)).toEqual([
+			'agent-a',
+		]);
+		expect(
+			(await readItems(harness.latestNodes()[0]!, 'draft')).map(
+				(item) => item.value,
+			),
+		).toEqual(['kept']);
+	});
+
+	it('drops a feed snapshot when the catalog switches to another workflow', () => {
+		const harness = createExecutionFeedHarness();
+		harness.seedCatalog({ 'other-node': 'agent' }, [agent], {
+			startRun: false,
+			workflowId: 'other',
+		});
+		harness.raw.executionFeedSnapshot$.next({
+			runId: runId('run-starter'),
+			workflowId: 'starter',
+			status: 'completed',
+			events: [outputEvent('agent-a', 'draft', 'kept')],
+		});
+
+		harness.seedCatalog({ 'demo-node': 'agent' }, [agent], {
+			startRun: false,
+			workflowId: 'demo',
+		});
+
+		expect(harness.latestNodes()).toEqual([]);
+	});
 });

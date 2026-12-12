@@ -909,7 +909,7 @@ describe('FlowCanvasComponent', () => {
 		expect(spy).not.toHaveBeenCalled();
 	});
 
-	it('does not arrange while a run is active', () => {
+	it('arranges while a run is active', () => {
 		host.graphInput.set(graphWith([makeNode('n1')]));
 		fixture.detectChanges();
 		modelService.liveNodes = [{ id: 'n1' }];
@@ -919,9 +919,13 @@ describe('FlowCanvasComponent', () => {
 		).mockReturnValue(true);
 		const spy = vi.spyOn(raw['editor.arrange.requested'], 'next');
 
-		canvas.hostHandlers.handleArrange();
+		nativeEl()
+			.querySelector<HTMLButtonElement>(
+				'button[aria-label="Arrange nodes"]',
+			)!
+			.click();
 
-		expect(spy).not.toHaveBeenCalled();
+		expect(spy).toHaveBeenCalledWith({});
 	});
 
 	// --- Palette integration ---

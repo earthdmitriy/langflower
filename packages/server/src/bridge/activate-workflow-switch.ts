@@ -124,7 +124,6 @@ const syncAllTabs = async (deps: ActivateWorkflowSwitchDeps): Promise<void> => {
 	const { bridge, session, context, sessionDeps } = deps;
 
 	resetSessionExecutionFeed(session);
-	bridgeEmit(bridge, 'executionFeed.snapshot', session.buildExecutionFeed());
 
 	const hadSelection = session.selectedNodeId !== null;
 	session.selectedNodeId = null;
@@ -148,4 +147,5 @@ const syncAllTabs = async (deps: ActivateWorkflowSwitchDeps): Promise<void> => {
 	bridgeEmit(bridge, 'workflow.list.snapshot', {
 		workflows: [...(await context.workflowService.list())],
 	});
+	bridgeEmit(bridge, 'executionFeed.snapshot', session.buildExecutionFeed());
 };

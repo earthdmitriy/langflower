@@ -200,6 +200,28 @@ export const runTurnFromState = <
 		return EMPTY;
 	}
 
+	// Continue on an interrupted session: another model turn from the
+	// saved history, with no new user message.
+	if (
+		typeof raw === 'object' &&
+		raw !== null &&
+		!Array.isArray(raw) &&
+		(raw as { readonly kind?: unknown }).kind === 'resume'
+	) {
+		const next: LlmSessionState<Session, Chunk> = {
+			...state,
+			emitted: undefined,
+		};
+		return runTurn(
+			context,
+			undefined,
+			next.history,
+			next.preparation.session,
+		).pipe(
+			scan((accumulator, chunk) => reduceChunk(accumulator, chunk), next),
+		);
+	}
+
 	if (
 		context.maxFeedbackTurns > 0 &&
 		state.feedbackTurns >= context.maxFeedbackTurns

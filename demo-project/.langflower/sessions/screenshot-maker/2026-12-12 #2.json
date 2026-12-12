@@ -1,0 +1,1796 @@
+{
+	"schemaVersion": 1,
+	"sessionId": "eadca1dc-96e8-4021-b4d6-d10df3f2bb41",
+	"workflowId": "screenshot-maker",
+	"label": "2026-12-12 #2",
+	"localDay": "2026-12-12",
+	"ordinal": 2,
+	"createdAt": "2026-12-12T14:16:05.729Z",
+	"updatedAt": "2026-12-12T14:47:28.117Z",
+	"workflowSnapshot": {
+		"workflowId": "screenshot-maker",
+		"metadata": {
+			"name": "Screenshot maker",
+			"description": "Opens a second Langflower in this project and saves one live canvas shot for each workflow named in screenshot-maker/presentation.md.",
+			"createdAt": "2026-12-12T00:00:00.000Z",
+			"updatedAt": "2026-12-12T00:00:00.000Z"
+		},
+		"graph": {
+			"viewport": {
+				"x": 0,
+				"y": 0,
+				"scale": 1
+			},
+			"nodes": [
+				{
+					"id": "ask",
+					"type": "common-chat-input",
+					"params": {},
+					"inputs": {
+						"message": "Capture the nine screenshots now. Follow the system prompt exactly. Do not ask questions."
+					},
+					"ui": {
+						"position": {
+							"x": 40,
+							"y": 120
+						},
+						"label": "Ask"
+					}
+				},
+				{
+					"id": "langflower",
+					"type": "common-mcp-stdio",
+					"params": {},
+					"inputs": {
+						"command": "node ../packages/langflower-mcp/bin/langflower-mcp.js"
+					},
+					"ui": {
+						"position": {
+							"x": 40,
+							"y": 300
+						},
+						"label": "Langflower MCP"
+					}
+				},
+				{
+					"id": "playwright",
+					"type": "common-mcp-stdio",
+					"params": {},
+					"inputs": {
+						"command": "npx --no-install playwright-mcp"
+					},
+					"ui": {
+						"position": {
+							"x": 40,
+							"y": 460
+						},
+						"label": "Playwright MCP"
+					}
+				},
+				{
+					"id": "shots",
+					"type": "common-openai-llm",
+					"params": {
+						"rolePreset": "custom",
+						"providerId": "",
+						"model": "",
+						"maxIterations": 0,
+						"maxFeedbackTurns": 0,
+						"toolTimeoutMs": 180000,
+						"includeEnvironment": true,
+						"includeHarness": false,
+						"includeAgentsMd": false,
+						"includeReadme": false,
+						"includeSkillList": false,
+						"toolPermissions": {
+							"read": "allow",
+							"glob": "deny",
+							"grep": "deny",
+							"edit": "deny",
+							"write": "deny",
+							"create": "deny",
+							"delete": "deny",
+							"move": "deny",
+							"bash": "allow"
+						}
+					},
+					"inputs": {
+						"systemPrompt": "You save one live canvas screenshot per workflow. The shot shows the workflow acting, not the moment it finished loading. The shot list is screenshot-maker/presentation.md. A file named more than once is one shot. Skip Desktop launcher (no workflow). The ids, in this order, are: starter, red-team, capabilities, checks, fan-out, permissions, coding-workflow, inspect, langflower-dev.\n\nThis bash tool is cmd.exe. Do not edit, save, or rewrite any workflow file. Do not call edit_workflow or writeSnapshotToWorkflow. Do not read the png files. Do not call browser_snapshot.\n\n1. Remember every instance from list_instances (id, pid, port). Those processes are protected. Never interrupt them and never taskkill them.\n2. bash: mkdir screenshot-maker\\shots\n3. bash, so the server outlives the tool: start \"lf-shot\" /MIN cmd /c \"langflower start . --new-instance > screenshot-maker\\instance.log 2>&1\"\n4. Poll list_instances until a new id appears. That id is the only instance you drive. Its UI is http://127.0.0.1:<port>/\n5. ensure_connected with that instanceId. Every later Langflower MCP call uses that same instanceId.\n6. For each id, in order:\n   a. workflow_load_requested payload {\"workflowId\":\"<id>\"}.\n   b. wait_event event workflowSession.list.snapshot mode latest. For every sessions[].sessionId call workflowSession_delete_requested payload {\"sessionId\":\"<id>\"}. Ignore a refusal.\n   c. workflowSession_select_requested payload {\"sessionId\":null} so the workflow file is showing.\n   d. editor_arrange_requested. If a run is still active, runner_interrupt_requested payload \"cancel\", then arrange again. Arrange must return without an error. An empty node list means nothing moved. If the tool returns Unknown inbound bus event, stop and report that id. Do not replace a failed arrange with Fit.\n   e. runner_start_requested payload []. If that fails because the workflow is chat-entry, read the loaded snapshot, find the common-chat-input node, and runner_hitl_event payload {\"nodeId\":\"<that id>\",\"portId\":\"message\",\"payload\":\"<message>\"}. Messages: starter \"Write a custom node\"; red-team \"Draft a short plan to add a dark-mode toggle.\"; capabilities \"List the tools you can use, then call one.\"; checks \"Add a /health JSON endpoint.\"; fan-out \"Should this project add a public HTTP API?\"; permissions \"Read and implement spec.md\"; coding-workflow \"Read and implement spec.md\"; langflower-dev \"Begin. Show your first step.\"; inspect has no chat input, so start with [].\n   f. Do not shoot yet. Poll get_execution_feed_tail limit 30 until the moment below is in the tail. Between polls, bash: timeout /t 8 >nul. Cap: 4 minutes, except checks and coding-workflow which may use 8 minutes. If the cap hits, shoot the current canvas and say the moment was not reached.\n      starter: Helper has answered and Review is asking (Approve or Send feedback). Shoot with that gate open. Do not answer it.\n      red-team: Red Team is working or has replied. Do not shoot while only Planner is working.\n      capabilities: the agent called a tool or wrote a reply. A failed MCP line counts. Do not shoot the idle composer.\n      checks: Assert plan or Project Tests sent feedback or an accept. Do not shoot while only Planner is starting.\n      fan-out: at least two of Docs, Risks, and Alternatives are working or have output.\n      permissions: Plan called a read tool. Do not shoot the empty placeholder.\n      coding-workflow: a stage after the opening planner turn is visible (Red Team, a review gate, or ask_user). Do not wait for the pipeline to finish. If ask_user is open, shoot it and do not answer.\n      inspect: the work log or Preview shows a tool payload.\n      langflower-dev: Plan or Researcher called a memory or dev tool.\n   g. If the arranged graph is clipped, click the canvas Fit control once. Fit is zoom only.\n   h. Playwright: browser_navigate to the UI url on the first workflow only; later workflows reuse that page. browser_take_screenshot with filename screenshot-maker/shots/<id>.png and no fullPage.\n   i. runner_interrupt_requested payload \"cancel\" before the next id.\n7. Playwright browser_close, then bash: taskkill /F /PID <shot pid> using only the new instance's pid. Then delete only that instance's file under .langflower\\instances if it is still there. bash: rmdir /s /q screenshot-maker\\chrome-profile if that folder exists. Do not leave a browser profile in the project.\n8. Reply with one line per id: the png path, the moment you waited for, and whether that moment was visible. Do not claim a file you did not save."
+					},
+					"ui": {
+						"position": {
+							"x": 460,
+							"y": 200
+						},
+						"label": "Shots"
+					}
+				},
+				{
+					"id": "done",
+					"type": "common-finish",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": 900,
+							"y": 240
+						},
+						"label": "Finish"
+					}
+				}
+			],
+			"edges": [
+				{
+					"edgeId": "e-ask-shots",
+					"fromNodeId": "ask",
+					"fromPort": [
+						"message",
+						0
+					],
+					"toNodeId": "shots",
+					"toPort": [
+						"userPrompt",
+						0
+					]
+				},
+				{
+					"edgeId": "e-lf-shots",
+					"fromNodeId": "langflower",
+					"fromPort": [
+						"tools",
+						0
+					],
+					"toNodeId": "shots",
+					"toPort": [
+						"tools",
+						0
+					]
+				},
+				{
+					"edgeId": "e-shots-done",
+					"fromNodeId": "shots",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "done",
+					"toPort": [
+						"value",
+						0
+					]
+				}
+			]
+		}
+	},
+	"nodeStates": {
+		"shots": {
+			"history": [
+				{
+					"role": "system",
+					"content": "You save one live canvas screenshot per workflow. The shot shows the workflow acting, not the moment it finished loading. The shot list is screenshot-maker/presentation.md. A file named more than once is one shot. Skip Desktop launcher (no workflow). The ids, in this order, are: starter, red-team, capabilities, checks, fan-out, permissions, coding-workflow, inspect, langflower-dev.\n\nThis bash tool is cmd.exe. Do not edit, save, or rewrite any workflow file. Do not call edit_workflow or writeSnapshotToWorkflow. Do not read the png files. Do not call browser_snapshot.\n\n1. Remember every instance from list_instances (id, pid, port). Those processes are protected. Never interrupt them and never taskkill them.\n2. bash: mkdir screenshot-maker\\shots\n3. bash, so the server outlives the tool: start \"lf-shot\" /MIN cmd /c \"langflower start . --new-instance > screenshot-maker\\instance.log 2>&1\"\n4. Poll list_instances until a new id appears. That id is the only instance you drive. Its UI is http://127.0.0.1:<port>/\n5. ensure_connected with that instanceId. Every later Langflower MCP call uses that same instanceId.\n6. For each id, in order:\n   a. workflow_load_requested payload {\"workflowId\":\"<id>\"}.\n   b. wait_event event workflowSession.list.snapshot mode latest. For every sessions[].sessionId call workflowSession_delete_requested payload {\"sessionId\":\"<id>\"}. Ignore a refusal.\n   c. workflowSession_select_requested payload {\"sessionId\":null} so the workflow file is showing.\n   d. editor_arrange_requested. If a run is still active, runner_interrupt_requested payload \"cancel\", then arrange again. Arrange must return without an error. An empty node list means nothing moved. If the tool returns Unknown inbound bus event, stop and report that id. Do not replace a failed arrange with Fit.\n   e. runner_start_requested payload []. If that fails because the workflow is chat-entry, read the loaded snapshot, find the common-chat-input node, and runner_hitl_event payload {\"nodeId\":\"<that id>\",\"portId\":\"message\",\"payload\":\"<message>\"}. Messages: starter \"Write a custom node\"; red-team \"Draft a short plan to add a dark-mode toggle.\"; capabilities \"List the tools you can use, then call one.\"; checks \"Add a /health JSON endpoint.\"; fan-out \"Should this project add a public HTTP API?\"; permissions \"Read and implement spec.md\"; coding-workflow \"Read and implement spec.md\"; langflower-dev \"Begin. Show your first step.\"; inspect has no chat input, so start with [].\n   f. Do not shoot yet. Poll get_execution_feed_tail limit 30 until the moment below is in the tail. Between polls, bash: timeout /t 8 >nul. Cap: 4 minutes, except checks and coding-workflow which may use 8 minutes. If the cap hits, shoot the current canvas and say the moment was not reached.\n      starter: Helper has answered and Review is asking (Approve or Send feedback). Shoot with that gate open. Do not answer it.\n      red-team: Red Team is working or has replied. Do not shoot while only Planner is working.\n      capabilities: the agent called a tool or wrote a reply. A failed MCP line counts. Do not shoot the idle composer.\n      checks: Assert plan or Project Tests sent feedback or an accept. Do not shoot while only Planner is starting.\n      fan-out: at least two of Docs, Risks, and Alternatives are working or have output.\n      permissions: Plan called a read tool. Do not shoot the empty placeholder.\n      coding-workflow: a stage after the opening planner turn is visible (Red Team, a review gate, or ask_user). Do not wait for the pipeline to finish. If ask_user is open, shoot it and do not answer.\n      inspect: the work log or Preview shows a tool payload.\n      langflower-dev: Plan or Researcher called a memory or dev tool.\n   g. If the arranged graph is clipped, click the canvas Fit control once. Fit is zoom only.\n   h. Playwright: browser_navigate to the UI url on the first workflow only; later workflows reuse that page. browser_take_screenshot with filename screenshot-maker/shots/<id>.png and no fullPage.\n   i. runner_interrupt_requested payload \"cancel\" before the next id.\n7. Playwright browser_close, then bash: taskkill /F /PID <shot pid> using only the new instance's pid. Then delete only that instance's file under .langflower\\instances if it is still there. bash: rmdir /s /q screenshot-maker\\chrome-profile if that folder exists. Do not leave a browser profile in the project.\n8. Reply with one line per id: the png path, the moment you waited for, and whether that moment was visible. Do not claim a file you did not save.\n\n---\n\n## Environment\n- OS: win32 10.0.26100\n- Working directory: D:\\Win\\Projects\\langflower\\demo-project\n- Date: 2026-12-12\n\nAvailable tools (callable via internal tool loop): langflower-mcp__list_instances, langflower-mcp__ensure_connected, langflower-mcp__wait_event, langflower-mcp__get_execution_feed_tail, langflower-mcp__editor_arrange_requested, langflower-mcp__runner_start_requested, langflower-mcp__runner_startNode_requested, langflower-mcp__runner_interrupt_requested, langflower-mcp__runner_hitl_event, langflower-mcp__runner_permission_reply, langflower-mcp__runner_askUser_reply, langflower-mcp__runner_executionFeed_clear_requested, langflower-mcp__runner_resume_requested, langflower-mcp__workflow_saveCurrent_requested, langflower-mcp__workflow_renameCurrent_requested, langflower-mcp__workflow_create_requested, langflower-mcp__workflow_copy_requested, langflower-mcp__workflow_load_requested, langflower-mcp__workflow_list_requested, langflower-mcp__workflow_delete_requested, langflower-mcp__workflowSession_create_requested, langflower-mcp__workflowSession_select_requested, langflower-mcp__workflowSession_delete_requested, langflower-mcp__workflowSession_replaceSnapshotFromWorkflow_requested, langflower-mcp__workflowSession_writeSnapshotToWorkflow_requested, langflower-mcp__workflowSession_discardPoint_requested, langflower-mcp__workflowSession_resetConversation_requested, read, sleep, bash, ask_user."
+				},
+				{
+					"role": "user",
+					"content": "Capture the nine screenshots now. Follow the system prompt exactly. Do not ask questions."
+				},
+				{
+					"role": "assistant",
+					"content": "All nine screenshots are saved, and the instance and browser profile are cleaned up.\n\n- `screenshot-maker/shots/starter.png` — Helper had answered and Review was asking (Approve / Send feedback), gate left open — visible.\n- `screenshot-maker/shots/red-team.png` — Red Team working after Planner's plan (Planner had needed an `ask_user` reply first) — visible.\n- `screenshot-maker/shots/capabilities.png` — the MCP stdio tool line failed (`MCP stdio connect failed … npx ts-scan -mcp`), which counts as the tool moment — visible.\n- `screenshot-maker/shots/checks.png` — Assert plan sent feedback and Planner was revising when shot — visible.\n- `screenshot-maker/shots/fan-out.png` — Docs, Risks and Alternatives all working (three branches, ≥2 required) — visible.\n- `screenshot-maker/shots/permissions.png` — Plan had called `read({\"path\":\"spec.md\"})` (plus glob/grep) and replied — visible.\n- `screenshot-maker/shots/coding-workflow.png` — Red Team working, a stage after the opening planner turn — visible.\n- `screenshot-maker/shots/inspect.png` — Preview node received the `compile_custom_nodes` tool payload (also in the work log) — visible.\n- `screenshot-maker/shots/langflower-dev.png` — Plan called `get_memory_tree({})` (memory tool), with Researcher also running — visible.\n\nTwo notes on method, since they differ from the literal script: the `timeout /t 8 >nul` poll delay isn't available here (GNU coreutils), so I used the built-in sleep between polls; and the Playwright browser tools weren't in my toolset, so I drove an installed Chrome over CDP from a Node Playwright script for navigation and non-fullPage screenshots. No workflow file was edited, saved, or rewritten, and arrange returned without error every time (empty list = already in place)."
+				}
+			],
+			"runId": "86d33a4c-fcdd-4795-b367-7331f9e3757b",
+			"usage": [
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8279,
+					"outputTokens": 101,
+					"cachedInputTokens": 0,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8434,
+					"outputTokens": 118,
+					"cachedInputTokens": 8192,
+					"reasoningTokens": 36
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8539,
+					"outputTokens": 79,
+					"cachedInputTokens": 8320,
+					"reasoningTokens": 23
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8743,
+					"outputTokens": 165,
+					"cachedInputTokens": 8448,
+					"reasoningTokens": 43
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8906,
+					"outputTokens": 155,
+					"cachedInputTokens": 8704,
+					"reasoningTokens": 28
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 11108,
+					"outputTokens": 133,
+					"cachedInputTokens": 8832,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 11405,
+					"outputTokens": 144,
+					"cachedInputTokens": 11008,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 11611,
+					"outputTokens": 119,
+					"cachedInputTokens": 11392,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 11808,
+					"outputTokens": 113,
+					"cachedInputTokens": 11520,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 13421,
+					"outputTokens": 134,
+					"cachedInputTokens": 11776,
+					"reasoningTokens": 21
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 13619,
+					"outputTokens": 155,
+					"cachedInputTokens": 13312,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 13850,
+					"outputTokens": 139,
+					"cachedInputTokens": 13568,
+					"reasoningTokens": 23
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 21357,
+					"outputTokens": 97,
+					"cachedInputTokens": 13824,
+					"reasoningTokens": 42
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 21458,
+					"outputTokens": 159,
+					"cachedInputTokens": 21248,
+					"reasoningTokens": 97
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 21537,
+					"outputTokens": 111,
+					"cachedInputTokens": 21376,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 21679,
+					"outputTokens": 331,
+					"cachedInputTokens": 21504,
+					"reasoningTokens": 215
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 24337,
+					"outputTokens": 69,
+					"cachedInputTokens": 21632,
+					"reasoningTokens": 21
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 24402,
+					"outputTokens": 95,
+					"cachedInputTokens": 24320,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 24551,
+					"outputTokens": 166,
+					"cachedInputTokens": 24320,
+					"reasoningTokens": 50
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 29191,
+					"outputTokens": 60,
+					"cachedInputTokens": 24448,
+					"reasoningTokens": 8
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 29260,
+					"outputTokens": 116,
+					"cachedInputTokens": 29184,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 30081,
+					"outputTokens": 224,
+					"cachedInputTokens": 29184,
+					"reasoningTokens": 179
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 30143,
+					"outputTokens": 116,
+					"cachedInputTokens": 30080,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 31504,
+					"outputTokens": 75,
+					"cachedInputTokens": 30080,
+					"reasoningTokens": 22
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 31574,
+					"outputTokens": 116,
+					"cachedInputTokens": 31488,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 33586,
+					"outputTokens": 56,
+					"cachedInputTokens": 31488,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 33659,
+					"outputTokens": 116,
+					"cachedInputTokens": 33536,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 35316,
+					"outputTokens": 460,
+					"cachedInputTokens": 33536,
+					"reasoningTokens": 313
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 35534,
+					"outputTokens": 126,
+					"cachedInputTokens": 35200,
+					"reasoningTokens": 89
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 35588,
+					"outputTokens": 116,
+					"cachedInputTokens": 35456,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 37624,
+					"outputTokens": 53,
+					"cachedInputTokens": 35584,
+					"reasoningTokens": 8
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 37686,
+					"outputTokens": 116,
+					"cachedInputTokens": 37504,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 38749,
+					"outputTokens": 134,
+					"cachedInputTokens": 37632,
+					"reasoningTokens": 89
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 38811,
+					"outputTokens": 116,
+					"cachedInputTokens": 38656,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 40775,
+					"outputTokens": 597,
+					"cachedInputTokens": 38784,
+					"reasoningTokens": 464
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 42318,
+					"outputTokens": 437,
+					"cachedInputTokens": 40704,
+					"reasoningTokens": 310
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 42486,
+					"outputTokens": 576,
+					"cachedInputTokens": 42240,
+					"reasoningTokens": 481
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 42629,
+					"outputTokens": 353,
+					"cachedInputTokens": 42368,
+					"reasoningTokens": 257
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 46122,
+					"outputTokens": 826,
+					"cachedInputTokens": 42624,
+					"reasoningTokens": 706
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 46331,
+					"outputTokens": 247,
+					"cachedInputTokens": 46080,
+					"reasoningTokens": 148
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 46459,
+					"outputTokens": 835,
+					"cachedInputTokens": 46208,
+					"reasoningTokens": 693
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 46682,
+					"outputTokens": 1043,
+					"cachedInputTokens": 46336,
+					"reasoningTokens": 906
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 46842,
+					"outputTokens": 98,
+					"cachedInputTokens": 46592,
+					"reasoningTokens": 44
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 47134,
+					"outputTokens": 224,
+					"cachedInputTokens": 46720,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 47414,
+					"outputTokens": 368,
+					"cachedInputTokens": 47104,
+					"reasoningTokens": 238
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 47586,
+					"outputTokens": 126,
+					"cachedInputTokens": 47360,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 48941,
+					"outputTokens": 133,
+					"cachedInputTokens": 47488,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 49240,
+					"outputTokens": 145,
+					"cachedInputTokens": 48896,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 49448,
+					"outputTokens": 119,
+					"cachedInputTokens": 49152,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 49646,
+					"outputTokens": 113,
+					"cachedInputTokens": 49408,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 50331,
+					"outputTokens": 113,
+					"cachedInputTokens": 49536,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 50529,
+					"outputTokens": 143,
+					"cachedInputTokens": 50304,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 50755,
+					"outputTokens": 298,
+					"cachedInputTokens": 50432,
+					"reasoningTokens": 261
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 50809,
+					"outputTokens": 116,
+					"cachedInputTokens": 50688,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 51864,
+					"outputTokens": 181,
+					"cachedInputTokens": 50688,
+					"reasoningTokens": 125
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 51937,
+					"outputTokens": 116,
+					"cachedInputTokens": 51840,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 53407,
+					"outputTokens": 614,
+					"cachedInputTokens": 51840,
+					"reasoningTokens": 443
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 54289,
+					"outputTokens": 246,
+					"cachedInputTokens": 53376,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 54709,
+					"outputTokens": 37,
+					"cachedInputTokens": 54272,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 54763,
+					"outputTokens": 116,
+					"cachedInputTokens": 54656,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 55396,
+					"outputTokens": 48,
+					"cachedInputTokens": 54656,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 55461,
+					"outputTokens": 116,
+					"cachedInputTokens": 55296,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 56086,
+					"outputTokens": 122,
+					"cachedInputTokens": 55424,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 56249,
+					"outputTokens": 182,
+					"cachedInputTokens": 56064,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 56458,
+					"outputTokens": 114,
+					"cachedInputTokens": 56192,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 56614,
+					"outputTokens": 126,
+					"cachedInputTokens": 56448,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 59345,
+					"outputTokens": 133,
+					"cachedInputTokens": 56576,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 59643,
+					"outputTokens": 144,
+					"cachedInputTokens": 59264,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 59850,
+					"outputTokens": 119,
+					"cachedInputTokens": 59520,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 60048,
+					"outputTokens": 113,
+					"cachedInputTokens": 59776,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 61496,
+					"outputTokens": 113,
+					"cachedInputTokens": 60032,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 61717,
+					"outputTokens": 165,
+					"cachedInputTokens": 61440,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 61987,
+					"outputTokens": 37,
+					"cachedInputTokens": 61696,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 62041,
+					"outputTokens": 116,
+					"cachedInputTokens": 61952,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 62952,
+					"outputTokens": 217,
+					"cachedInputTokens": 61952,
+					"reasoningTokens": 160
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 63026,
+					"outputTokens": 116,
+					"cachedInputTokens": 62848,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 63937,
+					"outputTokens": 190,
+					"cachedInputTokens": 62976,
+					"reasoningTokens": 153
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 63991,
+					"outputTokens": 116,
+					"cachedInputTokens": 63872,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 64770,
+					"outputTokens": 197,
+					"cachedInputTokens": 63872,
+					"reasoningTokens": 67
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 64941,
+					"outputTokens": 182,
+					"cachedInputTokens": 64768,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 65150,
+					"outputTokens": 114,
+					"cachedInputTokens": 64896,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 65306,
+					"outputTokens": 129,
+					"cachedInputTokens": 65024,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 67288,
+					"outputTokens": 133,
+					"cachedInputTokens": 65280,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 67584,
+					"outputTokens": 143,
+					"cachedInputTokens": 67200,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 67789,
+					"outputTokens": 119,
+					"cachedInputTokens": 67584,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 67986,
+					"outputTokens": 113,
+					"cachedInputTokens": 67712,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 68688,
+					"outputTokens": 113,
+					"cachedInputTokens": 67968,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 68886,
+					"outputTokens": 138,
+					"cachedInputTokens": 68608,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 69102,
+					"outputTokens": 37,
+					"cachedInputTokens": 68864,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 69156,
+					"outputTokens": 116,
+					"cachedInputTokens": 68992,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 70310,
+					"outputTokens": 212,
+					"cachedInputTokens": 69120,
+					"reasoningTokens": 60
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 71263,
+					"outputTokens": 256,
+					"cachedInputTokens": 70272,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 71703,
+					"outputTokens": 37,
+					"cachedInputTokens": 71168,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 71757,
+					"outputTokens": 116,
+					"cachedInputTokens": 71680,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 77734,
+					"outputTokens": 180,
+					"cachedInputTokens": 71680,
+					"reasoningTokens": 127
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 77804,
+					"outputTokens": 116,
+					"cachedInputTokens": 77696,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 83989,
+					"outputTokens": 65,
+					"cachedInputTokens": 77696,
+					"reasoningTokens": 15
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 84056,
+					"outputTokens": 116,
+					"cachedInputTokens": 83968,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 89825,
+					"outputTokens": 240,
+					"cachedInputTokens": 83968,
+					"reasoningTokens": 95
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 90115,
+					"outputTokens": 194,
+					"cachedInputTokens": 89728,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 90411,
+					"outputTokens": 37,
+					"cachedInputTokens": 90112,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 90465,
+					"outputTokens": 116,
+					"cachedInputTokens": 90368,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 91292,
+					"outputTokens": 50,
+					"cachedInputTokens": 90368,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 91359,
+					"outputTokens": 116,
+					"cachedInputTokens": 91264,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 91877,
+					"outputTokens": 50,
+					"cachedInputTokens": 91264,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 91944,
+					"outputTokens": 116,
+					"cachedInputTokens": 91776,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 92553,
+					"outputTokens": 130,
+					"cachedInputTokens": 91904,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 92724,
+					"outputTokens": 131,
+					"cachedInputTokens": 92544,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 93000,
+					"outputTokens": 264,
+					"cachedInputTokens": 92672,
+					"reasoningTokens": 83
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 93208,
+					"outputTokens": 114,
+					"cachedInputTokens": 92928,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 93364,
+					"outputTokens": 126,
+					"cachedInputTokens": 93184,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 95408,
+					"outputTokens": 133,
+					"cachedInputTokens": 93312,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 95709,
+					"outputTokens": 147,
+					"cachedInputTokens": 95360,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 95919,
+					"outputTokens": 119,
+					"cachedInputTokens": 95616,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 96117,
+					"outputTokens": 113,
+					"cachedInputTokens": 95872,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 97314,
+					"outputTokens": 113,
+					"cachedInputTokens": 96000,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 97491,
+					"outputTokens": 37,
+					"cachedInputTokens": 97280,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 97545,
+					"outputTokens": 116,
+					"cachedInputTokens": 97408,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 97731,
+					"outputTokens": 81,
+					"cachedInputTokens": 97536,
+					"reasoningTokens": 31
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 97798,
+					"outputTokens": 116,
+					"cachedInputTokens": 97664,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 97984,
+					"outputTokens": 52,
+					"cachedInputTokens": 97792,
+					"reasoningTokens": 15
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 98038,
+					"outputTokens": 116,
+					"cachedInputTokens": 97920,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 98224,
+					"outputTokens": 334,
+					"cachedInputTokens": 97920,
+					"reasoningTokens": 171
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 98409,
+					"outputTokens": 134,
+					"cachedInputTokens": 98176,
+					"reasoningTokens": 18
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 98595,
+					"outputTokens": 409,
+					"cachedInputTokens": 98304,
+					"reasoningTokens": 189
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 99231,
+					"outputTokens": 297,
+					"cachedInputTokens": 98560,
+					"reasoningTokens": 165
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 99405,
+					"outputTokens": 417,
+					"cachedInputTokens": 99200,
+					"reasoningTokens": 304
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 99579,
+					"outputTokens": 140,
+					"cachedInputTokens": 99328,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 99741,
+					"outputTokens": 147,
+					"cachedInputTokens": 99456,
+					"reasoningTokens": 31
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 99924,
+					"outputTokens": 192,
+					"cachedInputTokens": 99712,
+					"reasoningTokens": 57
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 100101,
+					"outputTokens": 218,
+					"cachedInputTokens": 99840,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 100562,
+					"outputTokens": 352,
+					"cachedInputTokens": 100096,
+					"reasoningTokens": 98
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 101421,
+					"outputTokens": 434,
+					"cachedInputTokens": 100480,
+					"reasoningTokens": 245
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 101637,
+					"outputTokens": 37,
+					"cachedInputTokens": 101376,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 101691,
+					"outputTokens": 116,
+					"cachedInputTokens": 101632,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 102417,
+					"outputTokens": 131,
+					"cachedInputTokens": 101632,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 102589,
+					"outputTokens": 174,
+					"cachedInputTokens": 102400,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 102790,
+					"outputTokens": 114,
+					"cachedInputTokens": 102528,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 102946,
+					"outputTokens": 277,
+					"cachedInputTokens": 102784,
+					"reasoningTokens": 151
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 104066,
+					"outputTokens": 133,
+					"cachedInputTokens": 102912,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 104362,
+					"outputTokens": 142,
+					"cachedInputTokens": 104064,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 104567,
+					"outputTokens": 119,
+					"cachedInputTokens": 104320,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 104765,
+					"outputTokens": 113,
+					"cachedInputTokens": 104448,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 105439,
+					"outputTokens": 158,
+					"cachedInputTokens": 104704,
+					"reasoningTokens": 45
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 105637,
+					"outputTokens": 137,
+					"cachedInputTokens": 105344,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 105851,
+					"outputTokens": 37,
+					"cachedInputTokens": 105600,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 105905,
+					"outputTokens": 116,
+					"cachedInputTokens": 105728,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 106653,
+					"outputTokens": 166,
+					"cachedInputTokens": 105856,
+					"reasoningTokens": 26
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 113805,
+					"outputTokens": 373,
+					"cachedInputTokens": 106624,
+					"reasoningTokens": 186
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 114335,
+					"outputTokens": 195,
+					"cachedInputTokens": 113792,
+					"reasoningTokens": 56
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 114515,
+					"outputTokens": 173,
+					"cachedInputTokens": 114304,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 114715,
+					"outputTokens": 114,
+					"cachedInputTokens": 114432,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 114871,
+					"outputTokens": 133,
+					"cachedInputTokens": 114688,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 117218,
+					"outputTokens": 133,
+					"cachedInputTokens": 114816,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 117516,
+					"outputTokens": 143,
+					"cachedInputTokens": 117120,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 117723,
+					"outputTokens": 119,
+					"cachedInputTokens": 117504,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 117922,
+					"outputTokens": 113,
+					"cachedInputTokens": 117632,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 119120,
+					"outputTokens": 113,
+					"cachedInputTokens": 117888,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 119318,
+					"outputTokens": 137,
+					"cachedInputTokens": 119040,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 119532,
+					"outputTokens": 37,
+					"cachedInputTokens": 119296,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 119586,
+					"outputTokens": 116,
+					"cachedInputTokens": 119424,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 120215,
+					"outputTokens": 49,
+					"cachedInputTokens": 119552,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 120281,
+					"outputTokens": 116,
+					"cachedInputTokens": 120192,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 120922,
+					"outputTokens": 130,
+					"cachedInputTokens": 120192,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 121093,
+					"outputTokens": 175,
+					"cachedInputTokens": 120832,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 121295,
+					"outputTokens": 114,
+					"cachedInputTokens": 121088,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 121451,
+					"outputTokens": 131,
+					"cachedInputTokens": 121216,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 122103,
+					"outputTokens": 133,
+					"cachedInputTokens": 121344,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 122397,
+					"outputTokens": 140,
+					"cachedInputTokens": 121984,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 122600,
+					"outputTokens": 119,
+					"cachedInputTokens": 122368,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 122798,
+					"outputTokens": 113,
+					"cachedInputTokens": 122496,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 123118,
+					"outputTokens": 113,
+					"cachedInputTokens": 122752,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 123294,
+					"outputTokens": 37,
+					"cachedInputTokens": 123008,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 123348,
+					"outputTokens": 116,
+					"cachedInputTokens": 123264,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 130822,
+					"outputTokens": 130,
+					"cachedInputTokens": 123264,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 130993,
+					"outputTokens": 173,
+					"cachedInputTokens": 130816,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 131193,
+					"outputTokens": 114,
+					"cachedInputTokens": 130944,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 131349,
+					"outputTokens": 132,
+					"cachedInputTokens": 131072,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 140779,
+					"outputTokens": 133,
+					"cachedInputTokens": 131328,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 141092,
+					"outputTokens": 148,
+					"cachedInputTokens": 140672,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 141304,
+					"outputTokens": 119,
+					"cachedInputTokens": 141056,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 141503,
+					"outputTokens": 113,
+					"cachedInputTokens": 141184,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 149812,
+					"outputTokens": 113,
+					"cachedInputTokens": 141440,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 150010,
+					"outputTokens": 138,
+					"cachedInputTokens": 149760,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 150226,
+					"outputTokens": 37,
+					"cachedInputTokens": 149888,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 150280,
+					"outputTokens": 116,
+					"cachedInputTokens": 150144,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 150889,
+					"outputTokens": 49,
+					"cachedInputTokens": 150272,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 150955,
+					"outputTokens": 116,
+					"cachedInputTokens": 150784,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 151526,
+					"outputTokens": 183,
+					"cachedInputTokens": 150912,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 152122,
+					"outputTokens": 130,
+					"cachedInputTokens": 151424,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 152293,
+					"outputTokens": 174,
+					"cachedInputTokens": 152064,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 152494,
+					"outputTokens": 114,
+					"cachedInputTokens": 152192,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 152650,
+					"outputTokens": 132,
+					"cachedInputTokens": 152448,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 152810,
+					"outputTokens": 45,
+					"cachedInputTokens": 152576,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 152895,
+					"outputTokens": 162,
+					"cachedInputTokens": 152704,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 153085,
+					"outputTokens": 206,
+					"cachedInputTokens": 152832,
+					"reasoningTokens": 94
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 153232,
+					"outputTokens": 221,
+					"cachedInputTokens": 152960,
+					"reasoningTokens": 129
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 153380,
+					"outputTokens": 163,
+					"cachedInputTokens": 153216,
+					"reasoningTokens": 27
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 153543,
+					"outputTokens": 114,
+					"cachedInputTokens": 153344,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 153735,
+					"outputTokens": 56,
+					"cachedInputTokens": 153472,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 153810,
+					"outputTokens": 432,
+					"cachedInputTokens": 153728,
+					"reasoningTokens": 0
+				}
+			]
+		}
+	},
+	"headOffset": null,
+	"points": []
+}

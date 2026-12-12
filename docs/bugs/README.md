@@ -159,6 +159,7 @@ New files use the bug template in
 | 2026-12-09 | [a gate's Skip, once pressed, skipped...](BUG-2026-12-09c-gate-skip-sticks.md)                                             | server       | lifecycle                        | yes      |
 | 2026-12-11 | [Agent starts again after its answer](BUG-2026-12-11-agent-restarts-after-answer.md)                                       | common-nodes | lifecycle                        | yes      |
 | 2026-12-11 | [Workflow call retries a truncation it...](BUG-2026-12-11b-workflow-call-length-retry.md)                                  | common-nodes | recovery                         | yes      |
+| 2026-12-12 | [Arrange from MCP never moves a node](BUG-2026-12-12-arrange-wait-rejected.md)                                             | mcp          | allowlist                        | yes      |
 
 ## By flaw
 
@@ -638,6 +639,10 @@ New files use the bug template in
 ### `stopped` and `idle` treated...
 
 - 2026-06-20 `start()` from `stopped` does not com...
+
+### allowlist
+
+- 2026-12-12 Arrange from MCP never moves a node
 
 ### boundary-parsing
 

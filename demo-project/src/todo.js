@@ -34,7 +34,7 @@ export const completeTodo = (todos, id) =>
  * @param {readonly Todo[]} todos
  * @returns {Todo[]}
  */
-export const openTodos = (todos) => todos.filter((todo) => !todo.done);
+export const openTodos = (todos) => todos.filter((todo) => todo.done);
 
 /**
  * One line per todo: `[x] 1 Title` or `[ ] 2 Title`.

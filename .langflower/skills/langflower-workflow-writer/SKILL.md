@@ -28,33 +28,97 @@ design freedom left to you.
 
 1. **Discover the project shape** — the land (monorepo? package layout?),
    techs used, libs, where documentation lives.
-2. **Find available CLI tools** — commands and local CLIs that can be
-   wrapped as Langflower tools (via `bash`, an MCP stdio server, or a custom
-   tool node).
+2. **Tool discovery — existing custom nodes first.** List the packs under
+   `.langflower/nodes/` (`glob`) and read each pack's README / node files;
+   `describe_node_types` shows the compiled types in the palette. For every
+   capability the workflow will need (tests, format, typecheck, git diff,
+   search, …) check whether a compiled custom node already covers it:
+    - **It fits** → smoke-test it with `try_node` (a gate: both pass and
+      fail) and plan to wire it. Do not rebuild what exists. Match packs by
+      capability, not by name — read the pack README / node source to learn
+      what its outputs carry (e.g. a good test gate strips failure text to
+      failing names and diffs, passes the trigger through on `ok`, and may
+      offer a Skip control).
+    - **It has defects** (wrong chaining, raw output bloat, missing filter)
+      → fix the pack `.ts` yourself, `compile_custom_nodes`, re-test with
+      `try_node`. A known-good node left unused while you hand-roll an
+      inferior CLI Gate is a defect of your work, not a style choice.
+    - **Nothing fits** → find CLI commands that do the job (step 3), try
+      them (`bash` / `try_node` on `common-cli`), and only when they are ok
+      wrap them into `common-cli` / `common-cli-gate` nodes — or a small
+      custom tool node when the output must be filtered. Test the wrapped
+      node before wiring it.
+      **Raw CLI Gate caveats:** its `fail` carries the exit code plus the
+      **tail of raw output** — a chatty suite can bloat the next agent turn.
+      Prefer a pack gate that strips output to failures; if you must use a
+      raw CLI Gate, keep the command quiet (e.g. a reporter flag) and say
+      in the Design hint that failure text is unfiltered. Chaining inside
+      one `command` runs one step per line and stops at the first failure —
+      verify that with `try_node`, do not assume it.
 3. **Find the tests shape** — runner, how to run a single suite, what
    failure output looks like.
 4. **Find the build / compile command** — how the project compiles and
    what it emits.
+4b. **External connections (side activity).** While discovering, look for
+   external systems the workflow would benefit from — issue trackers
+   (Atlassian/Jira, GitLab), design (Figma), browser automation
+   (Playwright), or any MCP server the user mentions. Check what is already
+   configured (`view_harness_settings` shows MCP servers without secrets).
+   Propose the useful ones to the user. If a server needs an API token:
+   **ask the user to generate the token and paste it into Settings →
+   Global → Secrets** (the secret manager); reference it as
+   `{lf_secrets:ID}` in the MCP `headers`/env — never ask them to paste a
+   token into chat, a prompt, or a file you write. Wire the MCP node's
+   `tools` into the agents that need it and enable its id there.
 5. **Ask the user: "Have I missed anything?"**
 6. **Not ok** — go back to step 1 and re-discover with the new information.
-7. **Ok** — ask the user for the desired workflow shape. Does it contain:
-    - **MCP servers connected** — which one? Propose `ts-scan` for
-      TypeScript projects.
+7. **Ok** — ask the user for the desired workflow shape. Two mandatory
+   questions first, then the shape checklist:
+    - **What is the final result of the workflow?** Specs/docs in the repo,
+      uncommitted code changes, a commit, a pushed branch, an MR/PR, a
+      published artifact, …? The answer decides the last stages (a commit
+      stage, an MR tool/MCP, or just Finish) and what the QA agent checks.
+      Log the answer verbatim in the Intent hint. Never assume "code later"
+      or "docs only" from context alone.
+    - **Security policy for the agents' tools?** Offer the four postures:
+      **allow all** (project floor, fastest), **LLM-supervised** (a Foreman
+      watches and accepts answers; bash still needs its own decision),
+      **ask** (each sensitive call asks the person), **deny** (read-only
+      agents). Record the choice per agent role in the Intent hint and map
+      it to `toolPermissions` where the permission rules allow (see the
+      refusal rule below); where they don't, say "settings pending" and
+      list the intended table in the Design hint.
+    - **MCP servers connected** — which one? Propose connections from the
+      user's goal, not only from what is already configured: closing a Jira
+      task → propose how to reach Jira (Atlassian MCP or its API); reviewing
+      an MR → first ask where it lives (GitLab, GitHub, …), then find the way
+      to read it (matching MCP, its API, or a safe CLI wrapped as a tool /
+      tool node). For a TypeScript repo propose ts-scan MCP (semantic code
+      tools). Carry over the external connections agreed in step 4b. Name
+      concrete candidate servers/CLIs even when none is configured yet; mark
+      them as proposals, verify availability before wiring, and route any
+      token through Settings → Global → Secrets.
     - An **explicit planner agent**.
     - A **red team** pass for the plan.
     - An **implementer** agent.
     - A **foreman** inside the implementer (subtask orchestration).
-    - A **hard gate** chain: format → build → test. If docs matter, the
-      **docs-boundaries suite** (`node build/test.mjs --docs-boundaries`) is
-      the real enforcement point — a DOC REMINDER from it is a task. Note
-      that `npm run docs-sync` is **skill-file copy synchronization**
-      (skeleton skills → dogfood trees), not docs-boundaries remediation;
-      offering it as an auto-gate stage is a category error.
-      `check:dead-code` is not in `verify` either — it must be its own
-      stage if it matters.
+    - A **hard gate** chain: format → build → test, using the commands
+      discovered in steps 2–4 for **this** project. If the project has a
+      docs or boundaries check, it is its own stage — do not assume any
+      script name; read `package.json` scripts and the test runner first.
+      A script whose name suggests docs may do something else entirely
+      (e.g. file-copy synchronization) — verify what it runs before
+      offering it as a gate stage.
     - **Project commands exposed as tools** — tests, format, git diff.
     - A **QA / reviewer agent** — a single reviewer, or a fan-out / fan-in
-      of agents each looking for specific things.
+      of agents each looking for specific things. **State what it judges**:
+      its `result` input must be the actual deliverable named in the
+      final-result answer (the spec text, the diff, the MR description),
+      and its prompt must list checks against that deliverable and the
+      acceptance criteria — not vague "check the repo". A QA node whose
+      `result` is just the upstream agent's chat answer reviews prose, not
+      work; if the deliverable is files, give QA `read`/`glob`/`grep` and
+      name the paths to inspect, or feed it the diff via a CLI/tool node.
     - **Fan-out / fan-in (Pattern 8)** — only if the user **explicitly confirms
       it is required**. Split one task across agents with different system
       prompts → zip (`common-concat`) → consumer; may sit inside a loop handle.
@@ -236,6 +300,66 @@ did write a file, `read_workflow` must list it; "No workflow …" after a
 write means your file is not valid JSON or not at
 `.langflower/workflows/<id>.json` — fix it before you report.
 
+**When every authoring path is closed.** Inside a called (headless) workflow
+the Langflower tools answer "not available in a headless workflow call", and
+file tools refuse `.langflower/workflows/` as protected ("Path is protected").
+Then **no workflow can be created from here**: stop retrying, delete any
+scratch files, and end with an honest failure summary — "nothing was created",
+the exact refusal texts, and the graph you _would_ build labeled as a proposal
+only. Never claim the file "is written but unvalidated", and never tell the
+user to open or switch to a workflow that `read_workflow` has not listed in
+this run. A refused write is not a partial success. Your closing advice must
+not recommend a path that was refused in this run (do not offer "write the
+JSON directly" after a "Path is protected" refusal).
+
+**Probe authoring before surveying.** On the light path, make the
+`edit_workflow { workflow: { create: … }, edits: […] }` call early — one cheap
+call reveals whether authoring is possible at all (for example the headless
+blocker) before you spend context reading samples, NODE.md files and config.
+
+**When a bash policy blocks a CLI launch.** `edit_node` stores a CLI or CLI
+Gate `command` and does not run it, even when `bash` is `deny`. Trying that
+command (`try_node`) is the launch: `deny` refuses it. `ask` asks the person,
+unless the agent that called you is reviewed by a Foreman: then that Foreman
+answers. `allow` with a Foreman waits for that Foreman. A wire into `command`
+carries text that cannot be checked, so it needs every `bash` rule to be
+`allow`. Do not edit `permission` in `langflower.jsonc` and do not loosen
+your own `toolPermissions` to get a launch through. Store the command, finish
+the graph, and if the launch is refused say so plainly.
+
+**Permission-table edits under `bash: ask` are refused — once is enough.**
+Any `edit_node` whose `settings` include `rolePreset` or `toolPermissions`
+counts as a no-text launch; unless **every** `bash` rule you have is `allow`,
+it returns `{ ok: false }` "This launch has no command text to check…". This
+is final for the run: retrying with fewer fields, different values, or a
+direct file patch changes nothing (the workflow file is protected too). Keep
+the node's default settings, put the role and constraints into its
+`systemPrompt` instead, record the refusal in the Design hint and the summary
+("settings pending — tighten in the Inspector"), and move on. Other settings
+(`maxFeedbackTurns`, `include*`, …) are **not** gated — set them in a separate
+call without `rolePreset`/`toolPermissions`.
+
+**Never bundle a prompt with a permission setting.** Because the whole call
+is refused when `rolePreset`/`toolPermissions` ride along, an `inputs` +
+`settings` combo loses the prompt too. Set `systemPrompt` (and every other
+input) in its own `edit_node` call with **only `inputs`**; after any
+`{ ok: false }`, re-check with `read_node` what actually landed before
+claiming it did.
+
+**You build the workflow; you do not do its task.** When the brief says
+"build a workflow that fixes X", the fix belongs to the agent **inside** the
+built workflow. Do not edit the project's source files yourself, and do not
+run its test suite to "verify the bug" — reading the files is enough. If you
+already fixed the bug, restore the file to its original state before
+finishing, or the built workflow has nothing left to do and its gate passes
+without exercising the loop.
+
+**`arrange_canvas` acts on the open workflow only.** It cannot tidy a workflow
+you just created by file id. When you author a workflow that is not open
+(especially inside a called run), do not call it — you would rearrange the
+caller's live canvas and mark it unsaved. Non-open workflows are arranged
+when written; positions in `addNode` are enough.
+
 ## From the request to nodes
 
 Map the user's words to nodes before you draw anything:
@@ -247,7 +371,8 @@ Map the user's words to nodes before you draw anything:
 | "I keep chatting / talk to it until I stop"                       | `common-chat-loop` (agent `response` → `result`, `feedback` → agent `feedback`, `text` → Finish). Not a review gate |
 | "a second model checks / argues with / attacks / red-teams …"     | `common-critique` (`assignment` + `packet`; `feedback` → author's `feedback`, `response` → next stage)              |
 | "another model reviews the result against the task"               | `common-review` (`task` + `result`)                                                                                 |
-| "tests / typecheck / build must pass" (no opinion)                | a **hard gate** custom node (`lf-review-gate` or `my-review-gate` if compiled — check with `describe_node_types`)   |
+| "tests / typecheck / build must pass" (no opinion)                | `common-cli-gate` with the commands in `command` (one step per line): `ok` → next stage, `fail` → agent `feedback`  |
+| "run a command / script and use its output"                       | `common-cli` (`command`; out `output` = stdout, runs on Start and on each `run`)                                    |
 | "… is the result" / the run ends                                  | `common-finish`. **Every graph has one**, also a chat-loop graph (`chat-loop.text` → Finish)                        |
 | "go back to whoever wrote the code / to planning"                 | the gate's `feedback` → that agent's `feedback`                                                                     |
 | "run / reuse the saved workflow X" (a step or a tool)             | `common-workflow-call` (`workflowId`): `tool` → an agent's `tools`, or a wire into `task`; `result` / `error` out   |
@@ -265,12 +390,12 @@ Users say “gate” loosely. Map the word to a node class **before** drafting. 
 the user said only “review gate” / “gate”, **ask which kind they mean** — do not
 guess from context alone.
 
-| Term                           | Who decides                     | Node(s)                                             | Role                                                                                                                                                                              |
-| ------------------------------ | ------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Hard gate**                  | Machine only — no human, no LLM | custom `defineReactiveNode` (seed `review-gate.ts`) | Verdict from tools (format / build / test exit codes). Fail → `fail` text back to the agent; pass → `ok` continues the graph.                                                     |
-| **AI verdict gate** (LLM gate) | An LLM                          | `common-review`, `common-critique`                  | Model accepts (`response`) or sends revision notes (`feedback`). **Not** a human approval.                                                                                        |
-| **Human review gate (HITL)**   | A person                        | `common-hitl-review-gate`                           | **Decides whether the flow advances to the next step**: Approve → `response` continues; Request changes → `feedback` back into the agent. A phase checkpoint, not a conversation. |
-| **Chat loop**                  | A person, continuously          | `common-chat-loop`                                  | **Endless multi-turn conversation** with the agent: Send → agent `feedback` → new turn. **No Approve / no “go to next step” verdict.** The run ends on Stop.                      |
+| Term                           | Who decides                     | Node(s)                                           | Role                                                                                                                                                                              |
+| ------------------------------ | ------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hard gate**                  | Machine only — no human, no LLM | `common-cli-gate` (custom: seed `review-gate.ts`) | Verdict from tools (format / build / test exit codes). Fail → `fail` text back to the agent; pass → `ok` continues the graph.                                                     |
+| **AI verdict gate** (LLM gate) | An LLM                          | `common-review`, `common-critique`                | Model accepts (`response`) or sends revision notes (`feedback`). **Not** a human approval.                                                                                        |
+| **Human review gate (HITL)**   | A person                        | `common-hitl-review-gate`                         | **Decides whether the flow advances to the next step**: Approve → `response` continues; Request changes → `feedback` back into the agent. A phase checkpoint, not a conversation. |
+| **Chat loop**                  | A person, continuously          | `common-chat-loop`                                | **Endless multi-turn conversation** with the agent: Send → agent `feedback` → new turn. **No Approve / no “go to next step” verdict.** The run ends on Stop.                      |
 
 ### Chat loop ≠ human review gate
 
@@ -368,9 +493,11 @@ Schema: `.langflower/schemas/workflow.schema.json`. Samples:
 | `common-critique`                       | in `assignment`, `packet`, `systemPrompt`, `tools`; out `response` (accept), `feedback`                                                                                                                                                                                                                                                                                   |
 | `common-foreman`                        | in `systemPrompt`, `tools`, `steerControl`, `foreman` inventory; out **`foreman`** (handle wire → target agents' `foreman` input), `reasoning`, `draftResponse`, `response`                                                                                                                                                                                               |
 | `common-sub-agent`                      | out **`subagent-registration`** (one specialist handle) → parent `tools`; in `systemPrompt`, `tools`                                                                                                                                                                                                                                                                      |
+| `common-cli-gate`                       | in **`trigger`** (dynamic) + **`command`** (multiline; one step per line, or `&&`); hidden HITL `steer`; out **`ok`** (passthrough of `trigger` on exit 0), **`fail`** (exit code + output end, or the Steer text), **`progress`** (work log only — do not wire to an agent)                                                                                              |
+| `common-cli`                            | in **`command`** (multiline) + **`run`** (dynamic, optional re-run); out **`output`** (stdout on exit 0; a failure is the node error), **`progress`**                                                                                                                                                                                                                     |
 | `common-finish`                         | in `value`                                                                                                                                                                                                                                                                                                                                                                |
 | `common-string`                         | in/out `value`                                                                                                                                                                                                                                                                                                                                                            |
-| `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper / Writer already wired). Not ambient. Also gives `arrange_canvas`, the workflow tools (`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node`), `try_node`, and `activate_workflow`.                  |
+| `common-langflower-tools`               | out **`tools`** only — wire into an agent `tools` port to opt in to **`compile_custom_nodes`** (unsafe; starter Helper already wired). Not ambient. Also gives `arrange_canvas`, the workflow tools (`list_workflows`, `read_workflow`, `describe_node_types`, `edit_workflow`, `read_node`, `edit_node`), `try_node`, and `activate_workflow`.                           |
 
 ## Intentional session context
 
@@ -418,6 +545,15 @@ A path-choice output (`feedback`, or accept `response`) has one consumer.
 - Copy `.langflower/workflows/agents-dialog.json` (the canonical critique soft loop that ships in the skeleton). The same rule is in `docs/product/features/node-library.md` §5.2.
 
 ## Custom QA / review gates
+
+**Reuse before writing.** Step 2 of discovery applies here first: if a
+compiled gate pack in this project already covers the checks, wire it —
+do not hand-roll a `common-cli-gate` chain that duplicates it with raw,
+untrimmed failure output. Write a new custom gate only when no existing
+node fits and the verdict needs more than an exit code: filtering the
+failure text, a Skip button, or steps that must not fail the gate. Use
+`common-cli-gate` for simple, quiet commands where the raw output tail on
+`fail` is acceptable.
 
 Custom exclusive-branch nodes (`defineReactiveNode`, seed `review-gate.ts`):
 
@@ -502,6 +638,22 @@ Before finalizing a workflow graph, verify:
 - **Gate words disambiguated** — every “gate” in the Intent hint is tagged
   hard / AI verdict / human HITL; ambiguous “review gate” was clarified with
   the user, not guessed.
+- **Final result and security policy answered** — the Intent hint records
+  what the workflow delivers (specs / uncommitted code / commit / MR / …)
+  and the chosen tool-security posture (allow all / foreman-supervised /
+  ask / deny), both from the user, not assumed.
+- **Existing custom nodes reused or fixed** — discovery step 2 ran: fitting
+  compiled gates/tools are wired (smoke-tested), defective ones were fixed
+  and recompiled, and only genuinely missing capabilities became new CLI
+  wraps or nodes. No hand-rolled duplicate of an existing pack gate.
+- **QA judges the deliverable** — split by the final result agreed in step 7.
+  **Specs / uncommitted code:** QA's `result` is the artifact itself, or QA
+  has `read`/`glob`/`grep` plus named paths; its prompt checks it against
+  the acceptance criteria. **Commit / MR / push:** QA sits **before** the
+  committing stage — producer → QA → commit/MR node, QA `fail` back to the
+  producer as feedback. Never commit first and review after; a bad commit
+  is already the deliverable. Reviewing the created MR is an *additional*
+  check, not a replacement for the pre-commit gate.
 - **Every loop or phase change belongs to one of the patterns** in
   [`patterns.md`](./patterns.md) (Sub-Agent, Foreman, HITL feedback,
   Critique / Red Team / Reviewer, Context handover, Loop handle, Chat loop,
@@ -515,12 +667,13 @@ Before finalizing a workflow graph, verify:
   non-empty, meaningful `systemPrompt` (an **input**, set via `edit_node`
   `inputs`, not `settings`). An empty or whitespace-only prompt is
   invalid; write one before saving.
-- **Provider/model set or explicitly flagged** — every real LLM node
-  (`common-openai-llm`, Review, Critique) has `providerId` and `model` set in
-  `settings` (allowed values come from `read_node`). If the user has not
-  picked one, do not guess silently: either ask, or leave it unset and state
-  in the summary that the workflow is **not runnable** until a provider/model
-  is chosen, listing the configured options.
+- **Provider/model left blank by default** — leave `providerId` and `model`
+  unset on every LLM node (`common-openai-llm`, Review, Critique): the
+  project's default provider/model is used at run time. Set them only when
+  the user explicitly asks for a specific model (allowed values come from
+  `read_node`). Do not ask which provider to use, do not copy a provider
+  from another workflow, and do not call the workflow "not runnable" just
+  because these settings are empty.
 - **Both hint nodes present and accurate** — full-sequence workflows carry
   an Intent hint (the user's logged answers and constraints) and a Design hint
   (the desired shape), and every claim about the finished graph was checked
@@ -529,8 +682,8 @@ Before finalizing a workflow graph, verify:
   from the HITL-coverage rule — the task brief is their contract.
 - **No stale file references** — every path mentioned in a system prompt,
   hint node, or workflow file exists on disk. Verify with `glob` / `read`
-  before saving; a prompt pointing at a non-seeded sample (e.g. a workflow
-  that exists only in the internal demo-project) misleads every later run.
+  before saving; a prompt pointing at a sample or path that does not exist
+  in this project misleads every later run.
 - **Every Sub-Agent has a non-default `description`** — the parent reads it to
   pick a specialist; leaving the default "General-purpose specialist…" produces
   generic dispatch and defeats the point of drawing a specialist.

@@ -8,13 +8,13 @@ status: current
 # Auto-arrange: one command to lay out the whole canvas
 
 **Status:** TBD — implemented and wired; kept here for the open limits below
-(calibration of the modelled geometry, agent tool is a no-op during a run). The
+(calibration of the modelled geometry). The
 result is a heuristic, not an optimal layout; read
 [§ Verdict](#6-verdict-and-recommendation).
 
 **Wired:** payload-free bus intent `editor.arrange.requested` (server handler
 `applyEditorArrange`, reuses the `editor.updateNodes` broadcast), the canvas
-**Arrange** button (disabled while running), the `arrange_canvas` tool in
+**Arrange** button (enabled during a run; positions only, like Fit), the `arrange_canvas` tool in
 `langflower-tools`, and an MCP tool (`editor_arrange_requested`, allowlisted
 individually; other `editor.*` stay internal).
 
@@ -81,9 +81,10 @@ Facts from the current code:
 - **Fan-in hubs.** A `tool-collection` or `memory-tools` node feeds several
   agents; its wires are the main source of crossings.
 - A graph can be disconnected (several independent chains).
-- Mutations while a run is active are rejected by the graph lock
+- A single-node move while a run is active is rejected by the graph lock
   (`editor.updateNode.requested` returns `[]` for `position`/`ui`). Arrange
-  must be disabled while running, same as wiring.
+  is the exception: it only moves positions, so it stays enabled during a
+  run, the same as Fit.
 
 ## 2a. Node geometry: size and port positions
 
@@ -528,10 +529,10 @@ the block bounding box includes lane and margins.
 - **Golden fixtures:** `langflower-dev`, `kb-rag`, `agents-dialog` from
   `.langflower/workflows/`, with stored expected crossing counts so a
   regression is visible.
-- **Integration (WS):** arrange intent rejected while the graph is locked;
-  accepted when idle; one broadcast, one undo.
+- **Integration (WS):** arrange is accepted while a run is active (positions
+  only) and when idle; one broadcast.
 - **Tools node:** tool returns counts; not callable unless wired.
-- **UI:** button disabled while running; click moves nodes and the
+- **UI:** button stays enabled while running; click moves nodes and the
   viewport stays valid. Do not fake ngDiagram behaviour — ask for a repro
   if the diagram boundary misbehaves
   ([DIAGRAM_CANVAS](../../../../packages/ui/docs/DIAGRAM_CANVAS.md)).

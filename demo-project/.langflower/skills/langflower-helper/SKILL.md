@@ -117,7 +117,7 @@ Langflower repository docs (not copied into a user project):
   change. Closed frames are appended. An open streaming frame stays in
   memory until it closes. Finish does not flush. A Run with no tab opens
   a session from the graph on screen. Restart opens the newest session
-  for that workflow. A Run continues the session head. **Continue from…**
+  for that workflow. A Run continues the session head. An idle session that never reached Finish can be continued: the nearest person-gate opens on the last completed output, or Steer opens on the agent that was working. **Continue from…**
   rewinds to a point (truncates the feed to that offset and drops later
   points) and keeps files already staged for that session. **+ New session** is still explicit and copies the saved
   workflow file. The workflow file is the tab to the left of the session

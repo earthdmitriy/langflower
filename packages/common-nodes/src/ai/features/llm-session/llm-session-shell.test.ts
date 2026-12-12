@@ -933,6 +933,39 @@ describe('createLlmSessionCycle$ node state', () => {
 		off.stop();
 	});
 
+	it('runs one more turn from an interrupted resume without a new user message', () => {
+		const stored: readonly ChatCompletionMessage[] = [
+			{ role: 'system', content: 'sys' },
+			{ role: 'user', content: 'task' },
+			{ role: 'assistant', content: 'partial' },
+		];
+		const cycle = openCycle({
+			primeTurn0: true,
+			context: {
+				maxFeedbackTurns: 0,
+				prompt: 'task',
+				toolCtx: { runId: 'run-1' },
+			},
+			prelude: () => [
+				{ role: 'system', content: 'sys' },
+				{ role: 'user', content: 'task' },
+			],
+			beforeStart: (hook) => {
+				expect(
+					hook.restore({
+						history: [...stored],
+						runId: 'run-1',
+						interruptedContinue: { kind: 'resume' },
+					}),
+				).toEqual({ ok: true });
+			},
+		});
+		expect(cycle.seen).toHaveLength(1);
+		expect(cycle.seen[0]?.payload).toBeUndefined();
+		expect(cycle.seen[0]?.history).toEqual(stored);
+		cycle.stop();
+	});
+
 	it('refuses a restore value that is not { history } and restore(null) clears it', () => {
 		const cycle = openCycle({
 			primeTurn0: true,

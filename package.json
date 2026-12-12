@@ -41,6 +41,7 @@
 		"cleanup:install": "bash build/cleanup.sh --install",
 		"install:deps": "bash build/install.sh",
 		"install-local": "node build/install-local.mjs",
+		"make-screenshots": "node demo-project/screenshot-maker/shoot.mjs",
 		"format": "node build/format.mjs",
 		"format:check": "node build/format.mjs --check --all",
 		"lint": "node build/lint.mjs",

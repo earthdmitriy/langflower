@@ -219,7 +219,24 @@ export const planParkedRecovery = (
 		return undefined;
 	}
 
-	const seeds = Object.fromEntries(
+	return {
+		runId: feed.runId,
+		events: feed.events,
+		seeds: silentChatEntrySeeds(workflow, resolveDefinition, feed.events),
+	};
+};
+
+/**
+ * Chat-entry prompts from the restored log, seeded silently so the agents
+ * behind them keep their opening request without a second user bubble.
+ */
+export const silentChatEntrySeeds = (
+	workflow: { readonly graph: WorkflowPersistedGraph },
+	resolveDefinition: ResolveDefinition,
+	events: readonly RuntimeRunnerEvent[],
+): Readonly<Record<string, readonly RuntimeSeedPortValue[]>> => {
+	const frames = inputFrames(events);
+	return Object.fromEntries(
 		workflow.graph.nodes.flatMap((node) => {
 			const input = resolveDefinition(node)?.inputsConfigs.find(
 				(config) =>
@@ -252,6 +269,4 @@ export const planParkedRecovery = (
 				: [];
 		}),
 	);
-
-	return { runId: feed.runId, events: feed.events, seeds };
 };

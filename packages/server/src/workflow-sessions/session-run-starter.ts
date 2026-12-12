@@ -8,6 +8,10 @@ import type { RunnerStartFailedPayload } from '@langflower/shared/types/langflow
 import type { RunProgressAccumulator } from '../checkpoint/run-progress-accumulator.js';
 import type { ServerContext } from '../server-context.js';
 import type { LangflowerSession } from '../session/langflower-session.js';
+import {
+	prepareInterruptedResume,
+	stripInterruptedContinue,
+} from './interrupted-run.js';
 import { planParkedRecovery } from './parked-recovery.js';
 import {
 	ensureSessionForRun,
@@ -226,20 +230,38 @@ export const createSessionRunStarter = (
 				deps.context.resolveDefinition,
 				String(payload.nodeId),
 			);
+			const interrupted =
+				recovery === undefined
+					? prepareInterruptedResume(
+							session,
+							deps.context.resolveDefinition,
+							{
+								nodeId: String(payload.nodeId),
+								portId: String(payload.portId),
+								payload: payload.payload,
+							},
+						)
+					: undefined;
+			const resumed = recovery ?? interrupted;
 			if (recovery !== undefined) {
 				session.runtime.runner.seedEventLog(recovery.events);
 				session.feedMarkerRunId = recovery.runId;
 				session.feedPersistedEvents = recovery.events.length;
 			}
+			if (interrupted !== undefined) {
+				session.runtime.runner.seedEventLog(interrupted.events);
+				session.feedMarkerRunId = interrupted.runId;
+				session.feedPersistedEvents = interrupted.events.length;
+			}
 			const resolvedRunId =
-				recovery?.runId ?? (crypto.randomUUID() as RunId);
+				resumed?.runId ?? (crypto.randomUUID() as RunId);
 			started = await begin({
 				resolvedRunId,
-				...(recovery !== undefined
-					? { clientSeeds: recovery.seeds }
+				...(resumed !== undefined
+					? { clientSeeds: resumed.seeds }
 					: {}),
 				start: (seeds, id, nodeStates) =>
-					recovery !== undefined
+					resumed !== undefined
 						? session.runtime.runner.resume({
 								runId: id,
 								completedNodeIds: [],
@@ -260,6 +282,20 @@ export const createSessionRunStarter = (
 				announce,
 			});
 			if (!started.ok) {
+				if (interrupted !== undefined) {
+					stripInterruptedContinue(session, String(payload.nodeId));
+				}
+				return started;
+			}
+			if (interrupted !== undefined) {
+				stripInterruptedContinue(session, String(payload.nodeId));
+				if (interrupted.deliver !== undefined) {
+					session.runtime.runner.pushIntoInput({
+						nodeId: payload.nodeId,
+						portId: interrupted.deliver.portId,
+						payload: interrupted.deliver.payload,
+					});
+				}
 				return started;
 			}
 		}

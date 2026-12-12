@@ -110,8 +110,10 @@ Tools are **generated** from `langflowerWsConfig` for allowlisted intents
 
 **Exposed outside those namespaces:** `editor.arrange.requested` only
 (`editor_arrange_requested`, no arguments; waits for `editor.updateNodes`).
-It moves nodes (positions only) like the canvas **Arrange** button and returns
-`[]` while a run is active. It is allowlisted in `ACTION_INTENT_ALLOWLIST`
+It moves nodes (positions only) like the canvas **Arrange** button, including
+while a run is active. It returns `[]` when every node is already where
+arrangement would put it. `editor.updateNodes` is an observe event, so `wait_event` can
+name it. It is allowlisted in `ACTION_INTENT_ALLOWLIST`
 (`mcp-exposure-policy.ts`).
 
 **Not exposed:** every other `editor.*` (canvas mutations) — policy deny.

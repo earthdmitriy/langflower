@@ -42,8 +42,10 @@ type SyncAfterWorkflowMutationOptions = {
 };
 
 /**
- * Composer: optional feed reset → clear selection → current snapshot →
- * workflow session snapshots → optional catalog sync. Sibling steps —
+ * Composer: optional runner-log reset → clear selection → current snapshot →
+ * workflow session snapshots → execution feed (when reset) → optional catalog
+ * sync. The feed follows the workflow snapshot so a catalog switch does not
+ * drop the session log. Sibling steps —
  * handlers do not nest these.
  */
 const syncAfterWorkflowMutation = async (
@@ -53,15 +55,11 @@ const syncAfterWorkflowMutation = async (
 	client: LangflowerClient,
 	options: SyncAfterWorkflowMutationOptions,
 ): Promise<void> => {
-	// 1. Document switch: empty feed before the new catalog so the UI never
-	// paints the previous run under the next workflow's nodes.
+	// 1. Drop the runner log. The session feed is emitted after the workflow
+	// snapshot: a catalog switch clears a feed that arrived earlier, so the
+	// bound log has to follow the document it belongs to.
 	if (options.resetFeed === true) {
 		resetSessionExecutionFeed(session);
-		bridgeEmit(
-			bridge,
-			'executionFeed.snapshot',
-			session.buildExecutionFeed(),
-		);
 	}
 
 	// 2. Clear selection (and notify tabs if it was set)
@@ -90,6 +88,14 @@ const syncAfterWorkflowMutation = async (
 		'workflowSession.current.snapshot',
 		sessionSnapshots.current,
 	);
+
+	if (options.resetFeed === true) {
+		bridgeEmit(
+			bridge,
+			'executionFeed.snapshot',
+			session.buildExecutionFeed(),
+		);
+	}
 
 	// 5. Catalog sync
 	if (options.catalog.kind === 'broadcast') {

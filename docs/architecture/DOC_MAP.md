@@ -32,6 +32,8 @@
 | `packages/common-nodes/src/langflower-tools/**`                          | `docs/adr/048-langflower-tools-is-the-highest-privilege.md`                        |
 | `packages/langflower-mcp/**`                                             | `docs/reference/LANGFLOWER_MCP.md`                                                 |
 | `packages/langflower-mcp/src/handle-tool-call.ts`                        | `docs/bugs/BUG-2026-12-06-start-request-refused-silently.md`                       |
+| `packages/langflower-mcp/src/handle-tool-call.ts`                        | `docs/bugs/BUG-2026-12-12-arrange-wait-rejected.md`                                |
+| `packages/langflower-mcp/src/mcp-exposure-policy.ts`                     | `docs/bugs/BUG-2026-12-12-arrange-wait-rejected.md`                                |
 | `packages/node-sdk/**`                                                   | `docs/guides/how-to-write-reactive-nodes.md`                                       |
 | `packages/node-sdk/src/**`                                               | `docs/architecture/EXTENSION_POINT.md`                                             |
 | `packages/node-sdk/src/node-factory/define-llm-node/foreman.ts`          | `docs/reference/FOREMAN.md`                                                        |

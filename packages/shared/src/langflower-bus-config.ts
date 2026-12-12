@@ -143,9 +143,10 @@ const editorConfig = {
 		 *
 		 * Server computes positions from the persisted graph and node
 		 * definitions (sizes and port anchors are modelled, never measured),
-		 * changes only `ui.position.x/y`, and marks the document dirty. Returns
-		 * `[]` while the graph is locked or when every node is already where the
-		 * arrangement would put it (a second click).
+		 * changes only `ui.position.x/y`, and marks the document dirty. It also
+		 * runs while a workflow is running, because positions are not topology.
+		 * Returns `[]` when every node is already where the arrangement would
+		 * put it (a second click).
 		 * Never resizes nodes.
 		 *
 		 * Emits `editor.updateNodes` with the moved nodes or `[]` (broadcast).

@@ -1,9 +1,9 @@
 {
 	"$schema": "./schemas/langflower-config.schema.json",
 	"dividerPositions": {
-		"leftWidth": 257.8666687011719,
-		"rightWidth": 556.60009765625,
-		"composerHeight": 120
+		"leftWidth": 257,
+		"rightWidth": 566,
+		"composerHeight": 294.333251953125
 	},
 	"provider": {
 		"lmstudio": {
@@ -40,6 +40,6 @@
 			}
 		}
 	},
-	"currentWorkflowId": "checks",
-	"paletteVisible": true
+	"currentWorkflowId": "langflower-dev",
+	"paletteVisible": false
 }

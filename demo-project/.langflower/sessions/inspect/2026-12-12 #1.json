@@ -1,0 +1,73 @@
+{
+	"schemaVersion": 1,
+	"sessionId": "53cfd15b-c8ed-4d67-a9e3-008290f504a2",
+	"workflowId": "inspect",
+	"label": "2026-12-12 #1",
+	"localDay": "2026-12-12",
+	"ordinal": 1,
+	"createdAt": "2026-12-12T14:44:03.523Z",
+	"updatedAt": "2026-12-12T14:44:03.523Z",
+	"workflowSnapshot": {
+		"workflowId": "inspect",
+		"metadata": {
+			"name": "Inspect",
+			"description": "Chat loop with an onboarding agent (skill langflower-helper) plus a Writer Sub-Agent (workflow-writer + node-writer). After bootstrap — product capabilities, workflows, editor chrome, and custom nodes.",
+			"createdAt": "2026-09-28T19:57:08.429Z",
+			"updatedAt": "2026-09-28T20:21:22.374Z"
+		},
+		"graph": {
+			"viewport": {
+				"x": 232.53326416015625,
+				"y": -106.66661071777344,
+				"scale": 0.85
+			},
+			"nodes": [
+				{
+					"id": "compile",
+					"type": "common-langflower-tools",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": -140,
+							"y": 400
+						},
+						"label": "Langflower Tools"
+					}
+				},
+				{
+					"id": "7466153e-28ec-4d1b-8857-9a399dae9677",
+					"type": "common-preview",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": 166,
+							"y": 400,
+							"width": 320,
+							"height": 280
+						}
+					}
+				}
+			],
+			"edges": [
+				{
+					"edgeId": "63139c9c-c4c0-4ab6-8c38-383f5074d35a",
+					"fromNodeId": "compile",
+					"fromPort": [
+						"tools",
+						0
+					],
+					"toNodeId": "7466153e-28ec-4d1b-8857-9a399dae9677",
+					"toPort": [
+						"input",
+						0
+					]
+				}
+			]
+		}
+	},
+	"nodeStates": {},
+	"headOffset": null,
+	"points": []
+}

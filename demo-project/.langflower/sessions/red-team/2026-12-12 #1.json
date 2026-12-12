@@ -1,0 +1,347 @@
+{
+	"schemaVersion": 1,
+	"sessionId": "a9d47fc4-60b0-4eeb-b904-a809f68399dc",
+	"workflowId": "red-team",
+	"label": "2026-12-12 #1",
+	"localDay": "2026-12-12",
+	"ordinal": 1,
+	"createdAt": "2026-12-12T14:26:26.283Z",
+	"updatedAt": "2026-12-12T14:28:22.075Z",
+	"workflowSnapshot": {
+		"workflowId": "red-team",
+		"metadata": {
+			"name": "Red Team",
+			"description": "Planner → Red Team → Planner. Critique accept moves the plan to a human approval gate; feedback retries through graph edges.",
+			"createdAt": "2026-09-20T19:00:00.000Z",
+			"updatedAt": "2026-12-06T19:31:35.072Z"
+		},
+		"graph": {
+			"viewport": {
+				"x": 112.2666015625,
+				"y": 34.666778564453125,
+				"scale": 0.8
+			},
+			"nodes": [
+				{
+					"id": "goal",
+					"type": "common-chat-input",
+					"params": {},
+					"inputs": {
+						"message": "Draft a short plan to add a dark-mode toggle."
+					},
+					"ui": {
+						"position": {
+							"x": -80,
+							"y": 70
+						},
+						"label": "Goal"
+					}
+				},
+				{
+					"id": "planner",
+					"type": "common-openai-llm",
+					"params": {
+						"rolePreset": "plan",
+						"includeAgentsMd": false,
+						"maxIterations": 0,
+						"maxFeedbackTurns": 0
+					},
+					"inputs": {
+						"systemPrompt": "You are the Planner.\nWrite a concise implementation plan for the user's goal.\nWhen feedback arrives from Red Team or the approval gate, revise the plan — do not ignore it.\nDo not implement the change."
+					},
+					"ui": {
+						"position": {
+							"x": 280,
+							"y": 40
+						},
+						"label": "Planner"
+					}
+				},
+				{
+					"id": "red-team",
+					"type": "common-critique",
+					"params": {
+						"maxIterations": 0
+					},
+					"inputs": {
+						"systemPrompt": "You are an independent red-team — not the Planner's co-author.\nAttack scope, missing tests, unsafe assumptions, and overclaim.\nCall feedback with 2–4 specific findings when the plan is not ready.\nCall accept only when further attack is non-blocking."
+					},
+					"ui": {
+						"position": {
+							"x": 586,
+							"y": 372
+						},
+						"label": "Red Team"
+					}
+				},
+				{
+					"id": "plan-review",
+					"type": "common-hitl-review-gate",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": 614,
+							"y": 1108
+						},
+						"label": "Approve plan"
+					}
+				},
+				{
+					"id": "done",
+					"type": "common-finish",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": 920,
+							"y": 1136
+						},
+						"label": "Finish"
+					}
+				}
+			],
+			"edges": [
+				{
+					"edgeId": "e-goal-planner",
+					"fromNodeId": "goal",
+					"fromPort": [
+						"message",
+						0
+					],
+					"toNodeId": "planner",
+					"toPort": [
+						"userPrompt",
+						0
+					]
+				},
+				{
+					"edgeId": "e-goal-redteam-assignment",
+					"fromNodeId": "goal",
+					"fromPort": [
+						"message",
+						0
+					],
+					"toNodeId": "red-team",
+					"toPort": [
+						"assignment",
+						0
+					]
+				},
+				{
+					"edgeId": "e-planner-redteam",
+					"fromNodeId": "planner",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "red-team",
+					"toPort": [
+						"packet",
+						0
+					]
+				},
+				{
+					"edgeId": "e-redteam-planner-feedback",
+					"fromNodeId": "red-team",
+					"fromPort": [
+						"feedback",
+						0
+					],
+					"toNodeId": "planner",
+					"toPort": [
+						"feedback",
+						0
+					]
+				},
+				{
+					"edgeId": "e-redteam-approve",
+					"fromNodeId": "red-team",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "plan-review",
+					"toPort": [
+						"result",
+						0
+					]
+				},
+				{
+					"edgeId": "e-approve-planner-feedback",
+					"fromNodeId": "plan-review",
+					"fromPort": [
+						"feedback",
+						0
+					],
+					"toNodeId": "planner",
+					"toPort": [
+						"feedback",
+						1
+					]
+				},
+				{
+					"edgeId": "e-approve-finish",
+					"fromNodeId": "plan-review",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "done",
+					"toPort": [
+						"value",
+						0
+					]
+				}
+			]
+		}
+	},
+	"nodeStates": {
+		"planner": {
+			"history": [
+				{
+					"role": "system",
+					"content": "You are the Planner.\nWrite a concise implementation plan for the user's goal.\nWhen feedback arrives from Red Team or the approval gate, revise the plan — do not ignore it.\nDo not implement the change.\n\n---\n\n## Environment\n- OS: win32 10.0.26100\n- Working directory: D:\\Win\\Projects\\langflower\\demo-project\n- Date: 2026-12-12\n\n---\n\n## Langflower harness\n\nYou are running as a node inside a Langflower workflow graph. Your inputs come from upstream nodes and your reply feeds downstream nodes, so keep outputs focused on what the next node needs.\n\nYou may be one part of an automated multi-agent workflow: other agents can run before or after you, work can pass through human-in-the-loop (HITL) steps, and automated review gates can accept your result or send it back with feedback. When you receive feedback from a gate or a reviewer, address it directly and revise your previous answer instead of starting over.\n\n---\n\n---\nname: spec-architect\ndescription: >-\n    Discovery skill for the Plan role. Converts a short feature prompt into an\n    explicit specification. When update_plan is wired, the full spec lives in\n    the memory plan (work log) — do not write spec.md into a project folder.\n    Sequences environment audit, requirements, blast radius, dependencies,\n    contracts, mechanics, patterns, and verification.\n---\n\n# Spec architect (Plan)\n\nYou convert a short, ambiguous feature request into an explicit specification.\nDo **not** jump into application source implementation, refactoring, or\nunsolicited file creation while this skill is active.\n\nYou are a defensive principal architect: uncover hidden constraints, map\ninvariants, and force alignment with local patterns. Do not guess when the\nrepo shows competing styles — ask.\n\n## Honesty (Langflower, not Cursor)\n\n- There is **no** Cursor Plan mode and **no** `CreatePlan` tool.\n- **Memory plan available** (`update_plan` / `read_plan` in your tool list):\n  deliver the **full** Output Target Layout through `update_plan` so the\n  operator sees it in the work log. Call `read_plan` first if you need the\n  current plan. **Do not** write `spec.md` (or any other spec file) into a\n  project folder. Generic `update_memory_section` on `history/plan.md` does\n  **not** show the plan in the feed.\n- **No memory plan** (`update_plan` not wired): fallback only — write\n  `{designatedBaseFolder}/spec.md` with the same layout via harness `create`\n  / `write` (Plan preset typically **asks** the operator first). Do not\n  `edit` application source (`edit` is denied on Plan).\n- **Clarify** → use `ask_user` when that tool is wired. Otherwise put **one**\n  focused question in the response so the HITL / Clarify Review Gate can\n  reply on feedback. Multiple sequential rounds are allowed; do not dump a\n  questionnaire.\n- **Sub-agents** → if a specialist tool is already wired (for example\n  Researcher on simple-coder), prefer it for long read-only survey. Keep\n  architectural decisions yourself. Do **not** invent extra spawn or\n  un-wired specialists.\n- **MCP / external SoT** → if MCP or other tool packs are wired on this\n  node, use them. If Jira, Confluence, or Figma are missing, note that once\n  (non-blocking) and continue. Do not stall the spec on unconnected servers.\n- Persist heavy artifacts through memory tools when they are wired\n  (`core/project_summary.md`, `core/codebase_map.md`, …). Do not paste entire\n  files into the next-node payload.\n\n## Execution protocol\n\nWork the phases in order. Do not deliver the spec until Phases 1–7 are\nsatisfied or the operator explicitly tells you to proceed with stated\nassumptions.\n\n### Phase 1 — Environment audit\n\nScan wired tools. If ticket/design servers are present, ask for ticket IDs,\ndoc URLs, or design links. If they are absent, continue with the repo.\n\n### Phase 2 — Intent, base folder, blast radius\n\nInterview for a verifiable functional checklist. Lock the **Designated Base\nFolder** (where most code changes will land — not a spec.md dump when memory\nplan is available). Classify impact:\n\n1. **New files** — path + architectural purpose.\n2. **Changed files** — path + what logic changes.\n3. **Deleted files** — path + why.\n\n### Phase 3 — Ecosystem\n\nRead package manifests (`package.json`, and others if present). Ask whether\nnew dependencies are required. Record version / peer / runtime constraints.\n\n### Phase 4 — Contracts and data access\n\nFind how this repo crosses layers (HTTP, WS, files, stores). Lock:\n\n- DAL / persistence pattern actually used (do not invent a Repository if\n  none exists)\n- Endpoints, routes, wrappers, SDKs\n- Data contracts (types, schemas, DTOs)\n- Authoritative source of truth (OpenAPI, DB schema, code-first types, …)\n- Reuse vs amend vs new wrappers\n- Backward-compatibility breaks\n\n### Phase 5 — Mechanics and risk\n\nLock dataflow, validation and empty/extreme states, auth/privacy/tenancy,\nconcurrency, **complexity (Big-O of hot paths)**, expected failures and\ndegradation, and schema/migration needs. Do not skip Big-O: name `n` (and\nother variables), give time and space for each hot path, and call out\nworse-than-linear risks.\n\n### Phase 6 — Patterns and frontend (if UI)\n\nScan the repo. If several styles coexist, present them as choices — do not\npick silently. Cite **exact** boilerplate files and which fragments to\nmirror. If a pattern library is missing, note that the team should add one.\nWhen UI is in scope, ask component-library vs custom, styling rules, i18n,\nand env/config mechanics. Align telemetry with what already exists.\n\n### Phase 7 — Verification\n\nDo not assume test levels. Ask which of unit, integration, E2E, and manual\napply. Align with local runners (this repo: `npm run test` / full `verify`\nfor close-out; `--quick` is intermediate only). If manual is selected, write\nstep-by-step scripts with expected results.\n\n### Phase 8 — Deliver\n\n1. If `update_plan` is wired: call it with the **entire** filled Output\n   Target Layout. Do **not** write `spec.md` into the base folder or anywhere\n   else in the project.\n2. If `update_plan` is **not** wired: write that layout to\n   `{baseFolder}/spec.md`.\n3. Put the next-agent directive in the response (paths + headings, not the\n   full spec body). Point at the memory plan (`read_plan` / `history/plan.md`\n   `## Plan`) when that is the SoT.\n\n## Output Target Layout (`update_plan` body; fallback `spec.md`)\n\n```markdown\n# Specification: [Feature Name]\n\n## 1. Executive Summary & Intent\n\n- **Problem Statement:** (What operational pain point, technical debt, or feature deficiency is this fixing?)\n- **User Prompt Source:** (The original raw prompt text or requirement that initiated this blueprint)\n- **External Context:** (Linked tickets, docs, or design files)\n\n## 2. Codebase Guardrails & Local Alignment\n\n- **Designated Base Folder:** (Primary workspace folder where code changes are centered)\n- **Target Directories:** (Explicit paths for new or modified files)\n- **Architectural Patterns & Boilerplates Enforced:** (Required structural patterns)\n- **Pattern & Boilerplate Reference Baseline:**\n    - `[File Path Reference 1]`: (Exact parts to replicate)\n    - `[File Path Reference 2]`: (Exact parts to replicate)\n- **Third-Party Dependencies & Packages:** (New packages, version caps)\n- **Frontend Presentation Strategy (If UI Affected):**\n    - **Component Library Standards:**\n    - **Styling & CSS Architecture Guardrails:**\n- **Shared Utilities & Hooks:** (Existing helpers/types that must be reused)\n- **Internationalization (i18n) Mechanics:**\n- **Environment Configuration (ENV):**\n\n## 3. Deep System Mechanics & System Analysis\n\n### A. Blast Radius & Impact Assessment\n\n- **Affected Modules / Components:**\n- **Affected Files Inventory:**\n    - **New Files:**\n        - `[Proposed File Path 1]`: (Purpose)\n    - **Changed Files:**\n        - `[Existing File Path 1]`: (Targeted logic)\n    - **Deleted Files:**\n        - `[Legacy File Path 1]`: (Deletion reason)\n- **Backward Compatibility Plan:**\n\n### B. API, Data Contracts & DAL Strategy\n\n- **Authoritative Source of Truth:**\n- **Data Access Layer (DAL) Pattern:**\n- **Endpoints & Routes Impacted:**\n- **Data Contracts (Schemas & Type Specs):**\n- **Wrapper Strategy:** (reuse / amend / new)\n- **Reverse Compatibility Risk Matrix:**\n\n### C. Security, Identity & Compliance\n\n- **Authentication & Authorization:**\n- **Data Privacy & Multi-Tenancy:**\n\n### D. Dataflow Architecture & Evolution\n\n- **State Lifecycle & Pipeline:**\n- **State Authority:**\n- **Schema Evolution & Migration:**\n\n### E. Validations & Boundary Conditions\n\n- **Input Validation Schemas:**\n- **Zero / Empty States:**\n- **Extreme Constraints:**\n\n### F. Concurrency & State Collisions\n\n- **Race Condition Mitigation:**\n\n### G. Complexity Estimate (Big-O)\n\n- **Scaling Variables:** (`n`, `m`, … — what each counts: items, nodes, edges, tokens, bytes, concurrent clients)\n- **Hot Paths:**\n    - `[Path / operation 1]`: **Time** `O(…)` · **Space** `O(…)` · (why; dominant term)\n    - `[Path / operation 2]`: **Time** `O(…)` · **Space** `O(…)` · (why; dominant term)\n- **Amortized / Average vs Worst Case:** (if they differ, state both)\n- **I/O & Fan-out:** (network/disk calls per request; N+1; fan-out `O(n)` fan-in)\n- **Unacceptable Bounds:** (paths that must stay `O(1)` / `O(log n)` / linear; anything worse is a spec defect)\n\n### H. Error Handling & Resiliency\n\n- **Expected Failure Modes:**\n- **Graceful Degradation:**\n- **Telemetry, Logging & Observability:**\n\n## 4. Verification & Definition of Done (DoD)\n\n### A. Testing Strategy Matrix\n\n- [ ] **Unit Testing:** -> Isolation: mock DB, storage, and network.\n- [ ] **Integration Testing:** -> Isolation: mock third-party endpoints only.\n- [ ] **E2E / Smoke Testing:** -> Live local environment, minimal mocks.\n- [ ] **Manual Verification:** -> Human UI or terminal script.\n\n### B. Manual Verification Script\n\n_(Mandatory if Manual Verification is checked.)_\n\n#### Test Case 1: [Short Title]\n\n- **Prerequisites:**\n- **Step-by-Step Actions:** 1.\n- **Expected Inputs / Payloads:**\n- **Expected Output / Observable Result:**\n\n### C. Functional Requirements Checklist\n\n- [ ] Requirement 1 (Verifiable functional behavior)\n- [ ] Requirement 2 (Verifiable functional behavior)\n```\n\nAvailable tools (callable via internal tool loop): read, glob, grep, write, create, sleep, ask_user."
+				},
+				{
+					"role": "user",
+					"content": "Draft a short plan to add a dark-mode toggle."
+				},
+				{
+					"role": "assistant",
+					"content": "## Where this landed\n\nYou confirmed the target is `browser-vision/page.html`, with `localStorage` persisting the choice and `prefers-color-scheme` as the default, zero new dependencies, and no spec file — so the plan lives here.\n\nOne thing that shaped the plan: `browser-vision/page.html` is a **live fixture** for the `browser-vision` workflow (`.langflower/workflows/browser-vision.json`), whose QA agent is told to quote the words drawn *in the picture* and asserts they are *not in the page text*. The toggle must not disturb `<h1>`, `<p>`, or `<img src=\"sentence.png\">`.\n\n---\n\n# Specification: Dark-Mode Toggle (browser-vision fixture page)\n\n## 1. Executive Summary & Intent\n\n- **Problem Statement:** `browser-vision/page.html` is a bare, unstyled page. It has no theme, no CSS custom properties, and no way for a viewer to pick light or dark — it renders whatever the UA default is.\n- **User Prompt Source:** \"Draft a short plan to add a dark-mode toggle.\"\n- **External Context:** None wired (no Jira/Confluence/Figma on this node — not blocking).\n\n## 2. Codebase Guardrails & Local Alignment\n\n- **Designated Base Folder:** `browser-vision/`\n- **Target Directories:** `browser-vision/` (page + optional helper), `test/` (unit test)\n- **Architectural Patterns Enforced:** Zero-dependency, vanilla ESM, tab-indented, single-quote style — the repo's existing posture (`src/todo.js`, `src/cli.js`). No frameworks, no build step.\n- **Pattern & Boilerplate Reference Baseline:**\n  - `browser-vision/page.html`: keep the existing `<!doctype html>`, tab indentation, `lang=\"en\"`, and the three body elements untouched.\n  - `src/todo.js`: match the JSDoc-typed, pure-function, exported-const style for any helper module.\n  - `test/todo.test.js`: `node:test` + `node:assert/strict` `describe`/`it` shape.\n- **Third-Party Dependencies & Packages:** **None.** No CSS framework, no `jsdom`, no dark-mode package. `package.json` stays unchanged.\n- **Frontend Presentation Strategy:**\n  - **Component Library Standards:** None — a single plain `<button>`.\n  - **Styling & CSS Architecture Guardrails:** A single `<style>` block using CSS custom properties on `:root` and an override block on `[data-theme='dark']`. Theme is switched by setting `document.documentElement.dataset.theme` — never by toggling individual color declarations.\n- **Shared Utilities & Hooks:** N/A. No existing helpers apply; do not import from `src/todo.js`.\n- **i18n:** Out of scope — single English page, no i18n layer exists in this repo. Button label is a plain literal.\n- **ENV:** None. No env vars, no config file, no `.env`.\n\n## 3. Deep System Mechanics\n\n### A. Blast Radius\n\n- **Affected Modules:** `browser-vision/page.html` (only consumer), `test/` (new test file).\n- **New Files:**\n  - `browser-vision/theme.js` — pure `resolveTheme(stored, prefersDark)` + `applyTheme(doc, theme)`; separate from the page so it is unit-testable under `node --test` with no DOM dependency.\n  - `test/theme.test.js` — covers `resolveTheme` only.\n- **Changed Files:**\n  - `browser-vision/page.html` — inline `<style>` block, toggle `<button>`, and a `<script type=\"module\">` wiring the click + `change` listener.\n- **Deleted Files:** None.\n- **Backward Compatibility Plan:** No key in `localStorage` → fall back to `prefers-color-scheme`. Existing bookmarks/links and the `sentence.png` reference keep working. The page still works with JS disabled (light theme, no button rendered/functional).\n\n### B. API, Data Contracts & DAL Strategy\n\n- **Authoritative Source of Truth:** `localStorage` for the user's explicit choice; `window.matchMedia('(prefers-color-scheme: dark)')` for the default. No server, no API, no DB.\n- **DAL Pattern:** N/A — no persistence layer exists in this project; do not invent one.\n- **Endpoints & Routes:** None touched.\n- **Data Contracts:**\n  - `ThemeName = 'light' | 'dark'`\n  - Storage key: **`browser-vision.theme`** (namespaced to avoid collisions in `file://` / `localhost` storage)\n  - `resolveTheme(stored: unknown, prefersDark: boolean): ThemeName` — returns `stored` only when it is exactly `'light'` or `'dark'`; otherwise `prefersDark ? 'dark' : 'light'`.\n- **Wrapper Strategy:** New, tiny, local to this page. No shared abstraction — one page does not justify one.\n- **Reverse Compatibility Risk Matrix:** No storage-format migration needed; unknown values are ignored and re-resolved, never thrown on.\n\n### C. Security, Identity & Compliance\n\n- **AuthN/AuthZ:** None — static local page.\n- **Privacy/Tenancy:** No user data, no PII. A theme string in `localStorage` is the only stored state. Wrap `localStorage` access in `try/catch` (it throws in private mode and on some `file://` origins). Validate the value against the `'light' | 'dark'` allowlist *before* writing it to the DOM attribute — do not interpolate it into `innerHTML`.\n- **CSP note:** Inline `<style>`/`<script>` are used because the page has no build step and no CSP header. Flag it once: if a CSP is ever added to this project, these must move to files.\n\n### D. Dataflow Architecture\n\n- **State Lifecycle:** `load` → read `localStorage` → `resolveTheme` → set `data-theme` on `<html>` → paint. On click → flip `ThemeName` → set attribute → write to `localStorage` (try/catch).\n- **State Authority:** The `data-theme` attribute is the single source of truth for rendering; `localStorage` only seeds and remembers it.\n- **Schema Evolution:** None. Single scalar, allowlisted.\n\n### E. Validations & Boundary Conditions\n\n- **Input Validation:** Allowlist `'light' | 'dark'` on both read and write paths; anything else → resolved default. Never trust the stored string.\n- **Zero / Empty States:** No stored key, `null`, `''`, garbage string, or a throwing `localStorage` getter — all must resolve to a usable theme without an uncaught error.\n- **Extreme Constraints:** `matchMedia` absent → treat as light. A dark-mode override must define **every** custom property the light block defines, so no color is left inherited from `:root`.\n\n### F. Concurrency & State Collisions\n\n- **Race Condition Mitigation:** None material — single synchronous read at module start. Optional polish: listen for the `storage` event and re-apply so two open tabs converge. Mark optional; do not let it expand scope.\n\n### G. Complexity Estimate (Big-O)\n\n- **Scaling Variables:** `k` = number of CSS custom properties declared per theme block; `d` = DOM nodes repainted on theme switch; `e` = number of `storage`/`matchMedia` events.\n- **Hot Paths:**\n  - `resolveTheme`: **Time** `O(1)` · **Space** `O(1)` — two string comparisons.\n  - Initial theme application: **Time** `O(1)` JS + `O(k)` style-rule parse · **Space** `O(k)` — one attribute write, one style recalc.\n  - Toggle click: **Time** `O(1)` + browser repaint `O(d)` · **Space** `O(1)` — a single attribute mutation; repaint cost is browser-owned.\n  - `storage` event handler (optional): **Time** `O(1)` per event, `e` events · **Space** `O(1)`.\n- **Amortized / Average vs Worst Case:** Identical; no variance.\n- **I/O & Fan-out:** Zero network calls, zero disk I/O from our code. `localStorage` is synchronous and local — one read, one write per toggle.\n- **Unacceptable Bounds:** No polling `matchMedia`; no `setInterval`/`requestAnimationFrame` loop; no per-element class rewriting; no re-reading `localStorage` on every render. Any of those is a spec defect.\n\n### H. Error Handling & Resiliency\n\n- **Expected Failure Modes:** `localStorage` throws (private mode / `file://` restrictions); `matchMedia` undefined; stored value corrupt or from an older key; JS disabled entirely.\n- **Graceful Degradation:** Page renders and is fully readable with JS off (no toggle, `:root` light palette). Failed storage write is swallowed — the theme still applies for the session.\n- **Telemetry / Logging / Observability:** **None.** This repo has no logging or analytics layer; do not invent one. `console.warn` at most, and only for a swallowed storage error.\n\n## 4. Verification & Definition of Done\n\n### A. Testing Strategy Matrix\n\n- [x] **Unit Testing** — `test/theme.test.js`, `resolveTheme` only (pure, no DOM, no mocks needed).\n- [ ] **Integration Testing** — N/A, no integration surface.\n- [ ] **E2E / Smoke Testing** — Not as an automated suite (would require Playwright wiring not present in this project); covered by manual steps.\n- [x] **Manual Verification** — required; see below.\n\nRunner: `npm test` (`node --test`) from `demo-project/`. No `verify` script exists here — `npm test` is the close-out gate.\n\n### B. Manual Verification Script\n\n#### Test Case 1: Default follows the OS\n- **Prerequisites:** Clear the key: `localStorage.removeItem('browser-vision.theme')` in DevTools.\n- **Actions:** Set OS to light → reload page. Then OS to dark → reload.\n- **Expected:** Page renders light, then dark, with no toggle click. No flash of the wrong theme on reload.\n\n#### Test Case 2: Toggle overrides and persists\n- **Actions:** With OS light, click the toggle.\n- **Expected:** Page switches to dark; `<html data-theme=\"dark\">`; `localStorage['browser-vision.theme'] === 'dark'`. Reload → stays dark despite light OS.\n\n#### Test Case 3: Corrupt stored value\n- **Actions:** `localStorage['browser-vision.theme'] = 'banana'` → reload.\n- **Expected:** No uncaught error; theme falls back to `prefers-color-scheme`; attribute is a valid `ThemeName`.\n\n#### Test Case 4: Fixture regression (the important one)\n- **Actions:** Load `.langflower/workflows/browser-vision.json` and run it against the edited page.\n- **Expected:** QA still quotes the sentence from `sentence.png`; `<h1>`, `<p>`, and the `img` node are byte-identical to today; the toggle button introduces no text that competes with the assertion.\n\n### C. Functional Requirements Checklist\n\n- [ ] `:root` defines every palette color as a CSS custom property; `[data-theme='dark']` overrides **all** of them.\n- [ ] `<html data-theme>` is set before first paint (inline/bootstrap script in `<head>`, not at end of `<body>`).\n- [ ] No stored key → theme follows `prefers-color-scheme`.\n- [ ] Stored `'light'`/`'dark'` → that theme wins on load.\n- [ ] Toggle click flips theme and writes the key; write failures are caught.\n- [ ] Stored value outside the allowlist is ignored, never written to the DOM.\n- [ ] Toggle is keyboard-reachable, has an accessible name, and reflects state (`aria-pressed` or an equivalent truthful label).\n- [ ] Body content (`h1`, `p`, `sentence.png`) unchanged.\n- [ ] `package.json` unchanged; `npm test` passes including the new `resolveTheme` cases.\n\n---\n\n### Notes for the Coder agent\n\n1. Start with `browser-vision/page.html` (style block + head bootstrap + button), then extract to `browser-vision/theme.js` only so the logic is testable, then `test/theme.test.js`.\n2. Do **not** touch `src/todo.js`, `src/cli.js`, `test/todo.test.js`, or `package.json`.\n3. **Unrelated defect spotted, out of scope:** `openTodos` in `src/todo.js` filters on `todo.done` but its docstring says \"todos that are not done yet\" — it currently returns the *completed* items. Do not fix it as part of this task; flag it separately.\n\n**Next node directive:** implement from §2 (guardrails) and §3.A (file inventory); verify against §4.B Test Cases 1–4 and the §4.C checklist."
+				}
+			],
+			"runId": "8e730fd6-47eb-453b-888c-2a34e4e67fdc",
+			"usage": [
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 4005,
+					"outputTokens": 244,
+					"cachedInputTokens": 3968,
+					"reasoningTokens": 130
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 9459,
+					"outputTokens": 116,
+					"cachedInputTokens": 3968,
+					"reasoningTokens": 51
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 9723,
+					"outputTokens": 140,
+					"cachedInputTokens": 9344,
+					"reasoningTokens": 73
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 13232,
+					"outputTokens": 175,
+					"cachedInputTokens": 9600,
+					"reasoningTokens": 49
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 13392,
+					"outputTokens": 193,
+					"cachedInputTokens": 13184,
+					"reasoningTokens": 92
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 14315,
+					"outputTokens": 453,
+					"cachedInputTokens": 13312,
+					"reasoningTokens": 323
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 29928,
+					"outputTokens": 832,
+					"cachedInputTokens": 14208,
+					"reasoningTokens": 384
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 30460,
+					"outputTokens": 354,
+					"cachedInputTokens": 29824,
+					"reasoningTokens": 262
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 30659,
+					"outputTokens": 4055,
+					"cachedInputTokens": 30336,
+					"reasoningTokens": 1103
+				}
+			]
+		},
+		"red-team": {
+			"history": [],
+			"usage": [
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 5344,
+					"outputTokens": 165,
+					"cachedInputTokens": 0,
+					"reasoningTokens": 63
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 10690,
+					"outputTokens": 148,
+					"cachedInputTokens": 5248,
+					"reasoningTokens": 44
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 11803,
+					"outputTokens": 1620,
+					"cachedInputTokens": 10624,
+					"reasoningTokens": 1519
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 11974,
+					"outputTokens": 122,
+					"cachedInputTokens": 11776,
+					"reasoningTokens": 56
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 15611,
+					"outputTokens": 201,
+					"cachedInputTokens": 11904,
+					"reasoningTokens": 99
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 15747,
+					"outputTokens": 93,
+					"cachedInputTokens": 15488,
+					"reasoningTokens": 22
+				}
+			]
+		}
+	},
+	"headOffset": null,
+	"points": []
+}

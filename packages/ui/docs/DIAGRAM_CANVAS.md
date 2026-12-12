@@ -249,13 +249,12 @@ the first `initializeModel` result so live auto-routing stays. Viewport
 hydrate uses the first seed graph only.
 
 **Arrange.** The bottom-right button left of Fit emits
-`editor.arrange.requested` (no payload) and is disabled while a run is active
-(`WorkflowExecutionService.isRunning`). The UI computes nothing: the server
+`editor.arrange.requested` (no payload). It stays enabled during a run, like
+Fit: positions are not topology. The UI computes nothing: the server
 arranges from persisted data and broadcasts `editor.updateNodes`, which the
 canvas applies like any node move. The viewport is not changed; use Fit
 afterwards if nodes moved off-screen. Algorithm and limits:
-[auto-arrange](../../../docs/_work/TODO/TBD/auto-arrange.md). The server also
-arranges during a run (positions only); only the button stays disabled.
+[auto-arrange](../../../docs/_work/TODO/TBD/auto-arrange.md).
 
 **Agent edits.** When an agent changes the open workflow with `edit_workflow`, the
 server broadcasts the diff as ordinary `editor.*` facts; when nodes came or went it

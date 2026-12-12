@@ -14,12 +14,18 @@ What changed in each version of the `langflower` npm package. The
 
 ### Added
 
+- An interrupted session can be continued. The nearest person-gate opens on the last completed output, or the agent's Steer opens when the graph has no such gate: Continue runs another turn, and typed text is the next instruction. A run that reached Finish does not offer this.
+
 ### Changed
 
 - A new project ignores `.langflower/instances/` as well as `.langflower/temp/`.
 - An MCP tool that returns an image shows that image to the model for this run. The bytes stay in process memory, with or without a workflow session.
 
 ### Fixed
+
+- Opening a workflow shows that session's work log. The saved feed is no longer dropped when the graph arrives.
+- Arrange from Langflower MCP waits for the canvas update. It no longer fails with `Unknown inbound bus event: editor.updateNodes` before any node moves.
+- Arrange stays available during a run. It only moves nodes, the same as Fit.
 
 ## 0.6.0 (2026-12-12)
 

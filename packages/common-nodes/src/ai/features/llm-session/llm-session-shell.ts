@@ -1,5 +1,7 @@
 import {
+	readInterruptedContinue,
 	type HitlUploadedFile,
+	type InterruptedContinue,
 	type NodeStateHook,
 	type NodeStateJson,
 	type ToolHandle,
@@ -651,9 +653,11 @@ const readChatMessage = (
 };
 
 /**
- * `{ history }`, optionally with `runId` and `usage`. Any other shape is
- * refused. `runId` is the run that committed the history; a state saved before
- * it existed has none. `usage` is the consumption log; absent in older states.
+ * `{ history }`, optionally with `runId`, `usage`, and a one-shot
+ * `interruptedContinue`. Any other shape is refused. `runId` is the run that
+ * committed the history; a state saved before it existed has none. `usage` is
+ * the consumption log; absent in older states. `interruptedContinue` starts
+ * one turn on restore and is not written back.
  */
 const readPersistedHistory = (
 	value: NodeStateJson,
@@ -673,7 +677,11 @@ const readPersistedHistory = (
 	const usage = readUsageLog(value['usage']);
 	if (
 		!keys.every(
-			(key) => key === 'history' || key === 'runId' || key === 'usage',
+			(key) =>
+				key === 'history' ||
+				key === 'runId' ||
+				key === 'usage' ||
+				key === 'interruptedContinue',
 		) ||
 		!keys.includes('history') ||
 		(runId !== undefined && typeof runId !== 'string')
@@ -850,6 +858,12 @@ export const createLlmSessionCycle$ = <
 	let pendingHistory: readonly ChatCompletionMessage[] | undefined;
 	/** The run that committed the restored history. */
 	let pendingRunId: string | undefined;
+	/**
+	 * One turn requested by an interrupted-session reply. Consumed by the
+	 * first tick, which is the priming blank, so Continue does not wait
+	 * for a wired feedback port.
+	 */
+	let pendingContinue: InterruptedContinue | undefined;
 	const persisted$ = new Subject<NodeStateJson>();
 	/** Every completion this node made in the session, across runs. Append-only. */
 	let usageLog: readonly LlmUsageRecord[] = [];
@@ -969,6 +983,7 @@ export const createLlmSessionCycle$ = <
 
 	const restore: NodeStateHook['restore'] = (incoming) => {
 		pendingRunId = undefined;
+		pendingContinue = undefined;
 		lastContext = undefined;
 		if (incoming === null) {
 			pendingHistory = undefined;
@@ -997,6 +1012,7 @@ export const createLlmSessionCycle$ = <
 
 		pendingHistory = persisted.history;
 		pendingRunId = persisted.runId;
+		pendingContinue = readInterruptedContinue(incoming);
 		committed = { history: persisted.history, runId: persisted.runId };
 		// Drop the live cycle so the next creation is the
 		// `state === undefined` branch and consumes this transcript.
@@ -1048,7 +1064,22 @@ export const createLlmSessionCycle$ = <
 
 			lastContext = context;
 
-			if (context.resetSessionOnInput === true && !isBlankTurn(raw)) {
+			const continuation = pendingContinue;
+			pendingContinue = undefined;
+			const turnRaw =
+				continuation !== undefined && isBlankTurn(raw)
+					? continuation.kind === 'resume'
+						? { kind: 'resume' as const }
+						: continuation.files !== undefined &&
+							  continuation.files.length > 0
+							? {
+									text: continuation.text,
+									files: continuation.files,
+								}
+							: continuation.text
+					: raw;
+
+			if (context.resetSessionOnInput === true && !isBlankTurn(turnRaw)) {
 				// The transcript restarts; what it cost stays, folded to totals so a
 				// node called in a loop does not grow the log without bound.
 				usageLog = foldLlmUsage(usageLog);
@@ -1061,7 +1092,7 @@ export const createLlmSessionCycle$ = <
 			return runTurnFromState(
 				context,
 				session,
-				raw,
+				turnRaw,
 				primeTurn0,
 				runTurn,
 			).pipe(

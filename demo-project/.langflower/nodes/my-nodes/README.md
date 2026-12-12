@@ -271,7 +271,7 @@ pack does not compile. Extensionless imports (this seed) do not need it.
    LLM `tools` pack, **or** `defineReactiveNode({ … })` when exclusive `ok` /
    `fail` (or other silent-branch) ports are required.
 3. Run `npm install` in the pack if author deps changed.
-4. Call **`compile_custom_nodes`** (starter Helper / Writer) or Custom →
+4. Call **`compile_custom_nodes`** (starter Helper) or Custom →
    **Update**. The type appears under **Custom**. Already-placed instances
    hot-swap (no Stop). Place **new** types on the canvas yourself.
 

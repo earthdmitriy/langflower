@@ -23,7 +23,10 @@ import {
 	RECOVERY_PORT_ID,
 	STEER_CONTROL_PORT_ID,
 } from '@langflower/node-sdk/llm';
-import { hitlClosesOnOutput } from '@langflower/node-sdk';
+import {
+	hitlClosesOnOutput,
+	planInterruptedContinuation,
+} from '@langflower/node-sdk';
 import {
 	hitlReplyReceived,
 	nonHitlInputReceived,
@@ -63,6 +66,15 @@ type HitlFoldEvent =
 			readonly feedRunId: RunId | null;
 			readonly palette: ReadonlyMap<string, PaletteNodeDefinition>;
 			readonly nodeTypes: ReadonlyMap<string, string>;
+			readonly runnerIdle: boolean;
+			readonly nodes: readonly {
+				readonly id: string;
+				readonly type: string;
+			}[];
+			readonly edges: readonly {
+				readonly fromNodeId: string;
+				readonly toNodeId: string;
+			}[];
 	  }
 	| { readonly type: 'hardReset'; readonly runId?: RunId };
 
@@ -305,6 +317,35 @@ const foldAwaitingHitl = (
 		if (state.lastEvents !== null && event.events === state.lastEvents) {
 			return state;
 		}
+		const restored = computeHitlFromEvents(
+			event.events,
+			event.palette,
+			event.nodeTypes,
+		);
+		const continuation = planInterruptedContinuation({
+			runnerIdle: event.runnerIdle && restored.ids.size === 0,
+			nodes: event.nodes.map((node) => {
+				const definition = definitionForNode(
+					event.palette,
+					event.nodeTypes,
+					node.id,
+				);
+				return {
+					id: node.id,
+					stopsRun: definition?.stopsRun === true,
+					chatEntry: definition?.chatEntry === true,
+					inputsConfigs: definition?.inputsConfigs ?? [],
+				};
+			}),
+			edges: event.edges,
+			events: event.events,
+		});
+		const ids =
+			continuation.kind === 'handoff' ||
+			continuation.kind === 'steer' ||
+			continuation.kind === 'waiting'
+				? withNode(restored.ids, continuation.nodeId)
+				: restored.ids;
 		const afterReset =
 			!state.live && state.ids.size === 0 && state.lastEvents !== null;
 		if (
@@ -318,11 +359,8 @@ const foldAwaitingHitl = (
 			};
 		}
 		return {
-			...computeHitlFromEvents(
-				event.events,
-				event.palette,
-				event.nodeTypes,
-			),
+			ids,
+			foremanHeld: restored.foremanHeld,
 			runId: state.runId,
 			live: false,
 			lastEvents: event.events,
@@ -465,13 +503,25 @@ export const createHitlTriggeredNodes$ = (deps: {
 		deps.workflowSnapshot$,
 		deps.paletteSnapshot$,
 	]).pipe(
-		map(([snap, workflow, palette]): HitlFoldEvent => ({
-			type: 'hydrate',
-			events: snap === null ? [] : snap.events,
-			feedRunId: snap === null ? null : snap.runId,
-			palette: paletteNodesByType(palette.nodes),
-			nodeTypes: nodeTypeByIdFromWorkflow(workflow),
-		})),
+		map(([snap, workflow, palette]): HitlFoldEvent => {
+			const graph = workflow.activeWorkflow?.graph;
+			return {
+				type: 'hydrate',
+				events: snap === null ? [] : snap.events,
+				feedRunId: snap === null ? null : snap.runId,
+				palette: paletteNodesByType(palette.nodes),
+				nodeTypes: nodeTypeByIdFromWorkflow(workflow),
+				runnerIdle: snap !== null && snap.status !== 'running',
+				nodes: (graph?.nodes ?? []).map((node) => ({
+					id: node.id,
+					type: node.type,
+				})),
+				edges: (graph?.edges ?? []).map((edge) => ({
+					fromNodeId: edge.fromNodeId,
+					toNodeId: edge.toNodeId,
+				})),
+			};
+		}),
 	);
 
 	const newRunId$ = merge(

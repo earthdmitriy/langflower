@@ -1,0 +1,584 @@
+{
+	"schemaVersion": 1,
+	"sessionId": "9e9f635f-95fd-44a1-8fe1-27db179be8d1",
+	"workflowId": "fan-out",
+	"label": "2026-12-12 #1",
+	"localDay": "2026-12-12",
+	"ordinal": 1,
+	"createdAt": "2026-12-12T14:35:55.618Z",
+	"updatedAt": "2026-12-12T14:40:19.096Z",
+	"workflowSnapshot": {
+		"workflowId": "fan-out",
+		"metadata": {
+			"name": "Fan-out",
+			"description": "Question → three research branches → Concat → Synthesis → Review → Finish. Parallel notes are joined only after every branch emits.",
+			"createdAt": "2026-09-20T19:05:00.000Z",
+			"updatedAt": "2026-09-21T17:12:13.059Z"
+		},
+		"graph": {
+			"viewport": {
+				"x": 15.97943664864502,
+				"y": -21.19692201766307,
+				"scale": 0.7163391408110813
+			},
+			"nodes": [
+				{
+					"id": "question",
+					"type": "common-chat-input",
+					"params": {},
+					"inputs": {
+						"message": "Should this project add a public HTTP API?"
+					},
+					"ui": {
+						"position": {
+							"x": 0,
+							"y": 496
+						},
+						"label": "Question"
+					}
+				},
+				{
+					"id": "docs",
+					"type": "common-openai-llm",
+					"params": {
+						"rolePreset": "explorer",
+						"includeAgentsMd": false,
+						"maxIterations": 0,
+						"maxFeedbackTurns": 0
+					},
+					"inputs": {
+						"systemPrompt": "Research the question from the docs / product-claim angle only.\nWrite short notes plus open questions. Do not write the final brief."
+					},
+					"ui": {
+						"position": {
+							"x": 318,
+							"y": 40
+						},
+						"label": "Docs branch"
+					}
+				},
+				{
+					"id": "risks",
+					"type": "common-openai-llm",
+					"params": {
+						"rolePreset": "explorer",
+						"includeAgentsMd": false,
+						"maxIterations": 0,
+						"maxFeedbackTurns": 0
+					},
+					"inputs": {
+						"systemPrompt": "Research the question from the risks / cost / security angle only.\nWrite short notes plus open questions. Do not write the final brief."
+					},
+					"ui": {
+						"position": {
+							"x": 318,
+							"y": 632
+						},
+						"label": "Risks branch"
+					}
+				},
+				{
+					"id": "alternatives",
+					"type": "common-openai-llm",
+					"params": {
+						"rolePreset": "explorer",
+						"includeAgentsMd": false,
+						"maxIterations": 0,
+						"maxFeedbackTurns": 0
+					},
+					"inputs": {
+						"systemPrompt": "Research the question from the alternatives / do-nothing angle only.\nWrite short notes plus open questions. Do not write the final brief."
+					},
+					"ui": {
+						"position": {
+							"x": 318,
+							"y": 1224
+						},
+						"label": "Alternatives branch"
+					}
+				},
+				{
+					"id": "concat",
+					"type": "common-concat",
+					"params": {},
+					"inputs": {
+						"separator": "\\n---\\n"
+					},
+					"ui": {
+						"position": {
+							"x": 636,
+							"y": 960
+						},
+						"label": "Concat"
+					}
+				},
+				{
+					"id": "concat-hint",
+					"type": "common-hint",
+					"params": {},
+					"inputs": {
+						"note": "**Concat waits for every branch.**\n\nSynthesis starts only after Docs, Risks, and Alternatives each emit. Merge would pass the first value through and leave the rest behind."
+					},
+					"ui": {
+						"position": {
+							"x": 0,
+							"y": 2020,
+							"width": 211.04771205357133,
+							"height": 245.71437290736606
+						},
+						"label": "Hint"
+					}
+				},
+				{
+					"id": "synth",
+					"type": "common-openai-llm",
+					"params": {
+						"rolePreset": "custom",
+						"includeAgentsMd": false,
+						"maxIterations": 0,
+						"maxFeedbackTurns": 0
+					},
+					"inputs": {
+						"systemPrompt": "You are the Synthesizer. The userPrompt is concatenated research notes from independent branches.\nWrite a short reconciled brief. Call out conflicts instead of hiding them.\nWhen review feedback arrives, revise the brief."
+					},
+					"ui": {
+						"position": {
+							"x": 978,
+							"y": 1128
+						},
+						"label": "Synthesis"
+					}
+				},
+				{
+					"id": "review",
+					"type": "common-hitl-review-gate",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": 1006,
+							"y": 1756
+						},
+						"label": "Review"
+					}
+				},
+				{
+					"id": "done",
+					"type": "common-finish",
+					"params": {},
+					"inputs": {},
+					"ui": {
+						"position": {
+							"x": 1312,
+							"y": 1784
+						},
+						"label": "Finish"
+					}
+				}
+			],
+			"edges": [
+				{
+					"edgeId": "e-q-docs",
+					"fromNodeId": "question",
+					"fromPort": [
+						"message",
+						0
+					],
+					"toNodeId": "docs",
+					"toPort": [
+						"userPrompt",
+						0
+					]
+				},
+				{
+					"edgeId": "e-q-risks",
+					"fromNodeId": "question",
+					"fromPort": [
+						"message",
+						0
+					],
+					"toNodeId": "risks",
+					"toPort": [
+						"userPrompt",
+						0
+					]
+				},
+				{
+					"edgeId": "e-q-alt",
+					"fromNodeId": "question",
+					"fromPort": [
+						"message",
+						0
+					],
+					"toNodeId": "alternatives",
+					"toPort": [
+						"userPrompt",
+						0
+					]
+				},
+				{
+					"edgeId": "e-docs-concat",
+					"fromNodeId": "docs",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "concat",
+					"toPort": [
+						"value",
+						0
+					]
+				},
+				{
+					"edgeId": "e-risks-concat",
+					"fromNodeId": "risks",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "concat",
+					"toPort": [
+						"value",
+						1
+					]
+				},
+				{
+					"edgeId": "e-alt-concat",
+					"fromNodeId": "alternatives",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "concat",
+					"toPort": [
+						"value",
+						2
+					]
+				},
+				{
+					"edgeId": "e-concat-synth",
+					"fromNodeId": "concat",
+					"fromPort": [
+						"value",
+						0
+					],
+					"toNodeId": "synth",
+					"toPort": [
+						"userPrompt",
+						0
+					]
+				},
+				{
+					"edgeId": "e-synth-review",
+					"fromNodeId": "synth",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "review",
+					"toPort": [
+						"result",
+						0
+					]
+				},
+				{
+					"edgeId": "e-review-synth",
+					"fromNodeId": "review",
+					"fromPort": [
+						"feedback",
+						0
+					],
+					"toNodeId": "synth",
+					"toPort": [
+						"feedback",
+						0
+					]
+				},
+				{
+					"edgeId": "e-review-done",
+					"fromNodeId": "review",
+					"fromPort": [
+						"response",
+						0
+					],
+					"toNodeId": "done",
+					"toPort": [
+						"value",
+						0
+					]
+				}
+			]
+		}
+	},
+	"nodeStates": {
+		"risks": {
+			"history": [
+				{
+					"role": "system",
+					"content": "Research the question from the risks / cost / security angle only.\nWrite short notes plus open questions. Do not write the final brief.\n\n---\n\n## Environment\n- OS: win32 10.0.26100\n- Working directory: D:\\Win\\Projects\\langflower\\demo-project\n- Date: 2026-12-12\n\n---\n\n## Langflower harness\n\nYou are running as a node inside a Langflower workflow graph. Your inputs come from upstream nodes and your reply feeds downstream nodes, so keep outputs focused on what the next node needs.\n\nYou may be one part of an automated multi-agent workflow: other agents can run before or after you, work can pass through human-in-the-loop (HITL) steps, and automated review gates can accept your result or send it back with feedback. When you receive feedback from a gate or a reviewer, address it directly and revise your previous answer instead of starting over.\n\nAvailable tools (callable via internal tool loop): read, write, create, sleep, ask_user."
+				},
+				{
+					"role": "user",
+					"content": "Should this project add a public HTTP API?"
+				},
+				{
+					"role": "assistant",
+					"content": "Read the project: `src/todo.js` (pure functions, no persistence), `src/cli.js`, `test/todo.test.js`, `package.json` (private, zero runtime deps), and `.langflower/langflower.jsonc` + schemas + `fan-out.json`. Notes from the risks / cost / security angle only.\n\n## Short notes\n\n**1. There is no state to serve — the API is a new product, not an add-on.**\n`todo.js` is pure: every function returns a new list (`addTodo`, `completeTodo`), `cli.js` builds a list and exits, `test/` is in-memory. There is no store, no identity, no session, no schema on disk. A public API therefore implies inventing persistence + identity + lifecycle + backups first. Security cost of that (authN/Z, tenancy, audit) is far larger than the todo feature itself.\n\n**2. Trust direction inverts — this is the headline risk.**\nToday the trust boundary is *one operator at one keyboard*: providers point at loopback (`127.0.0.1:1234` LM Studio, `127.0.0.1:8080` cursor-proxy), and the harness resolves keys server-side and deliberately strips `apiKey` from WebSocket snapshots (config schema). A public listener on a process that also holds `bash` / `edit` / `write` tool capability turns untrusted inbound request bodies into LLM prompts into tool calls. Inbound internet traffic → loopback-trusting agent is prompt-injection-to-RCE amplification.\n\n**3. HITL gates have no human on the other end.**\n`permission.ask` is answered in the composer feed (README: \"Allow or Deny each ask in the feed/composer\"). A headless HTTP caller must either stall on every ask (deny-by-default → useless) or auto-allow (remote code/file execution). Workflows genuinely include write stages and out-of-project writes (`harness.allowedRoots` → Obsidian vault) and bash stages (`permission-escalation-ops`, `coding-agent`). Remote approval of a Review Gate is an authorization event, not a convenience endpoint.\n\n**4. Cost blowup: a local demo becomes a metered, scriptable target.**\nEvery request can fan out to paid provider calls (`openai`, `{env:OPENAI_API_KEY}`). Existing loops do not self-terminate: the Soft↔Hard debate has *no finish node* and only `maxFeedbackTurns` caps the storm; interactive loops do not auto-complete on idle (ADR-015); `checkpoint-resume` Stage B has a long delay. Add caller retries + no per-request token ceiling + no concurrency cap = direct spend and queue exhaustion. Prereqs before exposure: per-request token/time budget, concurrency + backpressure, idempotency keys.\n\n**5. SSRF / egress.** `crawl-research` and fetch tools take seed URLs. Public + URL input = reach into the private side (LM Studio :1234, proxy :8080, metadata endpoints). `harness.allowedHosts` exists but is a *project-level* allowlist, not a per-request one — and it is unset here, so the default posture is the thing to pin down before exposure, not after.\n\n**6. Secret & data leakage paths.** Secrets: `{env:OPENAI_API_KEY}`, plus a new API-token store to rotate. Any endpoint that echoes project config, node params, or `.langflower/logs/*.jsonl` (server logs contain prompt text) can leak either keys or third-party content. Artifacts and `.langflower/kb/` mean private knowledge can flow out through a public read path.\n\n**7. Contract instability vs. a public contract.** README policy: workflows are expected to be *deleted and re-created* when node contracts change; schemas carry `updatedAt` churn. Pinning a public API to evolving node type ids/ports is a versioning liability — an external contract on an explicitly unstable internal schema.\n\n**8. Delivery surface nobody has budgeted for.** TLS/ingress, CORS, versioning, deprecation policy, abuse/incident response, and a deployment target — currently a win32 dev workstation, not a hardened host. `.langflower` and the repo contain `AGENTS.md`, ADRs and file tools; a public listener on a dev box exposes the whole working tree.\n\n**9. Dependency cost contradicts the project's own claim.** `npm run build`/`npm test` gates and \"no dependencies\" are stated feature of the demo (`package.json` has only a Playwright MCP dev dep). An HTTP framework + auth stack is new supply-chain and maintenance surface on a teaching artifact.\n\n**10. Delta vs. doing nothing is enormous; a localhost-only path exists.** Today blast radius = one operator. A status-only, loopback-bound CLI/JSON endpoint (`langflower run --json`) would likely satisfy programmatic callers at near-zero marginal risk. Flagging the overlap for the alternatives branch rather than deciding it here.\n\n## Open questions\n1. Who is the caller — CI scripts, other local agents, LAN colleagues, or the open internet? The whole risk profile hinges on this one word (\"public\").\n2. Read-only (status/results/logs) or mutating (start runs, approve HITL gates, write artifacts)? Read-only is one order of magnitude cheaper/safer; remote gate approval needs a real principal model.\n3. Is there any persistence or identity model planned at all? Without it, this is an \"agent run service\", not a todo API — and the todo API framing may be hiding the real scope.\n4. Where does it run, and is anything expected to leave loopback? Who owns TLS, ingress, patching, on-call?\n5. How are `permission.ask` prompts answered over HTTP — and if an API caller can allow a tool, is that *authorization* (principal + scope) or just authentication?\n6. AuthN choice (static keys, mTLS, OIDC), rotation, storage, and **per-key scoping** to specific workflow ids and tool permissions?\n7. Token/time budget per request, concurrency limit, and whose provider key pays — shared `OPENAI_API_KEY` or per-caller credentials?\n8. `harness.allowedHosts` / `allowedRoots` / `denyPaths` defaults for API-triggered runs: fail-closed pinned allowlist, or inherited project config that a caller can influence?\n9. Log retention: may a public caller write `.langflower/logs/*.jsonl`? What redaction is required for prompts and KB content?\n10. How is the public contract versioned while workflows are still delete-and-recreate churn? Is there a freeze commitment, and who bears the breakage?\n11. Does adding a server stack break the demo's `npm test` / zero-dependency gate (epic 09 regression gate)?\n12. Is a loopback-only CLI/JSON path sufficient, making the public listener unnecessary? (Hand-off point for the alternatives branch — not my call here.)"
+				}
+			],
+			"runId": "dfab85cf-aec9-4398-b89c-2523d3fcf02e",
+			"usage": [
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 1292,
+					"outputTokens": 126,
+					"cachedInputTokens": 1280,
+					"reasoningTokens": 45
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 4826,
+					"outputTokens": 133,
+					"cachedInputTokens": 1280,
+					"reasoningTokens": 62
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 5420,
+					"outputTokens": 70,
+					"cachedInputTokens": 4736,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 6004,
+					"outputTokens": 37,
+					"cachedInputTokens": 5376,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 6066,
+					"outputTokens": 63,
+					"cachedInputTokens": 5888,
+					"reasoningTokens": 22
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 6419,
+					"outputTokens": 430,
+					"cachedInputTokens": 6016,
+					"reasoningTokens": 315
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 7247,
+					"outputTokens": 345,
+					"cachedInputTokens": 6400,
+					"reasoningTokens": 194
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 9868,
+					"outputTokens": 3128,
+					"cachedInputTokens": 7168,
+					"reasoningTokens": 1596
+				}
+			]
+		},
+		"alternatives": {
+			"history": [
+				{
+					"role": "system",
+					"content": "Research the question from the alternatives / do-nothing angle only.\nWrite short notes plus open questions. Do not write the final brief.\n\n---\n\n## Environment\n- OS: win32 10.0.26100\n- Working directory: D:\\Win\\Projects\\langflower\\demo-project\n- Date: 2026-12-12\n\n---\n\n## Langflower harness\n\nYou are running as a node inside a Langflower workflow graph. Your inputs come from upstream nodes and your reply feeds downstream nodes, so keep outputs focused on what the next node needs.\n\nYou may be one part of an automated multi-agent workflow: other agents can run before or after you, work can pass through human-in-the-loop (HITL) steps, and automated review gates can accept your result or send it back with feedback. When you receive feedback from a gate or a reviewer, address it directly and revise your previous answer instead of starting over.\n\nAvailable tools (callable via internal tool loop): read, write, create, sleep, ask_user."
+				},
+				{
+					"role": "user",
+					"content": "Should this project add a public HTTP API?"
+				},
+				{
+					"role": "assistant",
+					"content": "## Alternatives / do-nothing — notes\n\n**Baseline (what \"do nothing\" keeps).** `langflower-demo` is `\"private\": true`, version `0.0.0`, zero runtime deps, one dev dep (`@playwright/mcp`). `src/todo.js` is a pure, immutable library taking a plain array in and returning a new one. `npm start` builds a sample list and **exits** — there is no long-running process to serve, and state lives nowhere after the process dies. Gates today are `node --test` and `node packages/cli/bin/langflower.js eval …`. Nothing in-repo asks for a socket.\n\n**Why do-nothing is a real option, not a cop-out.** Every current consumer already has a cheaper channel:\n\n| Consumer | Channel today | HTTP would add |\n| --- | --- | --- |\n| Agents working the demo | harness tools (`read`/`write`/`edit`/`bash`) with `permission.ask` | a third access path + auth + port + lifecycle |\n| CI / regression | `import` of `src/todo.js` (`test/todo.test.js`) or eval replay packs | versioned wire contract, fixtures, server boot in CI |\n| Browser-vision page | static `page.html` | a server just to read a PNG |\n| Human review | HITL Review Gate / composer tabs | nothing — same humans |\n\nZero consumers currently need network access. \"Do nothing\" is defensible on that alone.\n\n**Cheaper alternatives that satisfy most latent wishes**\n1. **CLI subcommands** — `todo ls/add/done` over a `todos.json`. Scriptable, no port, no auth, no always-on process. Cheapest credible substitute for \"programmatic access.\"\n2. **File/artifact exchange** — write `todos.json`; agents and pipelines read the file. Zero protocol, matches how the demo already moves artifacts (`prompts/scene-01.md`, `articles/draft.md`, previews).\n3. **Keep it a library** — `import { addTodo }` *is* the API; tests already prove it. Documented exports cost nothing to keep stable.\n4. **MCP server** — if an external assistant really needs structured access, this is the idiomatic shape; note it's *more* surface than doing nothing, so it's an alternative, not a hedge.\n5. **Server inside the existing Langflower process** — reuses a process that already runs, but couples the demo to the harness and to `allowedRoots`.\n\n**Sequencing argument (strongest do-nothing reason).** Two latent contract bugs would be frozen by shipping:\n- `openTodos` filters `todo.done` — it returns **done** todos, not open ones. `npm start` prints `1 of 3 open` and is *right by coincidence* (3 todos, 1 completed). A public endpoint would publish a wrong semantic as a permanent contract.\n- `addTodo` derives ids from `max(id) + 1`; there is no `removeTodo`, no persistence, no key uniqueness across reloads. In-memory that's invisible. Behind HTTP + a file it becomes a real identity bug.\nFix or contract, not both at once — and don't contract first.\n\n**Cost floor if we don't do nothing.** Handler code is small (`node:http`, no deps). The expensive part isn't the handler: state/concurrency story, error mapping, versioning + backwards-compat promise, CORS/auth posture, docs, CI server boot, and *public* = permanent support. \"Public\" is the expensive word, not \"HTTP\".\n\n**Mild counter-note (kept honest).** The demo's own pedagogy is that agents build features in it, and a todo app behind an API is a classic sandbox task. So there may be a *demo script* reason to build one that has nothing to do with product need — that's a different decision and should be labelled as such.\n\n**Open questions**\n1. Who is the named consumer? No name → no API. Is it external at all, or an agent that already has `bash`?\n2. Does \"public\" mean internet-exposed, or just documented-and-stable for one local caller? These differ by an order of magnitude in cost.\n3. Where would state live — process memory (dies with `npm start`), a file, or nowhere? Do-nothing implicitly answers \"nowhere,\" which is fine for a demo but should be stated.\n4. Is this a product decision or a *workflow payload* (\"have the coding-agent build an HTTP API\")? If the latter, do-nothing product-wise and run the build in a graph.\n5. Is `openTodos` a bug or intended? Decide before any contract exists.\n6. What event would reopen this? Proposed trigger: a second consumer that cannot use CLI/file/tool access, or a cross-machine requirement. Otherwise keep it closed.\n7. Where does the \"we declined an API\" decision get recorded? Repo-root `docs/` is unreachable from this project (path escape); local ADR location needs settling, or the decision stays tribal.\n8. Do we need an explicit evidence bar before revisiting, e.g. ≥2 named consumers + a measured gap that CLI/file access can't close?"
+				}
+			],
+			"runId": "dfab85cf-aec9-4398-b89c-2523d3fcf02e",
+			"usage": [
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 1292,
+					"outputTokens": 140,
+					"cachedInputTokens": 1280,
+					"reasoningTokens": 62
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 4823,
+					"outputTokens": 105,
+					"cachedInputTokens": 1280,
+					"reasoningTokens": 37
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 5144,
+					"outputTokens": 67,
+					"cachedInputTokens": 4736,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 5636,
+					"outputTokens": 214,
+					"cachedInputTokens": 5120,
+					"reasoningTokens": 140
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 6402,
+					"outputTokens": 637,
+					"cachedInputTokens": 5632,
+					"reasoningTokens": 555
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8556,
+					"outputTokens": 125,
+					"cachedInputTokens": 6400,
+					"reasoningTokens": 49
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8732,
+					"outputTokens": 104,
+					"cachedInputTokens": 8448,
+					"reasoningTokens": 35
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 9877,
+					"outputTokens": 244,
+					"cachedInputTokens": 8704,
+					"reasoningTokens": 168
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 10019,
+					"outputTokens": 108,
+					"cachedInputTokens": 9856,
+					"reasoningTokens": 0
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 10280,
+					"outputTokens": 163,
+					"cachedInputTokens": 9984,
+					"reasoningTokens": 75
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 10447,
+					"outputTokens": 2445,
+					"cachedInputTokens": 10240,
+					"reasoningTokens": 1315
+				}
+			]
+		},
+		"docs": {
+			"history": [],
+			"usage": [
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 1292,
+					"outputTokens": 161,
+					"cachedInputTokens": 1280,
+					"reasoningTokens": 83
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 4941,
+					"outputTokens": 217,
+					"cachedInputTokens": 1280,
+					"reasoningTokens": 140
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 5176,
+					"outputTokens": 163,
+					"cachedInputTokens": 4864,
+					"reasoningTokens": 90
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 6033,
+					"outputTokens": 186,
+					"cachedInputTokens": 5120,
+					"reasoningTokens": 110
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 8462,
+					"outputTokens": 337,
+					"cachedInputTokens": 6016,
+					"reasoningTokens": 244
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 9002,
+					"outputTokens": 137,
+					"cachedInputTokens": 8448,
+					"reasoningTokens": 33
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 10228,
+					"outputTokens": 417,
+					"cachedInputTokens": 8960,
+					"reasoningTokens": 323
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 10926,
+					"outputTokens": 494,
+					"cachedInputTokens": 10112,
+					"reasoningTokens": 412
+				},
+				{
+					"provider": "selectel",
+					"model": "deepseek/deepseek-v4.1-flash-1017",
+					"inputTokens": 12177,
+					"outputTokens": 1763,
+					"cachedInputTokens": 10880,
+					"reasoningTokens": 1671
+				}
+			]
+		}
+	},
+	"headOffset": null,
+	"points": []
+}
