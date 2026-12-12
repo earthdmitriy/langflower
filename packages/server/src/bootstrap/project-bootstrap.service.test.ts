@@ -110,6 +110,7 @@ describe('bootstrapProject', () => {
 		expect(gitignore).toContain('.cache/');
 		expect(gitignore).toContain('logs/');
 		expect(gitignore).toContain('temp/');
+		expect(gitignore).toContain('instances/');
 		expect(gitignore).toContain('nodes/**/node_modules/');
 
 		const skeletonRoot = await resolveSkeletonRoot();

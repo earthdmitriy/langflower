@@ -204,6 +204,18 @@ without losing the context of the workflow.
 
 ---
 
+### Not sure which workflow fits
+
+Langflower will build it with you.
+
+Tell the agent what the process should do. It puts the nodes, the wires, and the checks on the canvas.
+
+![Helper asks what the workflow should do, with option chips open in the composer](https://raw.githubusercontent.com/earthdmitriy/langflower/master/docs/assets/img/build-workflow.png)
+
+**You describe the work. The agent draws the graph.**
+
+---
+
 # Why the graph works
 
 The execution model is built around events rather than a single return value.
@@ -394,6 +406,32 @@ It is not the workflow.
 
 ---
 
+# MCP and the workflow CLI
+
+The canvas is where a workflow gets settled. MCP and the CLI are how you reuse it.
+
+### MCP: an external agent orchestrates Langflower
+
+MCP (Model Context Protocol) is how another agent talks to a program.
+
+`langflower-mcp` ships next to the `langflower` command. An agent in another tool connects to a Langflower that is already running and drives it: load a workflow, start a run, reply when the graph waits. Langflower keeps running after that agent disconnects.
+
+MCP servers wired into the graph are the other direction. Those give an agent inside the workflow extra tools.
+
+### Workflow CLI: run the graph on a schedule
+
+`langflower run` executes a saved workflow with no UI and prints what reaches its Finish node.
+
+Cron, or any other scheduler, can call that command on a timer. A check, a report, or a gate then runs regularly, without anyone opening the canvas.
+
+### Settle it, then call it as a black box
+
+Build the workflow on the canvas. Run it, watch the graph, and keep the checks until the result is the one you want.
+
+After that, an external agent or a schedule calls the same workflow without opening it. A task goes in. What reaches Finish comes out. The nodes, wires, and checks stay inside the graph.
+
+---
+
 # Local architecture
 
 Langflower is designed to run against a project folder on your machine.
@@ -524,7 +562,15 @@ http://127.0.0.1:4010
 
 You can change the port with `--port` or through `.langflower/config.json`.
 
-Use `-p` to run multiple Langflower instances for different project folders at the same time.
+Use `-p` to run Langflower in different project folders at the same time. A second start in a folder that is already running exits with an error that names the live instance; `--new-instance` starts another headless process there.
+
+Run a saved workflow without the UI:
+
+```bash
+langflower run <workflow> --input "<task>"
+```
+
+That prints what reaches the workflow's Finish node. A scheduler such as cron can call the same command on a timer.
 
 ---
 
@@ -600,13 +646,13 @@ Use the tools you already have for editing, reviewing, committing, and navigatin
 
 # Changelog
 
-### 0.5.0
+### 0.6.0
 
-- **Foreman**: an agent that watches other agents, steers them, and accepts or rejects their answers.
-- **Loop handle**: an agent calls a drawn chain of nodes as a tool.
-- **Context handover**: an agent can start a fresh context with its own brief.
-- Agent tool-loop and feedback limits are unlimited by default.
-- Live test output in the work log, and a setting to mute an agent's streaming.
-- Buttons to arrange the canvas and fit it to the viewport.
+- **Live edit**: change the graph while it runs. An agent can add tools and nodes, and try a node before wiring it.
+- **Workflow call**: an agent calls another saved workflow and gets back what reaches its Finish node.
+- **`langflower run`**: run a saved workflow from the terminal, without the UI.
+- **CLI** and **CLI Gate**: shell commands on the graph. A gate continues only when the command exits 0.
+- **Langflower MCP**: an external agent connects to a running instance by id. A second start in the same folder errors unless you pass `--new-instance`.
+- A **Foreman** shows its default policy, allows only read-only project-scoped shell commands, and checks its agents every 180 seconds.
 
 All versions and upcoming changes: [changelog.md](https://github.com/earthdmitriy/langflower/blob/master/docs/assets/public/changelog.md)

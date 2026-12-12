@@ -306,6 +306,31 @@ flowchart LR
 
 6. **Ready.** ok
 
+## Not sure which workflow fits
+
+1. **Purpose.** The request does not name a process. The helper asks what to build, and the composer shows the options.
+
+2. **Diagram.** Starter, including the Foreman that is on the demo graph.
+
+```mermaid
+flowchart LR
+  Tools["Langflower Tools"] --> Helper
+  Ask --> Helper
+  Foreman --> Helper
+  Helper --> Review
+  Review -->|feedback| Helper
+```
+
+3. **Screenshot.** [build-workflow.png](build-workflow.png)
+
+4. **Workflow.** [demo-project/.langflower/workflows/starter.json](../../../demo-project/.langflower/workflows/starter.json). Session `2026-12-12 #4`.
+
+5. **Status.**
+    - Active: Helper is working. Ask shows "I need a workflow, but I don't know what it should do yet." Langflower Tools, Foreman, and Review are on the canvas.
+    - Feed: the helper lists workflows, then `ask_user` is running. The composer asks what the workflow should do, how much human control to keep, and whether to start fresh or copy an existing one. The option chips are open. Send is disabled until one is picked.
+
+6. **Ready.** ok
+
 ## Langflower builds Langflower
 
 1. **Purpose.** The development workflow running: memory tools, MCP, dev tools, review gates, and coding agents.

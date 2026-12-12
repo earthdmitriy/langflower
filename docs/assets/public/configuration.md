@@ -57,6 +57,7 @@ processing or custom tools via **ToolHandle**.
 - Skills: markdown under `.langflower/skills/<name>/`
 - Custom nodes: packs under `.langflower/nodes/<pack>/`
 - MCP: palette nodes plus optional project `mcp` in `langflower.jsonc`
+- Langflower MCP: the `langflower-mcp` command connects an external agent to a running instance (see [Extending](extending.md))
 
 See [Extending Langflower](extending.md).
 

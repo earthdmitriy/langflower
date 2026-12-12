@@ -20,6 +20,15 @@ Skills are markdown playbooks under `.langflower/skills/` (next section).
 
 See [Configuration](configuration.md).
 
+## Langflower MCP
+
+`langflower-mcp` ships next to the `langflower` command. It speaks MCP on
+stdout and stays disconnected until a tool names a running instance. Each
+Langflower writes `.langflower/instances/<id>.json`. Closing this host does
+not stop Langflower, and it does not start one. This is how an external
+agent drives a live editor. It is separate from the palette MCP nodes that
+give tools to an agent inside a workflow.
+
 ## Skills
 
 Skills are markdown playbooks the agent can load. Add a folder:

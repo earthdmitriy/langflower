@@ -45,7 +45,12 @@ no background daemon.
 
 ### Several projects at once
 
-Use a different port for each instance:
+Each folder has one Langflower unless you ask for another. A second
+`langflower` in a folder that is already running exits with an error that
+names the live instance and its port. `--new-instance` starts another
+headless process in that folder.
+
+Different folders use different ports:
 
 ```bash
 langflower ./project-a -p 4010
@@ -54,6 +59,20 @@ langflower ./project-b -p 4011
 
 You can also set a port in `.langflower/config.json`; a CLI `-p` / `--port`
 overrides that for the current run only.
+
+### Run a workflow without the UI
+
+```bash
+langflower run <workflow> --input "<task>"
+```
+
+This runs a saved workflow and prints what reaches its Finish node. A run
+that stops at a review gate exits with code `2`; continue it with
+`--session <id> --reply <node>.<port>`. Questions from `ask_user` are
+answered for the agent. Tools that ask for permission are denied unless
+you pass `--allow <tool>`. Add `--json` for the whole outcome, and
+`--no-session` to keep no session file. Ctrl-C stops the run (exit code
+`130`).
 
 ## First run in a folder
 

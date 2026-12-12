@@ -34,6 +34,19 @@ Built-in nodes appear in the node library. You can also add custom packs under
 
 You can stop or pause a run from the UI when you need to redirect the work.
 
+## Change the graph during a run
+
+Press the lock button on the canvas while a run is going. You can add a
+node, connect and disconnect wires, rename nodes, and change input values
+and settings. A node you add joins the run when you wire it in, and you can
+delete it again before the run stops. The nodes the run started with stay
+until it stops.
+
+An agent with Langflower Tools can do the same, and can try a node once
+before wiring it. Wiring Langflower Tools to an agent is the highest
+privilege in the project: that agent can change other agents' permissions
+and run custom node code. Wire it only to an agent you trust.
+
 ## Human review
 
 Review is a normal part of the graph, not a special “interrupt mode.” If a

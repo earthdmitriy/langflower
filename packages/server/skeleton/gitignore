@@ -7,5 +7,8 @@ logs/
 # Full tool outputs an agent got trimmed (.langflower/temp/<tool>_<time>.txt)
 temp/
 
+# One file per running Langflower (.langflower/instances/<id>.json)
+instances/
+
 # Dependencies installed inside custom-node packs
 nodes/**/node_modules/

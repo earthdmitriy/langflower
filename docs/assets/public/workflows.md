@@ -48,6 +48,27 @@ process stays up — see [Using the editor](using-the-editor.md).
 Wire more than one model or Sub-Agent path for adversarial or swarm-style
 review, then merge through a review gate before accepting a result.
 
+## A check the graph owns
+
+A **CLI Gate** runs a shell command from the project folder. Exit 0
+continues; anything else sends the failure back to the agent. **CLI** is
+the same command when you only want the output. Write one command per line.
+
+## One workflow calls another
+
+A **Workflow call** lets an agent run another saved workflow as a tool. The
+task goes into that workflow's Chat Input, and what reaches its Finish node
+comes back. Review gates inside the called workflow are approved on their
+own, because nobody is watching that run.
+
+## Someone watches the agent
+
+A **Foreman** watches other agents, pauses them when they drift, and accepts
+or rejects each final answer. A new Foreman shows its default policy in the
+system prompt, so you can read it and add your own instructions. That policy
+allows a shell command only when it only reads inside the project. The
+Foreman looks every 180 seconds, and at once when an answer is held.
+
 ## Getting started templates
 
 A new project seeds starter workflows under `.langflower/workflows/`. Open

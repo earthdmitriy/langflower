@@ -14,6 +14,16 @@ What changed in each version of the `langflower` npm package. The
 
 ### Added
 
+### Changed
+
+- A new project ignores `.langflower/instances/` as well as `.langflower/temp/`.
+
+### Fixed
+
+## 0.6.0 (2026-12-12)
+
+### Added
+
 - **Langflower MCP in the product build.** `langflower-mcp` ships next to
   `langflower`. It speaks MCP on stdout and stays disconnected until a tool
   names an instance. Each running Langflower writes
