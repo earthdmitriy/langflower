@@ -458,10 +458,13 @@ export const assembleProduct = async (productDir, options = {}) => {
 		path.join(PACKAGES.cli.dir, 'bin', 'langflower.js'),
 		path.join(binDest, 'langflower.js'),
 	);
-	await fs.cp(
-		path.join(ROOT, 'bin', 'langflower-mcp.js'),
-		path.join(binDest, 'langflower-mcp.js'),
-	);
+	const mcpShimSrc = path.join(ROOT, 'bin', 'langflower-mcp.js');
+	const mcpShimDest = path.join(binDest, 'langflower-mcp.js');
+	// pack-release stages at the repo root: the tracked MCP shim is already
+	// the destination. install-local still copies it into .local-install.
+	if (path.resolve(mcpShimSrc) !== path.resolve(mcpShimDest)) {
+		await fs.cp(mcpShimSrc, mcpShimDest);
+	}
 	await fs.cp(uiBrowser, uiDest, {
 		recursive: true,
 		filter: (source) => !isSourcemapPath(source),

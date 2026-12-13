@@ -59,7 +59,7 @@ design freedom left to you.
    failure output looks like.
 4. **Find the build / compile command** — how the project compiles and
    what it emits.
-4b. **External connections (side activity).** While discovering, look for
+   4b. **External connections (side activity).** While discovering, look for
    external systems the workflow would benefit from — issue trackers
    (Atlassian/Jira, GitLab), design (Figma), browser automation
    (Playwright), or any MCP server the user mentions. Check what is already
@@ -652,7 +652,7 @@ Before finalizing a workflow graph, verify:
   the acceptance criteria. **Commit / MR / push:** QA sits **before** the
   committing stage — producer → QA → commit/MR node, QA `fail` back to the
   producer as feedback. Never commit first and review after; a bad commit
-  is already the deliverable. Reviewing the created MR is an *additional*
+  is already the deliverable. Reviewing the created MR is an _additional_
   check, not a replacement for the pre-commit gate.
 - **Every loop or phase change belongs to one of the patterns** in
   [`patterns.md`](./patterns.md) (Sub-Agent, Foreman, HITL feedback,
