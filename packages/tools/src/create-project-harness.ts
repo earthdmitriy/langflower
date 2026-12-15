@@ -1,4 +1,5 @@
 import type { HitlUploadedFile } from '@langflower/node-sdk';
+import type { BackgroundTaskRegistry } from './background-tasks.js';
 import {
 	BUILTIN_REGISTRATIONS,
 	BUILTIN_TOOL_IDS,
@@ -23,6 +24,16 @@ import {
 } from './permission.js';
 
 export type { Harness, ToolInvokeCall, ToolInvokeResult };
+export type {
+	BackgroundTaskKillResult,
+	BackgroundTaskRegistry,
+	BackgroundTaskSnapshot,
+	BackgroundTaskSpawnInput,
+	BackgroundTaskSpawnOutcome,
+	BackgroundTaskStatus,
+	CreateBackgroundTaskRegistryOptions,
+} from './background-tasks.js';
+export { createBackgroundTaskRegistry } from './background-tasks.js';
 export type { BuiltinToolRegistration } from './harness-types.js';
 export type { PermissionAskRequest, PermissionConfig };
 export type {
@@ -45,6 +56,8 @@ export type CreateHarnessOptions = {
 	 * Server sets true and relies on {@link permission} for ask/deny.
 	 */
 	readonly bashEnabled?: boolean;
+	/** In-memory background task registry for the `background_task` builtin. */
+	readonly backgroundTasks?: BackgroundTaskRegistry;
 	/** See {@link HandlerContext.hasLangflowerTools}. Missing → false. */
 	readonly hasLangflowerTools?: () => boolean;
 	/** OpenCode-style rules from `langflower.jsonc` (merged over defaults). */
@@ -85,6 +98,9 @@ export const createProjectHarness = (
 		denyPaths: options.denyPaths ?? [],
 		allowedRoots: options.allowedRoots ?? [],
 		bashEnabled: options.bashEnabled === true,
+		...(options.backgroundTasks !== undefined
+			? { backgroundTasks: options.backgroundTasks }
+			: {}),
 		...(options.hasLangflowerTools !== undefined
 			? { hasLangflowerTools: options.hasLangflowerTools }
 			: {}),

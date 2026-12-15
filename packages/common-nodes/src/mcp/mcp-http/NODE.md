@@ -22,6 +22,18 @@ Optional `headers` is JSON (object or string). Values may include
 `MCP-Protocol-Version`, `Mcp-Session-Id`) win over author keys. Missing secret
 or invalid JSON → port error.
 
+Example `headers`:
+
+```json
+{
+	"Authorization": "Bearer {lf_secrets:MY_TOKEN}",
+	"X-Api-Key": "{env:API_KEY}"
+}
+```
+
+`{lf_secrets:ID}` reads Settings → Global → Secrets; `{env:VAR}` reads the
+Langflower process environment.
+
 ## Ports
 
 | Direction | Port      | Wire type   | Notes                                                            |

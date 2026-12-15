@@ -68,8 +68,9 @@ export type LangflowerHarnessConfig = {
 };
 
 /**
- * System MCP stdio entry — connect fields match `common-mcp-stdio`
- * (id = map key). Display name comes from MCP `serverInfo.name` at connect.
+ * System MCP stdio entry — connect fields match `common-mcp-stdio`, plus an
+ * optional `env` map that only the jsonc entry has (id = map key). Display
+ * name comes from MCP `serverInfo.name` at connect.
  * Structural twin of common-nodes `SystemMcpStdioEntry` (package DAG).
  */
 export type LangflowerMcpStdioServerConfig = {
@@ -77,6 +78,8 @@ export type LangflowerMcpStdioServerConfig = {
 	readonly command: string;
 	/** Optional author tool-name filter (comma/space list), same as the node. */
 	readonly toolNames?: string;
+	/** Optional child env vars; values may include `{lf_secrets:}` / `{env:}`. */
+	readonly env?: Readonly<Record<string, string>>;
 };
 
 /**

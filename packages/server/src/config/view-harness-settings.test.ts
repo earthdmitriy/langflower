@@ -38,6 +38,7 @@ const configWithSecrets = (): LangflowerConfig => ({
 				kind: 'stdio',
 				command: 'npx mcp-files',
 				toolNames: 'read write',
+				env: { MY_VAR: '{lf_secrets:API_TOKEN}' },
 			},
 			remote: {
 				kind: 'http',
@@ -140,6 +141,7 @@ describe('viewHarnessSettings', () => {
 				kind: 'stdio',
 				hasCommand: true,
 				toolNames: 'read write',
+				envKeys: ['MY_VAR'],
 			},
 			{
 				id: 'remote',
@@ -191,6 +193,7 @@ describe('formatHarnessSettings', () => {
 		expect(text).toContain('models: claude-opus, gpt-4o-mini');
 		expect(text).toContain('remote (http): urlHost=mcp.example.com');
 		expect(text).toContain('headerKeys=[Authorization]');
+		expect(text).toContain('envKeys=[MY_VAR]');
 		expect(text).toContain('bash: deny');
 		expect(text).toContain('langflower-helper: Langflower helper');
 

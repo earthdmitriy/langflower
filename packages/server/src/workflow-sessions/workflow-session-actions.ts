@@ -266,7 +266,18 @@ export const createWorkflowSession = async (
 			return failed(mapStoreCode(written.code), written.message);
 		}
 
-		return bindLoadedSession(deps, written.value, loaded.document, true);
+		const bound = await bindLoadedSession(
+			deps,
+			written.value,
+			loaded.document,
+			true,
+		);
+
+		if (bound.ok) {
+			await session.killBackgroundTasks();
+		}
+
+		return bound;
 	});
 };
 
@@ -386,7 +397,19 @@ export const selectWorkflowSession = async (
 		deps,
 		loaded.value.workflowId,
 	);
-	return bindLoadedSession(deps, loaded.value, savedDocument, true);
+	const bound = await bindLoadedSession(
+		deps,
+		loaded.value,
+		savedDocument,
+		true,
+	);
+
+	if (bound.ok) {
+		// Switching sessions kills every background task (no orphans).
+		await session.killBackgroundTasks();
+	}
+
+	return bound;
 };
 
 /**
@@ -454,6 +477,9 @@ export const leaveWorkflowSession = async (
 	}
 
 	const workflowId = activeWorkflowId(session);
+
+	// Leaving the session kills every background task (no orphans).
+	await session.killBackgroundTasks();
 
 	// 3. Unbind. Editor mutations go back to the workflow dirty flag.
 	session.binding = { kind: 'workflow' };

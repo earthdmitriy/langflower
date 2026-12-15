@@ -602,6 +602,9 @@ describe('buildExecutionContext', () => {
 		expect(ctx.toolHandles?.map((handle) => handle.toolId)).not.toContain(
 			'bash',
 		);
+		expect(ctx.toolHandles?.map((handle) => handle.toolId)).not.toContain(
+			'background_task',
+		);
 		expect(ctx.toolHandles?.map((handle) => handle.toolId)).toContain(
 			'ask_user',
 		);

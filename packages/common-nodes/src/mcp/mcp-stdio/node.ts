@@ -6,13 +6,17 @@ import {
 } from '@langflower/node-sdk';
 import { buildMcpHandle } from '@langflower/tools/build-mcp-handle';
 import { formatMcpConnectError } from '@langflower/tools/format-mcp-connect-error';
-import { connectMcpStdioFromCli } from '@langflower/tools/mcp-stdio-client';
+import {
+	connectMcpStdioFromCli,
+	resolveMcpStdioCommand,
+} from '@langflower/tools/mcp-stdio-client';
 import { distinctUntilChanged, filter, Observable, switchMap } from 'rxjs';
 
 type StdioParams = {
 	readonly nodeId: string;
 	readonly projectDir: string;
 	readonly command: string;
+	readonly secrets: Readonly<Record<string, string>>;
 };
 
 const paramsKey = (params: StdioParams): string =>
@@ -20,6 +24,7 @@ const paramsKey = (params: StdioParams): string =>
 		nodeId: params.nodeId,
 		projectDir: params.projectDir,
 		command: params.command,
+		secrets: params.secrets,
 	});
 
 /**
@@ -35,16 +40,21 @@ export const mcpStdioNode = defineReactiveNode({
 	description: `
 Launch an MCP server from a command and give its tools to an agent.
 
+The command may include {lf_secrets:ID} or {env:VAR}, for example:
+npx some-mcp-server --token {lf_secrets:MY_TOKEN}
+{lf_secrets:ID} reads Settings → Global → Secrets; {env:VAR} reads the Langflower process environment.
+
 Typical uses:
 - Local stdio MCP (filesystem, browser, …)
 - Extra tools without writing a custom node
 `.trim(),
+	requires: ['secrets'] as const,
 	uiSchema: [] as const,
 	bind(ctx, { makeInput, configureOutput, combineInputs }) {
 		const command = makeInput<string>('command', {
 			name: 'command',
 			wireType: 'string',
-			inline: 'text',
+			inline: 'text-multiline',
 			defaultValue: '',
 			required: true,
 		});
@@ -56,6 +66,7 @@ Typical uses:
 					nodeId: String(ec.nodeId ?? ''),
 					projectDir: String(ec.projectDir ?? ''),
 					command: String(cli ?? '').trim(),
+					secrets: ec.secrets ?? {},
 				}) satisfies StdioParams,
 		).pipeValue(
 			distinctUntilChanged(
@@ -93,8 +104,16 @@ Typical uses:
 							};
 
 							const run = async (): Promise<void> => {
+								const resolved = resolveMcpStdioCommand(
+									params.command,
+									{ secrets: params.secrets },
+								);
+								if (!resolved.ok) {
+									throw new Error(resolved.message);
+								}
+
 								const client = await connectMcpStdioFromCli({
-									commandLine: params.command,
+									commandLine: resolved.command,
 									...(params.projectDir.length > 0
 										? { cwd: params.projectDir }
 										: {}),

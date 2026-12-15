@@ -57,6 +57,9 @@ describe('resolvePermission', () => {
 		);
 		expect(resolvePermission(undefined, 'move', 'src/a.ts')).toBe('allow');
 		expect(resolvePermission(undefined, 'bash', 'echo hi')).toBe('allow');
+		expect(resolvePermission(undefined, 'background_task', '*')).toBe(
+			'deny',
+		);
 		expect(resolvePermission(undefined, 'ask_user', 'Scope?')).toBe(
 			'allow',
 		);
@@ -123,6 +126,22 @@ describe('permissionDetailForCall', () => {
 		expect(DEFAULT_PERMISSION_CONFIG.ask_user).toEqual({ '*': 'allow' });
 		expect(DEFAULT_PERMISSION_CONFIG.move).toEqual({ '*': 'allow' });
 		expect(DEFAULT_PERMISSION_CONFIG.sleep).toEqual({ '*': 'allow' });
+		expect(DEFAULT_PERMISSION_CONFIG.background_task).toBeUndefined();
+		expect(
+			permissionDetailForCall('background_task', {
+				mode: 'spawn',
+				command: 'npm run dev',
+			}),
+		).toBe('npm run dev');
+		expect(
+			permissionDetailForCall('background_task', {
+				mode: 'check',
+				task_id: 'bg-1',
+			}),
+		).toBe('bg-1');
+		expect(
+			permissionDetailForCall('background_task', { mode: 'list' }),
+		).toBe('*');
 	});
 
 	it('extracts sleep duration', () => {
@@ -172,6 +191,20 @@ describe('isToolAlwaysDenied', () => {
 	it('does not mark unknown / wired tools as always-deny', () => {
 		expect(isToolAlwaysDenied({}, 'crawl_fetch')).toBe(false);
 	});
+
+	it('treats background_task as always-deny until a config sets it', () => {
+		expect(isToolAlwaysDenied(undefined, 'background_task')).toBe(true);
+		expect(isToolAlwaysDenied({}, 'background_task')).toBe(true);
+		expect(
+			isToolAlwaysDenied({ background_task: 'ask' }, 'background_task'),
+		).toBe(false);
+		expect(
+			isToolAlwaysDenied(
+				{ background_task: { '*': 'allow' } },
+				'background_task',
+			),
+		).toBe(false);
+	});
 });
 
 describe('floor helpers', () => {
@@ -196,6 +229,33 @@ describe('floor helpers', () => {
 		);
 		expect(resolvePermission(merged, 'bash', 'ls')).toBe('ask');
 		expect(resolvePermission(merged, 'read', 'a.ts')).toBe('deny');
+	});
+
+	it('keeps the floor allow for background_task so a node can enable it', () => {
+		expect(toolFloorDecision(undefined, 'background_task')).toBe('allow');
+
+		const enabled = mergeProjectAndNodePermissions(undefined, {
+			background_task: 'allow',
+		});
+		expect(resolvePermission(enabled, 'background_task', '*')).toBe(
+			'allow',
+		);
+
+		const projectDenied = mergeProjectAndNodePermissions(
+			{ background_task: 'deny' },
+			{ background_task: 'allow' },
+		);
+		expect(resolvePermission(projectDenied, 'background_task', '*')).toBe(
+			'deny',
+		);
+
+		expect(
+			resolvePermission(
+				mergeProjectAndNodePermissions(undefined, {}),
+				'background_task',
+				'*',
+			),
+		).toBe('deny');
 	});
 });
 

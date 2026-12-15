@@ -191,6 +191,55 @@ describe('createSystemMcpHandles partial connect (S6)', () => {
 		);
 	});
 
+	it('forwards interpolated stdio env', async () => {
+		connectStdio.mockResolvedValue({
+			close: async () => undefined,
+			serverName: 'local',
+			listTools: async () => [],
+		} as never);
+		buildHandle.mockResolvedValue([]);
+
+		await createSystemMcpHandles({
+			projectRoot: '/tmp',
+			serverIds: ['local'],
+			secrets: { API_TOKEN: 'resolved-token' },
+			servers: {
+				local: {
+					kind: 'stdio',
+					command: 'npx local-mcp',
+					env: { API_TOKEN: '{lf_secrets:API_TOKEN}' },
+				},
+			},
+		});
+
+		expect(connectStdio).toHaveBeenCalledWith(
+			expect.objectContaining({
+				env: { API_TOKEN: 'resolved-token' },
+			}),
+		);
+	});
+
+	it('records stdio env interpolate failure without connecting', async () => {
+		const result = await createSystemMcpHandles({
+			projectRoot: '/tmp',
+			serverIds: ['local'],
+			secrets: { OTHER: 'leak-me' },
+			servers: {
+				local: {
+					kind: 'stdio',
+					command: 'npx local-mcp',
+					env: { API_TOKEN: '{lf_secrets:MISSING}' },
+				},
+			},
+		});
+
+		expect(connectStdio).not.toHaveBeenCalled();
+		expect(result.handles).toEqual([]);
+		expect(result.failures[0]?.serverId).toBe('local');
+		expect(result.failures[0]?.message).toContain('MISSING');
+		expect(result.failures[0]?.message).not.toContain('leak-me');
+	});
+
 	it('records config skips instead of silent continue', async () => {
 		const result = await createSystemMcpHandles({
 			projectRoot: '/tmp',

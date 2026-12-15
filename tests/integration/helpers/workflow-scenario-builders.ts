@@ -331,6 +331,7 @@ const HARNESS_BUILTIN_TOOL_IDS = [
 	'move',
 	'sleep',
 	'bash',
+	'background_task',
 	'ask_user',
 ] as const;
 

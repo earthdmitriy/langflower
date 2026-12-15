@@ -53,6 +53,9 @@ export const runWorkflowActivationSwitch = async (
 		await deps.stopRun();
 	}
 
+	// Switching workflow kills every background task (no orphans).
+	await session.killBackgroundTasks();
+
 	// 2. Leave the bound session: flushes autosave, unbinds, reloads the
 	// outgoing saved file. Never saves or discards unbound edits — the plan
 	// refused those before this ran.

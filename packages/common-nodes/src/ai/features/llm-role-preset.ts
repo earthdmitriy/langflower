@@ -41,6 +41,7 @@ export const HARNESS_BUILTIN_TOOL_IDS = [
 	'move',
 	'sleep',
 	'bash',
+	'background_task',
 	'ask_user',
 ] as const;
 
@@ -93,12 +94,23 @@ const EXPLORER_AGENT_SYSTEM_PROMPT = [
  */
 export const LLM_CONTROL_TOOL_IDS = ['handover', 'skill'] as const;
 
+/**
+ * Harness builtins that are off unless a node turns them on (deny in every
+ * role preset, like the control tools). Twin of `@langflower/tools`
+ * `DEFAULT_DENY_TOOL_IDS`; kept out of the project floor defaults so the
+ * Inspector tool table still shows their deny/ask/allow row.
+ */
+export const NODE_DEFAULT_DENY_TOOL_IDS = ['background_task'] as const;
+
 const allAllow = (): ToolPermissionsMap => ({
 	...Object.fromEntries(
 		HARNESS_BUILTIN_TOOL_IDS.map((id) => [id, 'allow' as const]),
 	),
 	...Object.fromEntries(
 		LLM_CONTROL_TOOL_IDS.map((id) => [id, 'deny' as const]),
+	),
+	...Object.fromEntries(
+		NODE_DEFAULT_DENY_TOOL_IDS.map((id) => [id, 'deny' as const]),
 	),
 });
 
@@ -249,7 +261,12 @@ export type ProjectPermissionConfig = Readonly<
 	>
 >;
 
-/** Defaults twin of `@langflower/tools` `DEFAULT_PERMISSION_CONFIG` (allow-all). */
+/**
+ * Defaults twin of `@langflower/tools` `DEFAULT_PERMISSION_CONFIG`
+ * (allow-all). Off-by-default builtins (`NODE_DEFAULT_DENY_TOOL_IDS`) are not
+ * in this map: the project floor stays `allow` for them so the Inspector shows
+ * the row, and the node layer defaults them to deny.
+ */
 const DEFAULT_HARNESS_PERMISSION: ProjectPermissionConfig = {
 	read: { '*': 'allow' },
 	glob: { '*': 'allow' },
@@ -353,6 +370,11 @@ export const clampToolPermissionForUi = (
 ): ToolPermissionDecision =>
 	DECISION_RANK[floor] >= DECISION_RANK[node] ? floor : node;
 
+/**
+ * Project-floor check for the Inspector: true when the floor leaves no
+ * allow/ask path. Off-by-default node builtins (`NODE_DEFAULT_DENY_TOOL_IDS`)
+ * are not floor-denied unless the project config itself denies them.
+ */
 export const isHarnessToolAlwaysDenied = (
 	config: ProjectPermissionConfig | undefined,
 	toolId: string,
@@ -376,6 +398,12 @@ export const isHarnessToolAlwaysDenied = (
 		decisions.every((decision) => decision === 'deny')
 	);
 };
+
+/** Rows with no node entry default to deny for these (off unless set). */
+const DEFAULT_DENY_ROWS: ReadonlySet<string> = new Set<string>([
+	...LLM_CONTROL_TOOL_IDS,
+	...NODE_DEFAULT_DENY_TOOL_IDS,
+]);
 
 /** One row of the tool permission table (inspector and `read_node`). */
 export type ToolPermissionTableRow = {
@@ -412,12 +440,11 @@ export const buildToolPermissionTableRows = (
 			continue;
 		}
 
-		// Control tools (handover, skill) are off unless set; the rest default on.
+		// Control tools (handover, skill) and off-by-default builtins
+		// (background_task) are off unless set; the rest default on.
 		const raw =
 			toolPermissions[toolId] ??
-			((LLM_CONTROL_TOOL_IDS as readonly string[]).includes(toolId)
-				? 'deny'
-				: 'allow');
+			(DEFAULT_DENY_ROWS.has(toolId) ? 'deny' : 'allow');
 		const decision = clampToolPermissionForUi(floor, raw);
 
 		rows.push({

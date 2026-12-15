@@ -32,7 +32,13 @@ export type PermissionAskRequest = {
 	readonly answerer?: PermissionAnswerer;
 };
 
-/** Defaults when `permission` is missing or incomplete — allow-all. */
+/**
+ * Defaults when `permission` is missing or incomplete — allow-all.
+ * Off-by-default builtins (`DEFAULT_DENY_TOOL_IDS`) stay out of this map: a
+ * missing entry still resolves to `deny` at call time, while the project floor
+ * helper reports `allow` so the Inspector tool table keeps their row and a node
+ * can turn them on (the node layer — role presets — defaults them to deny).
+ */
 export const DEFAULT_PERMISSION_CONFIG: PermissionConfig = {
 	read: { '*': 'allow' },
 	glob: { '*': 'allow' },
@@ -46,6 +52,14 @@ export const DEFAULT_PERMISSION_CONFIG: PermissionConfig = {
 	bash: { '*': 'allow' },
 	ask_user: { '*': 'allow' },
 };
+
+/**
+ * Harness builtins that are off unless a config sets them. Not in
+ * `DEFAULT_PERMISSION_CONFIG`, so a missing entry resolves to `deny` and counts
+ * as always-deny (the model is not offered the tool until a node or the project
+ * permission allows or asks it).
+ */
+export const DEFAULT_DENY_TOOL_IDS = ['background_task'] as const;
 
 const DECISION_RANK: Readonly<Record<PermissionDecision, number>> = {
 	deny: 3,
@@ -223,6 +237,20 @@ const singlePermissionDetail = (
 			: '*';
 	}
 
+	if (toolId === 'background_task') {
+		const mode = typeof args.mode === 'string' ? args.mode : '';
+
+		if (mode === 'spawn') {
+			return typeof args.command === 'string' ? args.command : '';
+		}
+
+		if (mode === 'check' || mode === 'kill') {
+			return typeof args.task_id === 'string' ? args.task_id : '';
+		}
+
+		return '*';
+	}
+
 	if (toolId === 'ask_user') {
 		if (
 			typeof args.question === 'string' &&
@@ -389,6 +417,8 @@ export const validNodePermissionOptions = (
  * True when every rule for `toolId` is `deny` (no allow/ask path).
  * Unknown tool ids (no default and no project entry) are **not** always-deny
  * — wired/domain tools are outside the harness permission map.
+ * Off-by-default builtins (`DEFAULT_DENY_TOOL_IDS`) with no entry anywhere
+ * **are** always-deny: calling them would be refused.
  */
 export const isToolAlwaysDenied = (
 	config: PermissionConfig | undefined,
@@ -403,7 +433,7 @@ export const isToolAlwaysDenied = (
 		merged[toolId] === undefined &&
 		DEFAULT_PERMISSION_CONFIG[toolId] === undefined
 	) {
-		return false;
+		return (DEFAULT_DENY_TOOL_IDS as readonly string[]).includes(toolId);
 	}
 
 	const rules = rulesForTool(merged, toolId);

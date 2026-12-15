@@ -49,7 +49,10 @@ import {
 	CRAWL_TOOL_CONFIGS,
 	MEMORY_TOOL_CONFIGS,
 } from '@langflower/tools/domain-tool-configs';
-import { connectMcpStdioFromCli } from '@langflower/tools/mcp-stdio-client';
+import {
+	connectMcpStdioFromCli,
+	resolveMcpStdioEnv,
+} from '@langflower/tools/mcp-stdio-client';
 import {
 	connectMcpHttpWithOptionalLaunch,
 	resolveMcpHttpHeaders,
@@ -66,6 +69,10 @@ config validation imports `@langflower/tools/mcp-tool-id`. There is no
 shared twin. Inspector catalogs and secret-id charset remain DAG twins
 ([ADR-039](../../docs/adr/039-dag-forced-twins-stay-copies-until-the-dag-flips.md)).
 
+`secrets/interpolatePlaceholders` serves MCP HTTP headers, MCP stdio env
+values (`resolveMcpStdioEnv`), and MCP stdio command lines
+(`resolveMcpStdioCommand`).
+
 MCP stdio **frame parse** is a DAG twin of `@langflower/mcp`
 `mcp-stdio-framing.ts` (CRLF + LF Content-Length and newline JSON). Do not
 import mcp. Encode / reply-mode echo stay on the mcp server. Gate:
@@ -76,6 +83,23 @@ Wire MCP nodes own connect/close lifecycle; they call `buildMcpHandle` after
 client connect (returns `ToolHandle[]`). System / project MCP uses
 `createSystemMcpHandles` (partial connect + failures, grouped by jsonc
 `serverId` for Inspector `enabledMcpIds`) injected by the server.
+
+MCP stdio **env** is resolved by `resolveMcpStdioEnv`
+(`mcp/resolve-mcp-stdio-env.ts`, re-exported from `mcp-stdio-client`): a JSON
+object (or JSON string) of variable → value where `{lf_secrets:ID}` /
+`{env:VAR}` placeholders are interpolated in **values only**, before spawn.
+Bad JSON, non-string values, or a missing secret/env fail with
+`{ ok: false, message }` without echoing resolved values. The resolved map
+rides `connectMcpStdioFromCli({ env })` on top of the Langflower process env;
+jsonc stdio servers pass it through `createSystemMcpHandles`. The
+`common-mcp-stdio` node has only a multiline `command` field (no `env`).
+
+MCP stdio **command** is resolved by `resolveMcpStdioCommand`
+(`mcp/resolve-mcp-stdio-command.ts`, re-exported from `mcp-stdio-client`):
+`{lf_secrets:ID}` / `{env:VAR}` placeholders are interpolated in the command
+line before spawn; a missing secret/env fails with `{ ok: false, message }`
+without echoing resolved values. `common-mcp-stdio` calls it
+(`requires: ['secrets']`).
 
 `@langflower/tools/html` owns crawl HTML helpers (`htmlToText`,
 `extractHtmlTitle`, `extractLinks`, `isSameHost`). Graph crawl nodes import that
@@ -104,12 +128,23 @@ src/builtins/
 ```
 
 Also: `domain/domain-tool-configs.ts`, `memory/` (`create-memory-store`),
-`mcp/`, `secrets/` (`interpolatePlaceholders`, internal until MCP headers),
+`mcp/`, `secrets/` (`interpolatePlaceholders` — MCP HTTP headers and stdio env),
 `create-web-fetch.ts`, `ssrf-guard.ts`, `create-crawl-context.ts`,
 `permission.ts`.
 
 Builtins: `read`, `glob`, `grep`, `edit`, `write`, `create`, `delete`, `move`,
-`bash`, `ask_user`.
+`sleep`, `bash`, `background_task`, `ask_user`.
+
+`background_task` (off by default: `DEFAULT_DENY_TOOL_IDS` — not in
+`DEFAULT_PERMISSION_CONFIG`, so a missing entry resolves to `deny` and counts
+as always-deny, while the floor helper reports `allow` so the Inspector keeps
+the row; the common-nodes role presets deny it per node) is the in-memory
+background-command registry of one Langflower instance: one tool with required `mode`
+(`spawn` / `check` / `list` / `kill`). `spawn` waits 0.5 s; a task still
+running then is registered, and both streams are kept separately (tail
+`clamp`, default 5000, applies per stream on `check`). The server injects
+the registry (`LangflowerSession.backgroundTasks`) and kills all tasks on
+hard Stop, workflow/session switch, and dispose.
 
 `read` of `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.wav`, `.mp3`, and
 `.pdf` stages the bytes as a session upload and returns one text line

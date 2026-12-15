@@ -75,6 +75,12 @@ export const HARNESS_BUILTIN_TOOL_OPTIONS: readonly InlineSelectOption[] = [
 			'Run a shell command in the project root. Disabled unless the harness enables bash (default-deny). Not read-class — no postProcess.',
 	},
 	{
+		value: 'background_task',
+		title: 'background_task',
+		description:
+			'Run a long-running shell command in the project folder without blocking the turn. Required «mode»: spawn (run command and wait 0.5 s: if still running, return partial output and a task_id — the task is registered and can be checked or killed; if it finishes inside that 0.5 s window, return its full result — exit status, stdout, stderr — at once and do NOT register it, so its task_id is unknown to check/kill and never appears in list), check (status plus tail of stdout/stderr for a registered task_id; optional clamp, default 5000), list (tasks running right now only; finished or killed tasks are not listed but stay checkable by the task_id spawn returned), kill (stop a registered task and its process tree; an already-finished task reports there is nothing to kill). An unknown task_id (including one from a spawn that finished in the window) returns an «Unknown background task» message, not a crash. Default permission deny. Killed on Stop, workflow/session switch, and instance close. Shell commands run with the user rights, same as bash.',
+	},
+	{
 		value: 'ask_user',
 		title: 'ask_user',
 		description:

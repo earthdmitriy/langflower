@@ -45,7 +45,9 @@ export const mcpHttpNode = defineReactiveNode({
 Connect to an MCP server over HTTP and give its tools to an agent.
 
 Paste a URL for a server that is already running, or set a launch command to start one first.
-Optional headers JSON may use {lf_secrets:ID} or {env:VAR}.
+Optional headers JSON may use {lf_secrets:ID} or {env:VAR}, for example:
+{"Authorization": "Bearer {lf_secrets:MY_TOKEN}", "X-Api-Key": "{env:API_KEY}"}
+{lf_secrets:ID} reads Settings → Global → Secrets; {env:VAR} reads the Langflower process environment.
 `.trim(),
 	requires: ['secrets'] as const,
 	uiSchema: [] as const,

@@ -197,6 +197,7 @@ export const wireWorkflowHandlers = (
 
 				if (loaded.ok) {
 					resetFeed = true;
+					await session.killBackgroundTasks();
 					session.savedWorkflowDocument = session.activeWorkflow;
 					await rememberOpenWorkflow(
 						context.projectDir,
@@ -381,6 +382,7 @@ export const wireWorkflowHandlers = (
 			clearSelection = true;
 			resetFeed = created;
 			if (created) {
+				await session.killBackgroundTasks();
 				session.savedWorkflowDocument = null;
 			}
 		}
@@ -425,6 +427,7 @@ export const wireWorkflowHandlers = (
 			if (copied && session.activeWorkflowId !== undefined) {
 				catalogChanged = true;
 				resetFeed = true;
+				await session.killBackgroundTasks();
 				session.savedWorkflowDocument = session.activeWorkflow;
 				await context.langflowerConfigService.setCurrentWorkflowId(
 					session.activeWorkflowId,
@@ -483,6 +486,7 @@ export const wireWorkflowHandlers = (
 				await workflowSessions.deleteAll(raw.payload.workflowId);
 
 				if (session.activeWorkflowId === raw.payload.workflowId) {
+					await session.killBackgroundTasks();
 					session.activeWorkflow = null;
 					session.activeWorkflowId = undefined;
 					session.binding = { kind: 'workflow' };

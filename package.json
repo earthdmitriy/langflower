@@ -1,6 +1,6 @@
 {
 	"name": "langflower",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"description": "Visual LLM-chain builder",
 	"type": "module",
 	"bin": {
@@ -43,7 +43,7 @@
 		"install-local": "node build/install-local.mjs",
 		"make-screenshots": "node demo-project/screenshot-maker/shoot.mjs",
 		"format": "node build/format.mjs",
-		"format:check": "node build/format.mjs --check --all",
+		"format:check": "node build/format.mjs --check",
 		"lint": "node build/lint.mjs",
 		"lint:fix": "node build/lint.mjs --fix",
 		"test": "node build/test.mjs",

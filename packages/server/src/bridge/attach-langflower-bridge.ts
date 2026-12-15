@@ -194,6 +194,7 @@ export const attachLangflowerBridge = (
 		rootSubscription.unsubscribe();
 		await recorder.close();
 		clearClientIndex(bridge);
+		await session.killBackgroundTasks();
 		session.dispose();
 		await diagnosticLog.flush();
 	};

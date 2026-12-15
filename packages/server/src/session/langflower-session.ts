@@ -1,6 +1,10 @@
 import type { NodeStateJson } from '@langflower/node-sdk';
 import type { RunId, RuntimeRunnerStatus } from '@langflower/runtime';
 import { RuntimeFacade } from '@langflower/runtime';
+import {
+	createBackgroundTaskRegistry,
+	type BackgroundTaskRegistry,
+} from '@langflower/tools/create-project-harness';
 import type {
 	DividerPositions,
 	ExecutionFeedSnapshotPayload,
@@ -27,6 +31,10 @@ export type WorkflowSessionBinding =
 	| { readonly kind: 'workflow' }
 	| { readonly kind: 'workflowSession'; readonly sessionId: string };
 
+export type LangflowerSessionOptions = {
+	readonly backgroundTasks?: BackgroundTaskRegistry;
+};
+
 /**
  * What a run holds until it ends: its MCP servers, and how to build the run
  * context of a node that joins it later.
@@ -48,6 +56,11 @@ export class LangflowerSession {
 	>();
 	/** Feed ask_user pause/resume for the internal tool loop. */
 	readonly askUserAsks = new PendingAskUserAsks();
+	/**
+	 * Background commands of this Langflower instance (in memory only).
+	 * Killed on hard Stop, workflow/session switch, and instance close.
+	 */
+	readonly backgroundTasks: BackgroundTaskRegistry;
 
 	activeWorkflow: WorkflowLoadedPayload | null = null;
 	activeWorkflowId: string | undefined;
@@ -105,7 +118,9 @@ export class LangflowerSession {
 	private runResources: RunResources | undefined;
 	private workflowSessionAutosave: { markDirty(): void } | undefined;
 
-	constructor() {
+	constructor(options: LangflowerSessionOptions = {}) {
+		this.backgroundTasks =
+			options.backgroundTasks ?? createBackgroundTaskRegistry();
 		this.permissionAsks.reviewCommand = (nodeId, command) => {
 			const review = this.commandReviews.get(nodeId);
 
@@ -162,9 +177,15 @@ export class LangflowerSession {
 		}
 	}
 
+	/** Kill every background task of this instance (no orphans). */
+	async killBackgroundTasks(): Promise<void> {
+		await this.backgroundTasks.killAll();
+	}
+
 	dispose(): void {
 		this.permissionAsks.denyAll();
 		this.askUserAsks.failAll();
+		void this.backgroundTasks.killAll();
 		void this.releaseRunResources();
 		// Dispose runner before dropping status$ so late emissions settle
 		// cleanly; then unsubscribe (subjects are already completed).

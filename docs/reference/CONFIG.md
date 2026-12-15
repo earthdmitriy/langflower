@@ -409,7 +409,8 @@ Two sources, **one** runtime protocol (`ToolHandle[]`):
 
 ### System (`langflower.jsonc`)
 
-Same entry shape as MCP nodes (`kind` + fields). Inspector **Enabled MCP**
+Same entry shape as MCP nodes (`kind` + fields), plus an optional stdio `env`
+object. Inspector **Enabled MCP**
 (`enabledMcpIds`) is the only enable gate — no separate allowlist.
 
 ```jsonc
@@ -446,6 +447,16 @@ Authenticated HTTP: set `headers` on **MCP http** or jsonc http entries. Values
 may include `{lf_secrets:ID}` (Settings → Global secrets) or `{env:VAR}`.
 Missing secret or invalid JSON fails connect (S5 / S6). Protocol headers win
 over author keys. See epic 45 (`docs/_archive/DONE/EPICS/45-global-kv-secrets.md`).
+
+Stdio env vars: set `env` (JSON object) on jsonc stdio entries.
+Values interpolate the same `{lf_secrets:ID}` / `{env:VAR}` refs at spawn and
+are merged over the Langflower process environment; variable names are not
+interpolated. Missing secret or invalid JSON fails connect without echoing
+values.
+
+Stdio `command` on the **MCP stdio** node may also include `{lf_secrets:ID}` /
+`{env:VAR}`; placeholders interpolate before launch, and a missing ref fails
+connect without echoing values.
 
 Inventory ids: `<mcp_name>__<toolName>` where `mcp_name` is `serverInfo.name`
 from initialize (usable under `permission`).

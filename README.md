@@ -646,6 +646,11 @@ Use the tools you already have for editing, reviewing, committing, and navigatin
 
 # Changelog
 
+### 0.6.1
+
+- **MCP-stdio**: handle lf-secret
+- **background_task**: built-in tool for backgound tasks
+
 ### 0.6.0
 
 - **Live edit**: change the graph while it runs. An agent can add tools and nodes, and try a node before wiring it.

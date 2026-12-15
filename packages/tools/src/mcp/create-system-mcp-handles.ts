@@ -2,6 +2,7 @@ import type { ToolHandle } from '@langflower/node-sdk';
 import { connectMcpHttpWithOptionalLaunch } from './mcp-http-client.js';
 import { resolveMcpHttpHeaders } from './resolve-mcp-http-headers.js';
 import { connectMcpStdioFromCli } from './mcp-stdio-client.js';
+import { resolveMcpStdioEnv } from './resolve-mcp-stdio-env.js';
 import { isValidMcpServerId } from './mcp-tool-id.js';
 import { buildMcpHandle } from './build-mcp-handle.js';
 import { formatMcpConnectError } from './format-mcp-connect-error.js';
@@ -15,6 +16,7 @@ export type SystemMcpStdioEntry = {
 	readonly kind: 'stdio';
 	readonly command: string;
 	readonly toolNames?: string;
+	readonly env?: Readonly<Record<string, string>>;
 };
 
 /** @see SystemMcpStdioEntry */
@@ -101,9 +103,19 @@ export const createSystemMcpHandles = async (options: {
 					continue;
 				}
 
+				const resolvedEnv = resolveMcpStdioEnv(entry.env, {
+					secrets: options.secrets ?? {},
+				});
+				if (!resolvedEnv.ok) {
+					throw new Error(resolvedEnv.message);
+				}
+
 				const client = await connectMcpStdioFromCli({
 					commandLine: command,
 					cwd: options.projectRoot,
+					...(Object.keys(resolvedEnv.env).length > 0
+						? { env: resolvedEnv.env }
+						: {}),
 				});
 				closers.push(() => client.close());
 

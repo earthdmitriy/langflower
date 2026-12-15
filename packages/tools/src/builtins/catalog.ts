@@ -1,4 +1,5 @@
 import { askUserTool } from './ask_user/tool.js';
+import { backgroundTaskTool } from './background_task/tool.js';
 import { bashTool } from './bash/tool.js';
 import { createTool } from './create/tool.js';
 import { deleteTool } from './delete/tool.js';
@@ -23,6 +24,7 @@ export const BUILTIN_TOOLS = [
 	moveTool,
 	sleepTool,
 	bashTool,
+	backgroundTaskTool,
 	askUserTool,
 ] as const;
 

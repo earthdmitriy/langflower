@@ -71,7 +71,7 @@ Shared for every cut:
 4. **Publish** (from repo root):
 
     ```bash
-    npm publish --access public
+    npm publish
     ```
 
 5. **Restore monorepo `package.json`:**

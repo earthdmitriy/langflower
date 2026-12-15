@@ -1,4 +1,5 @@
 import type { HitlUploadedFile } from '@langflower/node-sdk';
+import type { BackgroundTaskRegistry } from '../background-tasks.js';
 import type { BuiltinToolRegistration } from '../harness-types.js';
 
 export type { BuiltinToolRegistration };
@@ -54,6 +55,12 @@ export type HandlerContext = {
 	/** Absolute (or project-relative) roots trusted outside the project. */
 	readonly allowedRoots: readonly string[];
 	readonly bashEnabled: boolean;
+	/**
+	 * In-memory background task registry of this Langflower instance
+	 * (the `background_task` builtin). Missing outside a server run — invoke
+	 * then fails closed.
+	 */
+	readonly backgroundTasks?: BackgroundTaskRegistry;
 	/**
 	 * Whether the calling agent is wired to Langflower Tools right now. Only
 	 * then may file tools write `.langflower/nodes/` and `.langflower/skills/`

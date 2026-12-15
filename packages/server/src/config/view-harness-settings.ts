@@ -48,9 +48,9 @@ const redactProviderOptions = (
 };
 
 /**
- * Redact an MCP server entry to non-secret shape. Header values (which may
- * hold `{lf_secrets:ID}` / `{env:VAR}` refs) are dropped; only keys survive
- * so the agent knows which headers are set without seeing the refs.
+ * Redact an MCP server entry to non-secret shape. Header / env values (which
+ * may hold `{lf_secrets:ID}` / `{env:VAR}` refs) are dropped; only keys survive
+ * so the agent knows which headers / variables are set without seeing the refs.
  */
 const redactMcpServer = (
 	server: unknown,
@@ -60,6 +60,7 @@ const redactMcpServer = (
 	readonly toolNames?: string;
 	readonly urlHost?: string;
 	readonly headerKeys?: readonly string[];
+	readonly envKeys?: readonly string[];
 } | null => {
 	if (!isRecord(server)) {
 		return null;
@@ -76,10 +77,16 @@ const redactMcpServer = (
 			: undefined;
 
 	if (kind === 'stdio') {
+		const env = server['env'];
+		const envKeys = isRecord(env)
+			? Object.keys(env).filter((key) => key.length > 0)
+			: undefined;
+
 		return {
 			kind,
 			hasCommand,
 			...(toolNames !== undefined ? { toolNames } : {}),
+			...(envKeys !== undefined && envKeys.length > 0 ? { envKeys } : {}),
 		};
 	}
 
@@ -116,7 +123,7 @@ const redactMcpServer = (
  *
  * By construction:
  *   - no apiKey value (literal, `{env:…}`, or `{lf_secrets:ID}`) appears;
- *   - no header value appears (keys only for http MCP);
+ *   - no header / env value appears (keys only for http headers / stdio env);
  *   - no resolved secret is embedded (the viewer does not call resolvers);
  *   - URL userinfo is stripped; unparseable URLs are dropped.
  *
@@ -143,6 +150,7 @@ export const viewHarnessSettings = (
 		readonly toolNames?: string;
 		readonly urlHost?: string;
 		readonly headerKeys?: readonly string[];
+		readonly envKeys?: readonly string[];
 	}[];
 	readonly permission?: Record<string, unknown>;
 	readonly harness?: {
@@ -190,6 +198,7 @@ export const viewHarnessSettings = (
 				readonly toolNames?: string;
 				readonly urlHost?: string;
 				readonly headerKeys?: readonly string[];
+				readonly envKeys?: readonly string[];
 			} => entry !== null,
 		);
 
@@ -276,6 +285,9 @@ export const formatHarnessSettings = (
 				server.headerKeys.length > 0
 			) {
 				extras.push(`headerKeys=[${server.headerKeys.join(', ')}]`);
+			}
+			if (server.envKeys !== undefined && server.envKeys.length > 0) {
+				extras.push(`envKeys=[${server.envKeys.join(', ')}]`);
 			}
 			lines.push(
 				`- ${server.id} (${server.kind}): ${where}${extras.length > 0 ? ' · ' + extras.join(' · ') : ''}`,

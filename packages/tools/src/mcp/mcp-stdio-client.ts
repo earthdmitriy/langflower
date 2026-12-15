@@ -10,6 +10,16 @@ import { createMcpStdioFrameParser } from './mcp-stdio-frame-parser.js';
 import { requireMcpServerName } from './require-mcp-server-name.js';
 import { mcpToolCallResult } from './split-mcp-tool-content.js';
 
+export {
+	resolveMcpStdioCommand,
+	type ResolveMcpStdioCommandResult,
+} from './resolve-mcp-stdio-command.js';
+
+export {
+	resolveMcpStdioEnv,
+	type ResolveMcpStdioEnvResult,
+} from './resolve-mcp-stdio-env.js';
+
 export type {
 	McpCallResult,
 	McpClient,

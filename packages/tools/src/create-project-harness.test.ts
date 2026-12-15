@@ -222,6 +222,7 @@ describe('createProjectHarness', () => {
 			'move',
 			'sleep',
 			'bash',
+			'background_task',
 			'ask_user',
 		]);
 	});

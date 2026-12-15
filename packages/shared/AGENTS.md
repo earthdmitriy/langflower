@@ -159,6 +159,16 @@ imports only types; nothing else in the package depends on it.
 - Corpus test over the shipped workflows with real definitions:
   `packages/server/src/workflow/arrange-corpus.test.ts`.
 
+## Project configuration types
+
+[`types/langflower-config.ts`](src/types/langflower-config.ts) owns the
+`langflower.jsonc` shapes. `LangflowerMcpStdioServerConfig` carries an
+optional `env` (variable → value map; values may hold `{lf_secrets:ID}` /
+`{env:VAR}` refs), mirroring HTTP `headers`. It is a structural twin of
+common-nodes `SystemMcpStdioEntry` (package DAG); parsing lives in server,
+interpolation in `@langflower/tools` (`resolveMcpStdioEnv`) — shared only
+holds the type.
+
 ## Package boundary
 
 - Production shared code may import only its declared runtime dependencies and

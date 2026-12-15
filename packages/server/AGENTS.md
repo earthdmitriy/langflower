@@ -48,6 +48,14 @@ Skeleton workflows that start from Chat Input wire `message` to `userPrompt`.
 Chat Loop `feedback` wires to `feedback`. Both LLM ports accept
 `string | user-turn`.
 
+**MCP stdio env.** Config parsing (`config/langflower-config.service.ts`)
+accepts an optional `env` object on jsonc `mcp.servers.<id>` with
+`kind: "stdio"`; values may hold `{lf_secrets:ID}` / `{env:VAR}` refs. The
+server only maps config/secrets: interpolation happens in
+`@langflower/tools` (`resolveMcpStdioEnv`) at connect time.
+`view_harness_settings` redacts those entries to `envKeys` (names only —
+never values or refs), like HTTP `headerKeys`.
+
 ## Entry
 
 No `index.ts` — import concrete modules via `package.json` exports:

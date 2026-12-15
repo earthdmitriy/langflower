@@ -17,12 +17,21 @@ server `tools/list` (full inventory). Tool ids: `<mcp_name>__<tool>`. The live
 session stays in `invoke` closures. Connect/initialize/build failure → output
 port **error** (not silent `EMPTY`). Empty `command` stays inactive.
 
+The node has one field, `command` (multiline text): the full shell CLI used to
+launch the server (e.g. `npx ts-scan -mcp`).
+
+`command` may include `{lf_secrets:ID}` (Settings → Global → Secrets) or
+`{env:VAR}` (Langflower process environment), for example
+`npx some-mcp-server --token {lf_secrets:MY_TOKEN}`. Placeholders are
+interpolated before launch; a missing secret or env var fails connect (output
+port **error**) without echoing resolved values.
+
 ## Ports
 
-| Direction | Port      | Wire type   | Notes                                    |
-| --------- | --------- | ----------- | ---------------------------------------- |
-| In        | `command` | string      | Full shell CLI (e.g. `npx ts-scan -mcp`) |
-| Out       | `tools`   | tool-handle | Wire into LLM `tools` (fan-out OK)       |
+| Direction | Port      | Wire type   | Notes                                                                             |
+| --------- | --------- | ----------- | --------------------------------------------------------------------------------- |
+| In        | `command` | string      | Multiline field. Full shell CLI to launch MCP; `{lf_secrets:ID}` / `{env:VAR}` OK |
+| Out       | `tools`   | tool-handle | Wire into LLM `tools` (fan-out OK)                                                |
 
 ## Trust
 

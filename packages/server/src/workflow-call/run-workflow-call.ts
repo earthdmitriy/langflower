@@ -420,6 +420,7 @@ export const callWorkflow = async (
 		subscription.unsubscribe();
 		unsubscribePermissions?.();
 		await recorder.close();
+		await session.killBackgroundTasks();
 		session.dispose();
 	};
 

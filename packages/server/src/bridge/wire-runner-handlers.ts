@@ -108,6 +108,7 @@ export const wireRunnerHandlers = (
 			stopRun: async () => {
 				session.runtime.runner.interrupt('cancel');
 				progress.clearActive();
+				await session.killBackgroundTasks();
 				try {
 					await flushSessionHead();
 				} catch {
@@ -340,6 +341,7 @@ export const wireRunnerHandlers = (
 
 				session.runtime.runner.interrupt(raw.payload);
 				progress.clearActive();
+				await session.killBackgroundTasks();
 				try {
 					await flushSessionHead();
 				} catch {

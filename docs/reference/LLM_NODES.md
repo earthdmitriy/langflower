@@ -398,12 +398,6 @@ Missing `AGENTS.md` with toggle on → `agentsMarkdown: ''` — no crash.
 Panel catalog remains for static attach; use-case skill refining (e.g.
 prompt-refining) depends on the harness **`read`** tool, not the Inspector alone.
 
-### Shell / bash recommendation
-
-When tool execution lands, **recommend turning shell off** for agent instances
-(default-deny or strong UX nudge). Runtime permission escalation is a separate
-epic from author-time tool allowlists (phase 4).
-
 ## Author-time tool permissions (node table) + project floor
 
 Each LLM instance stores `toolPermissions` in `params` — a coarse
@@ -442,8 +436,11 @@ Security minimum               Per-agent tighten (deny/ask/allow)
 Patterns optional              Coarse `*` per tool
 ```
 
-Defaults: first-run seeds all builtins **allow**. On `ask`, the server emits
-`runner.permission.ask`; the composer answers Allow/Deny.
+Defaults: first-run seeds all builtins **allow**, except `background_task`:
+it is **off by default** in every role preset (node layer `toolPermissions` →
+`deny`, `NODE_DEFAULT_DENY_TOOL_IDS`; the Inspector row still shows). Project
+floor stays `allow` unless `langflower.jsonc` denies it. On `ask`, the server
+emits `runner.permission.ask`; the composer answers Allow/Deny.
 
 ### Control tools: `handover` and `skill`
 

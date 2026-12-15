@@ -44,6 +44,7 @@ import {
 	wrapBuiltinToolHandles,
 	type AskUserAnswer,
 	type AskUserRequest,
+	type BackgroundTaskRegistry,
 	type Harness,
 	type StageSessionUpload,
 } from '@langflower/tools/create-project-harness';
@@ -85,6 +86,7 @@ type BuildHarnessHooks = {
 	/** Direct caller of this run, when the run is inside a workflow call. */
 	readonly launchCaller?: DirectCaller;
 	readonly foremanNodeId?: string;
+	readonly backgroundTasks?: BackgroundTaskRegistry;
 	readonly registerCommandReview?: (
 		review: (command: string) => Promise<'allow' | 'deny'>,
 	) => void;
@@ -188,6 +190,7 @@ const createToolHarness = (options: {
 	readonly askUser?: (request: AskUserRequest) => Promise<AskUserAnswer>;
 	readonly stageSessionUpload?: StageSessionUpload;
 	readonly hasLangflowerTools?: () => boolean;
+	readonly backgroundTasks?: BackgroundTaskRegistry;
 	readonly launch?: {
 		readonly caller?: DirectCaller;
 		readonly foremanNodeId?: string;
@@ -198,6 +201,9 @@ const createToolHarness = (options: {
 	return createProjectHarness({
 		projectRoot: options.projectRoot,
 		bashEnabled: true,
+		...(options.backgroundTasks !== undefined
+			? { backgroundTasks: options.backgroundTasks }
+			: {}),
 		...(options.config.harness?.denyPaths !== undefined
 			? { denyPaths: options.config.harness.denyPaths }
 			: {}),
@@ -266,6 +272,9 @@ const buildNodeHarness = (
 						? { foremanNodeId: hooks.foremanNodeId }
 						: {}),
 				},
+				...(hooks.backgroundTasks !== undefined
+					? { backgroundTasks: hooks.backgroundTasks }
+					: {}),
 				requestPermission: (request, signal) =>
 					hooks.requestPermission(
 						hooks.runId,
@@ -823,6 +832,9 @@ export const buildContextSeeds = async (
 				registerCommandReview: (review) => {
 					session.registerCommandReview(node.id, review);
 				},
+				...(session.backgroundTasks !== undefined
+					? { backgroundTasks: session.backgroundTasks }
+					: {}),
 				...(launchCaller !== undefined ? { launchCaller } : {}),
 				...(() => {
 					const foreman = (workflow.graph.edges ?? []).find(

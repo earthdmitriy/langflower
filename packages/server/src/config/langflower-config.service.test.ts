@@ -248,6 +248,50 @@ describe('LangflowerConfigService', () => {
 		});
 	});
 
+	it('keeps stdio env placeholders without resolving secrets', async () => {
+		const configPath = path.join(
+			projectDir,
+			'.langflower',
+			'langflower.jsonc',
+		);
+		await fs.mkdir(path.dirname(configPath), { recursive: true });
+		await fs.writeFile(
+			configPath,
+			`${JSON.stringify(
+				{
+					mcp: {
+						servers: {
+							local: {
+								kind: 'stdio',
+								command: 'npx local-mcp',
+								env: {
+									API_TOKEN: '{lf_secrets:API_TOKEN}',
+								},
+							},
+						},
+					},
+				},
+				null,
+				'\t',
+			)}\n`,
+			'utf8',
+		);
+
+		await expect(service.read()).resolves.toEqual({
+			mcp: {
+				servers: {
+					local: {
+						kind: 'stdio',
+						command: 'npx local-mcp',
+						env: {
+							API_TOKEN: '{lf_secrets:API_TOKEN}',
+						},
+					},
+				},
+			},
+		});
+	});
+
 	it('keeps string-array models form', async () => {
 		const configPath = path.join(
 			projectDir,

@@ -203,6 +203,9 @@ const parseMcpHttpHeaders = (
 	return Object.keys(headers).length > 0 ? headers : undefined;
 };
 
+/** Stdio child env vars — same string-map shape as http headers. */
+const parseMcpStdioEnv = parseMcpHttpHeaders;
+
 const parseMcpServer = (
 	raw: unknown,
 ): LangflowerMcpServerConfig | undefined => {
@@ -223,10 +226,13 @@ const parseMcpServer = (
 			return undefined;
 		}
 
+		const env = parseMcpStdioEnv(raw.env);
+
 		return {
 			kind: 'stdio',
 			command,
 			...(toolNames !== undefined ? { toolNames } : {}),
+			...(env !== undefined ? { env } : {}),
 		};
 	}
 
